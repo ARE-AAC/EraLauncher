@@ -14,12 +14,34 @@
 }
 
 html.light {
-  --era-bg: #f3f5f9;
-  --era-surface: rgba(255, 255, 255, 0.84);
+  --era-bg: #eef2f7;
+  --era-surface: rgba(255, 255, 255, 0.88);
   --era-surface-solid: #ffffff;
-  --era-border: rgba(15, 23, 42, 0.09);
-  --era-text: #111827;
-  --era-muted: #64748b;
+  --era-border: rgba(15, 23, 42, 0.12);
+  --era-text: #0f172a;
+  --era-muted: #475569;
+}
+
+html.light .border-white\/10 {
+  border-color: rgba(15, 23, 42, 0.12) !important;
+}
+
+html.light .bg-white\/5,
+html.light .bg-white\/8,
+html.light .bg-white\/10,
+html.light .bg-white\/12,
+html.light .bg-white\/15 {
+  background-color: rgba(15, 23, 42, 0.06) !important;
+}
+
+html.light .bg-black\/25,
+html.light .bg-black\/30,
+html.light .bg-black\/35 {
+  background-color: rgba(15, 23, 42, 0.05) !important;
+}
+
+html.light .text-white {
+  color: #0f172a !important;
 }
 
 body {

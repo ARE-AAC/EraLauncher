@@ -30,15 +30,29 @@ public sealed class SkinServiceTests : IDisposable
 
     private static byte[] BuildMinimalPngHeader(int width, int height)
     {
-        // Valid 8-byte PNG signature + 25-byte IHDR chunk
-        var buf = new byte[33];
-        byte[] sig = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
-        sig.CopyTo(buf, 0);
-        BinaryPrimitives.WriteInt32BigEndian(buf.AsSpan(8, 4), 13);
-        Encoding.ASCII.GetBytes("IHDR").CopyTo(buf, 12);
-        BinaryPrimitives.WriteInt32BigEndian(buf.AsSpan(16, 4), width);
-        BinaryPrimitives.WriteInt32BigEndian(buf.AsSpan(20, 4), height);
-        return buf;
+        // Valid PNG signature + IHDR (13 bytes) + minimal IDAT + IEND chunks
+        using var ms = new MemoryStream();
+        ms.Write([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+
+        void WriteChunk(string type, byte[] data)
+        {
+            var lenBuf = new byte[4];
+            BinaryPrimitives.WriteInt32BigEndian(lenBuf, data.Length);
+            ms.Write(lenBuf);
+            ms.Write(Encoding.ASCII.GetBytes(type));
+            ms.Write(data);
+            ms.Write([0, 0, 0, 0]); // dummy CRC
+        }
+
+        var ihdr = new byte[13];
+        BinaryPrimitives.WriteInt32BigEndian(ihdr.AsSpan(0, 4), width);
+        BinaryPrimitives.WriteInt32BigEndian(ihdr.AsSpan(4, 4), height);
+        ihdr[8] = 8; // bit depth
+        ihdr[9] = 6; // RGBA
+        WriteChunk("IHDR", ihdr);
+        WriteChunk("IDAT", [0x78, 0x9C, 0x63, 0x00, 0x00, 0x00, 0x02, 0x00, 0x01]);
+        WriteChunk("IEND", []);
+        return ms.ToArray();
     }
 
     [Fact]

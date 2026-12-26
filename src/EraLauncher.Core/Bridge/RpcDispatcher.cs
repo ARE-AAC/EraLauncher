@@ -41,6 +41,7 @@ public sealed class RpcDispatcher
     private readonly SkinService _skins;
     private readonly DiscoverService _discover;
     private readonly NewsService _news;
+    private readonly HttpClient _downloadHttp;
     private readonly Func<string, bool> _openExternalUrl;
     private readonly NativeDialogHooks _dialogs;
 
@@ -60,7 +61,8 @@ public sealed class RpcDispatcher
         DiscoverService discover,
         NewsService news,
         Func<string, bool>? openExternalUrl = null,
-        NativeDialogHooks? dialogs = null)
+        NativeDialogHooks? dialogs = null,
+        HttpClient? downloadHttp = null)
     {
         _paths = paths;
         _config = config;
@@ -74,6 +76,7 @@ public sealed class RpcDispatcher
         _skins = skins;
         _discover = discover;
         _news = news;
+        _downloadHttp = downloadHttp ?? new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
         _openExternalUrl = openExternalUrl ?? DefaultOpenHttpsUrl;
         _dialogs = dialogs ?? new NativeDialogHooks();
     }
@@ -166,6 +169,13 @@ public sealed class RpcDispatcher
                 return await _skins.ImportLocalSkinAsync(GetStr(p, "accountId") ?? "", GetStr(p, "pngPath") ?? "", model, ct);
             }
 
+            case "skins.setModel":
+            {
+                var modelStr = GetStr(p, "model") ?? "classic";
+                var model = modelStr.Equals("slim", StringComparison.OrdinalIgnoreCase) ? SkinArmModel.Slim : SkinArmModel.Classic;
+                return await _skins.SetAccountSkinModelAsync(GetStr(p, "accountId") ?? "", model, ct);
+            }
+
             case "skins.applyRemote":
             {
                 var modelStr = GetStr(p, "model") ?? "classic";
@@ -212,7 +222,9 @@ public sealed class RpcDispatcher
                     ?? throw new KeyNotFoundException("实例不存在。");
                 if (Directory.Exists(inst.GameDir))
                 {
-                    Process.Start(new ProcessStartInfo("explorer.exe", $"\"{inst.GameDir}\"") { UseShellExecute = true });
+                    var psi = new ProcessStartInfo("explorer.exe") { UseShellExecute = false };
+                    psi.ArgumentList.Add(Path.GetFullPath(inst.GameDir));
+                    Process.Start(psi);
                 }
                 return new { opened = inst.GameDir };
             }
@@ -293,12 +305,40 @@ public sealed class RpcDispatcher
                 var pid = GetStr(p, "projectId") ?? "";
                 var dl = await _discover.ResolveLatestDownloadAsync(pid, GetStr(p, "mcVersion"), GetStr(p, "loader"), ct)
                     ?? throw new InvalidOperationException("未找到该整合包的兼容下载文件。");
+                if (!Uri.TryCreate(dl.DownloadUrl, UriKind.Absolute, out var dlUri) || dlUri.Scheme != Uri.UriSchemeHttps)
+                    throw new InvalidOperationException("远程整合包链接非安全 HTTPS 地址，已拦截。");
+
                 _paths.EnsureDirectories();
-                var tmpPath = Path.Combine(_paths.CacheDir, dl.FileName);
-                NotificationEmitted?.Invoke("task.progress", new TransferProgress("下载整合包索引", 15, Detail: dl.FileName));
-                using var http = new HttpClient();
-                var bytes = await http.GetByteArrayAsync(dl.DownloadUrl, ct);
-                await File.WriteAllBytesAsync(tmpPath, bytes, ct);
+                var safeFileName = Path.GetFileName(dl.FileName);
+                if (string.IsNullOrWhiteSpace(safeFileName) || safeFileName.Contains(".."))
+                    safeFileName = $"{Guid.NewGuid():N}.mrpack";
+
+                var cacheFull = Path.GetFullPath(_paths.CacheDir);
+                if (!cacheFull.EndsWith(Path.DirectorySeparatorChar)) cacheFull += Path.DirectorySeparatorChar;
+                var tmpPath = Path.GetFullPath(Path.Combine(cacheFull, safeFileName));
+                if (!tmpPath.StartsWith(cacheFull, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException("检测到非法的远程整合包文件名。");
+
+                NotificationEmitted?.Invoke("task.progress", new TransferProgress("下载整合包索引", 15, Detail: safeFileName));
+                using (var resp = await _downloadHttp.GetAsync(dlUri, HttpCompletionOption.ResponseHeadersRead, ct))
+                {
+                    resp.EnsureSuccessStatusCode();
+                    await using var src = await resp.Content.ReadAsStreamAsync(ct);
+                    await using var dst = File.Create(tmpPath);
+                    await src.CopyToAsync(dst, ct);
+                }
+
+                if (!string.IsNullOrWhiteSpace(dl.Sha1) && dl.Sha1.Length == 40)
+                {
+                    await using var vs = File.OpenRead(tmpPath);
+                    var actual = Convert.ToHexString(await System.Security.Cryptography.SHA1.HashDataAsync(vs, ct));
+                    if (!actual.Equals(dl.Sha1, StringComparison.OrdinalIgnoreCase))
+                    {
+                        File.Delete(tmpPath);
+                        throw new InvalidDataException("下载的整合包 SHA-1 校验失败，已中止安装。");
+                    }
+                }
+
                 var prog = new Progress<TransferProgress>(tp => NotificationEmitted?.Invoke("task.progress", tp));
                 return await _importer.ImportAsync(tmpPath, new ImportOptions { CustomInstanceName = GetStr(p, "customName") }, prog, ct);
             }

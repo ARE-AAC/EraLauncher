@@ -231,9 +231,18 @@ public sealed class NewsService
     {
         try
         {
+            if (!Uri.TryCreate(rssUrl, UriKind.Absolute, out var uri) ||
+                uri.Scheme != Uri.UriSchemeHttps ||
+                uri.IsLoopback ||
+                IsPrivateHost(uri.Host))
+            {
+                lock (sync) { warnings.Add($"已拦截不安全的订阅源（仅允许公网 HTTPS）：{rssUrl}"); }
+                return;
+            }
+
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             cts.CancelAfter(TimeSpan.FromSeconds(6));
-            var xml = await _http.GetStringAsync(rssUrl, cts.Token);
+            var xml = await _http.GetStringAsync(uri, cts.Token);
             var xdoc = XDocument.Parse(xml);
 
             var batch = new List<NewsItem>();
@@ -269,5 +278,21 @@ public sealed class NewsService
         {
             lock (sync) { warnings.Add($"订阅源 {rssUrl} 拉取失败：{ex.Message}"); }
         }
+    }
+
+    private static bool IsPrivateHost(string host)
+    {
+        if (host.Equals("localhost", StringComparison.OrdinalIgnoreCase)) return true;
+        if (!System.Net.IPAddress.TryParse(host, out var ip)) return false;
+        if (System.Net.IPAddress.IsLoopback(ip)) return true;
+        var b = ip.GetAddressBytes();
+        if (b.Length == 4)
+        {
+            if (b[0] == 10 || b[0] == 127) return true;
+            if (b[0] == 172 && b[1] >= 16 && b[1] <= 31) return true;
+            if (b[0] == 192 && b[1] == 168) return true;
+            if (b[0] == 169 && b[1] == 254) return true;
+        }
+        return false;
     }
 }

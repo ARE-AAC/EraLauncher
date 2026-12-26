@@ -17,6 +17,7 @@ public sealed class InstanceManager
     };
 
     private readonly AppPaths _paths;
+    private readonly SemaphoreSlim _ioLock = new(1, 1);
     private string RegistryFile => Path.Combine(_paths.InstancesDir, "registry.json");
 
     public InstanceManager(AppPaths paths)
@@ -420,7 +421,18 @@ public sealed class InstanceManager
 
     public static string ReadTextSmartEncoding(string filePath)
     {
-        var bytes = File.ReadAllBytes(filePath);
+        return DecodeBytesSmart(File.ReadAllBytes(filePath));
+    }
+
+    public static string DecodeBytesSmart(byte[] bytes)
+    {
+        if (bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF)
+            return Encoding.UTF8.GetString(bytes, 3, bytes.Length - 3);
+        if (bytes.Length >= 2 && bytes[0] == 0xFF && bytes[1] == 0xFE)
+            return Encoding.Unicode.GetString(bytes, 2, bytes.Length - 2);
+        if (bytes.Length >= 2 && bytes[0] == 0xFE && bytes[1] == 0xFF)
+            return Encoding.BigEndianUnicode.GetString(bytes, 2, bytes.Length - 2);
+
         try
         {
             var utf8Strict = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
@@ -513,25 +525,42 @@ public sealed class InstanceManager
 
     private async Task<List<EraInstance>> LoadRegistryRawAsync(CancellationToken ct)
     {
-        _paths.EnsureDirectories();
-        if (!File.Exists(RegistryFile)) return new List<EraInstance>();
+        await _ioLock.WaitAsync(ct);
         try
         {
-            await using var stream = File.OpenRead(RegistryFile);
-            return await JsonSerializer.DeserializeAsync<List<EraInstance>>(stream, JsonOptions, ct) ?? new List<EraInstance>();
+            _paths.EnsureDirectories();
+            if (!File.Exists(RegistryFile)) return new List<EraInstance>();
+            try
+            {
+                await using var stream = File.OpenRead(RegistryFile);
+                return await JsonSerializer.DeserializeAsync<List<EraInstance>>(stream, JsonOptions, ct) ?? new List<EraInstance>();
+            }
+            catch (JsonException)
+            {
+                try { File.Copy(RegistryFile, RegistryFile + ".corrupt.bak", overwrite: true); } catch { }
+                return new List<EraInstance>();
+            }
         }
-        catch
+        finally
         {
-            return new List<EraInstance>();
+            _ioLock.Release();
         }
     }
 
     private async Task SaveRegistryRawAsync(List<EraInstance> list, CancellationToken ct)
     {
-        _paths.EnsureDirectories();
-        var tmp = RegistryFile + ".tmp";
-        var json = JsonSerializer.Serialize(list, JsonOptions);
-        await File.WriteAllTextAsync(tmp, json, Encoding.UTF8, ct);
-        File.Move(tmp, RegistryFile, overwrite: true);
+        await _ioLock.WaitAsync(ct);
+        try
+        {
+            _paths.EnsureDirectories();
+            var tmp = RegistryFile + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp";
+            var json = JsonSerializer.Serialize(list, JsonOptions);
+            await File.WriteAllTextAsync(tmp, json, Encoding.UTF8, ct);
+            File.Move(tmp, RegistryFile, overwrite: true);
+        }
+        finally
+        {
+            _ioLock.Release();
+        }
     }
 }

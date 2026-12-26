@@ -22,10 +22,17 @@ public sealed class CasAssetStore
 
     public string GetObjectPath(string sha1)
     {
-        var norm = sha1.Trim().ToLowerInvariant();
-        if (norm.Length < 4)
-            throw new ArgumentException("Invalid SHA-1 hash.", nameof(sha1));
-        return Path.Combine(_objectsRoot, norm[..2], norm);
+        var norm = (sha1 ?? string.Empty).Trim().ToLowerInvariant();
+        if (norm.Length != 40 || !norm.All(c => (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')))
+            throw new ArgumentException("Invalid SHA-1 hash: expected 40 lowercase hex characters.", nameof(sha1));
+
+        var rootFull = Path.GetFullPath(_objectsRoot);
+        if (!rootFull.EndsWith(Path.DirectorySeparatorChar)) rootFull += Path.DirectorySeparatorChar;
+        var candidate = Path.GetFullPath(Path.Combine(rootFull, norm[..2], norm));
+        if (!candidate.StartsWith(rootFull, StringComparison.OrdinalIgnoreCase))
+            throw new ArgumentException("Resolved CAS path escapes objects root.", nameof(sha1));
+
+        return candidate;
     }
 
     public async Task<string> PutFileAsync(string sourcePath, CancellationToken ct = default)
@@ -45,6 +52,7 @@ public sealed class CasAssetStore
             catch (IOException)
             {
                 if (File.Exists(tmp)) File.Delete(tmp);
+                if (!File.Exists(objPath)) throw;
             }
         }
 
@@ -68,6 +76,7 @@ public sealed class CasAssetStore
             catch (IOException)
             {
                 if (File.Exists(tmp)) File.Delete(tmp);
+                if (!File.Exists(objPath)) throw;
             }
         }
 

@@ -24,6 +24,7 @@ public sealed class AccountStore
     }
 
     private readonly AppPaths _paths;
+    private readonly SemaphoreSlim _ioLock = new(1, 1);
 
     public AccountStore(AppPaths paths)
     {
@@ -31,6 +32,51 @@ public sealed class AccountStore
     }
 
     public async Task<IReadOnlyList<AccountRecord>> LoadAllAsync(CancellationToken ct = default)
+    {
+        await _ioLock.WaitAsync(ct);
+        try
+        {
+            return await LoadAllUnlockedAsync(ct);
+        }
+        finally
+        {
+            _ioLock.Release();
+        }
+    }
+
+    public async Task UpsertAsync(AccountRecord account, CancellationToken ct = default)
+    {
+        await _ioLock.WaitAsync(ct);
+        try
+        {
+            var list = (await LoadAllUnlockedAsync(ct)).ToList();
+            var idx = list.FindIndex(a => a.Id.Equals(account.Id, StringComparison.OrdinalIgnoreCase));
+            if (idx >= 0) list[idx] = account with { UpdatedUtc = DateTimeOffset.UtcNow };
+            else list.Add(account with { UpdatedUtc = DateTimeOffset.UtcNow });
+
+            await SaveAllUnlockedAsync(list, ct);
+        }
+        finally
+        {
+            _ioLock.Release();
+        }
+    }
+
+    public async Task RemoveAsync(string accountId, CancellationToken ct = default)
+    {
+        await _ioLock.WaitAsync(ct);
+        try
+        {
+            var list = (await LoadAllUnlockedAsync(ct)).Where(a => !a.Id.Equals(accountId, StringComparison.OrdinalIgnoreCase)).ToList();
+            await SaveAllUnlockedAsync(list, ct);
+        }
+        finally
+        {
+            _ioLock.Release();
+        }
+    }
+
+    private async Task<IReadOnlyList<AccountRecord>> LoadAllUnlockedAsync(CancellationToken ct)
     {
         _paths.EnsureDirectories();
         if (!File.Exists(_paths.AccountsFile))
@@ -48,29 +94,14 @@ public sealed class AccountStore
             var list = JsonSerializer.Deserialize<List<AccountRecord>>(plain, JsonOptions);
             return list ?? new List<AccountRecord>();
         }
-        catch
+        catch (Exception ex) when (ex is JsonException or FormatException or CryptographicException)
         {
+            try { File.Copy(_paths.AccountsFile, _paths.AccountsFile + ".corrupt.bak", overwrite: true); } catch { }
             return Array.Empty<AccountRecord>();
         }
     }
 
-    public async Task UpsertAsync(AccountRecord account, CancellationToken ct = default)
-    {
-        var list = (await LoadAllAsync(ct)).ToList();
-        var idx = list.FindIndex(a => a.Id.Equals(account.Id, StringComparison.OrdinalIgnoreCase));
-        if (idx >= 0) list[idx] = account with { UpdatedUtc = DateTimeOffset.UtcNow };
-        else list.Add(account with { UpdatedUtc = DateTimeOffset.UtcNow });
-
-        await SaveAllAsync(list, ct);
-    }
-
-    public async Task RemoveAsync(string accountId, CancellationToken ct = default)
-    {
-        var list = (await LoadAllAsync(ct)).Where(a => !a.Id.Equals(accountId, StringComparison.OrdinalIgnoreCase)).ToList();
-        await SaveAllAsync(list, ct);
-    }
-
-    private async Task SaveAllAsync(List<AccountRecord> accounts, CancellationToken ct)
+    private async Task SaveAllUnlockedAsync(List<AccountRecord> accounts, CancellationToken ct)
     {
         _paths.EnsureDirectories();
         var plain = JsonSerializer.SerializeToUtf8Bytes(accounts, JsonOptions);
@@ -78,7 +109,7 @@ public sealed class AccountStore
         var env = new ProtectedEnvelope { ProtectedBase64 = Convert.ToBase64String(cipher) };
         var json = JsonSerializer.Serialize(env, JsonOptions);
 
-        var tmp = _paths.AccountsFile + ".tmp";
+        var tmp = _paths.AccountsFile + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp";
         await File.WriteAllTextAsync(tmp, json, Encoding.UTF8, ct);
         File.Move(tmp, _paths.AccountsFile, overwrite: true);
     }

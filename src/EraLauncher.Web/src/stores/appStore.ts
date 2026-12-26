@@ -63,6 +63,7 @@ export interface TaskToast {
 
 export const useAppStore = defineStore('app', () => {
   const nav = ref<'play' | 'instances' | 'discover' | 'news' | 'multiplayer' | 'shaders' | 'dlc' | 'settings'>('play')
+  const discoverChannel = ref<'modpack' | 'mod' | 'shader' | 'resourcepack' | 'world' | 'skin'>('modpack')
   const config = ref<LauncherConfig>({
     themeMode: 'dark',
     mirrorSource: 'auto',
@@ -102,8 +103,17 @@ export const useAppStore = defineStore('app', () => {
 
   function applyVisualTheme() {
     const html = document.documentElement
-    html.classList.toggle('light', config.value.themeMode === 'light')
+    const isLight = config.value.themeMode === 'light'
+    html.classList.toggle('light', isLight)
     html.style.setProperty('--era-accent', activeAccentColor.value)
+    if (bridge.isHostAvailable) {
+      bridge.call('app.window', { action: isLight ? 'theme-light' : 'theme-dark' }).catch(() => {})
+    }
+  }
+
+  function openDiscoverChannel(channel: 'modpack' | 'mod' | 'shader' | 'resourcepack' | 'world' | 'skin') {
+    discoverChannel.value = channel
+    nav.value = 'discover'
   }
 
   async function refreshSkin() {
@@ -140,28 +150,32 @@ export const useAppStore = defineStore('app', () => {
       if (launchLogs.value.length > 300) launchLogs.value.shift()
     })
 
-    const [info, cfg, insts, accs] = await Promise.all([
-      bridge.call('app.info'),
-      bridge.call<LauncherConfig>('config.get'),
-      bridge.call<EraInstance[]>('instances.list'),
-      bridge.call<AccountRecord[]>('accounts.list')
-    ])
+    try {
+      const [info, cfg, insts, accs] = await Promise.all([
+        bridge.call('app.info'),
+        bridge.call<LauncherConfig>('config.get'),
+        bridge.call<EraInstance[]>('instances.list'),
+        bridge.call<AccountRecord[]>('accounts.list')
+      ])
 
-    appInfo.value = info
-    config.value = cfg
-    instances.value = insts
-    accounts.value = accs
+      appInfo.value = info
+      config.value = cfg
+      instances.value = insts
+      accounts.value = accs
 
-    // Auto-create a convenient default offline knight profile if none exists yet
-    if (accounts.value.length === 0) {
-      const defAcc = await bridge.call<AccountRecord>('accounts.addOffline', { username: 'BohemiaKnight' })
-      accounts.value = [defAcc]
-      config.value.activeAccountId = defAcc.id
-      await saveConfig()
+      if (accounts.value.length === 0) {
+        const defAcc = await bridge.call<AccountRecord>('accounts.addOffline', { username: 'BohemiaKnight' })
+        accounts.value = [defAcc]
+        config.value.activeAccountId = defAcc.id
+        await saveConfig()
+      }
+
+      applyVisualTheme()
+      await refreshSkin()
+    } catch (e: any) {
+      showNotice(`初始化启动器数据失败：${e.message || '未知错误'}`, 'error')
+      applyVisualTheme()
     }
-
-    applyVisualTheme()
-    await refreshSkin()
   }
 
   async function saveConfig() {
@@ -224,6 +238,7 @@ export const useAppStore = defineStore('app', () => {
 
   return {
     nav,
+    discoverChannel,
     config,
     appInfo,
     instances,
@@ -244,6 +259,7 @@ export const useAppStore = defineStore('app', () => {
     setActiveInstance,
     setActiveAccount,
     toggleThemeMode,
+    openDiscoverChannel,
     refreshSkin,
     showNotice,
     launchActiveInstance

@@ -15,7 +15,7 @@ const channels = [
   { id: 'skin', label: '玩家皮肤', icon: Shirt }
 ] as const
 
-const activeChannel = ref<(typeof channels)[number]['id']>('modpack')
+const activeChannel = ref<(typeof channels)[number]['id']>(store.discoverChannel)
 const query = ref('')
 const mcVersion = ref(store.activeInstance?.mcVersion || '1.21.1')
 const sort = ref('downloads')
@@ -120,9 +120,14 @@ function formatDownloads(n: number) {
   return String(n)
 }
 
-watch(activeChannel, () => {
+watch(activeChannel, (val) => {
+  store.discoverChannel = val
   selectedItem.value = null
   runSearch()
+})
+
+watch(() => store.discoverChannel, (val) => {
+  if (activeChannel.value !== val) activeChannel.value = val
 })
 
 onMounted(() => runSearch())

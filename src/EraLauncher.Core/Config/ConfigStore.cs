@@ -28,6 +28,7 @@ public sealed class ConfigStore
     };
 
     private readonly AppPaths _paths;
+    private readonly SemaphoreSlim _ioLock = new(1, 1);
 
     public ConfigStore(AppPaths paths)
     {
@@ -36,30 +37,57 @@ public sealed class ConfigStore
 
     public async Task<LauncherConfig> LoadAsync(CancellationToken ct = default)
     {
-        _paths.EnsureDirectories();
-        if (!File.Exists(_paths.ConfigFile))
-        {
-            return new LauncherConfig();
-        }
-
+        await _ioLock.WaitAsync(ct);
         try
         {
-            await using var stream = File.OpenRead(_paths.ConfigFile);
-            var cfg = await JsonSerializer.DeserializeAsync<LauncherConfig>(stream, JsonOptions, ct);
-            return cfg ?? new LauncherConfig();
+            _paths.EnsureDirectories();
+            if (!File.Exists(_paths.ConfigFile))
+            {
+                return new LauncherConfig();
+            }
+
+            try
+            {
+                await using var stream = File.OpenRead(_paths.ConfigFile);
+                var cfg = await JsonSerializer.DeserializeAsync<LauncherConfig>(stream, JsonOptions, ct);
+                return cfg ?? new LauncherConfig();
+            }
+            catch (JsonException)
+            {
+                TryBackupCorruptFile(_paths.ConfigFile);
+                return new LauncherConfig();
+            }
         }
-        catch
+        finally
         {
-            return new LauncherConfig();
+            _ioLock.Release();
         }
     }
 
     public async Task SaveAsync(LauncherConfig config, CancellationToken ct = default)
     {
-        _paths.EnsureDirectories();
-        var tmpFile = _paths.ConfigFile + ".tmp";
-        var json = JsonSerializer.Serialize(config, JsonOptions);
-        await File.WriteAllTextAsync(tmpFile, json, System.Text.Encoding.UTF8, ct);
-        File.Move(tmpFile, _paths.ConfigFile, overwrite: true);
+        await _ioLock.WaitAsync(ct);
+        try
+        {
+            _paths.EnsureDirectories();
+            var tmpFile = _paths.ConfigFile + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp";
+            var json = JsonSerializer.Serialize(config, JsonOptions);
+            await File.WriteAllTextAsync(tmpFile, json, System.Text.Encoding.UTF8, ct);
+            File.Move(tmpFile, _paths.ConfigFile, overwrite: true);
+        }
+        finally
+        {
+            _ioLock.Release();
+        }
+    }
+
+    private static void TryBackupCorruptFile(string path)
+    {
+        try
+        {
+            var bak = path + ".corrupt." + DateTimeOffset.UtcNow.ToString("yyyyMMddHHmmss") + ".bak";
+            File.Copy(path, bak, overwrite: true);
+        }
+        catch { }
     }
 }

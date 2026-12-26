@@ -26,6 +26,7 @@ public sealed class ModHashLookupClient : IModHashLookup
 {
     private readonly AppPaths _paths;
     private readonly HttpClient _http;
+    private readonly object _dbInitLock = new();
     private bool _dbReady;
 
     public ModHashLookupClient(AppPaths paths, HttpClient http)
@@ -146,21 +147,25 @@ public sealed class ModHashLookupClient : IModHashLookup
     private void EnsureCacheDb()
     {
         if (_dbReady) return;
-        _paths.EnsureDirectories();
-        using var conn = new SqliteConnection($"Data Source={_paths.HashCacheDb}");
-        conn.Open();
-        using var cmd = conn.CreateCommand();
-        cmd.CommandText = """
-            CREATE TABLE IF NOT EXISTS mod_hash_cache (
-                sha1 TEXT PRIMARY KEY,
-                download_url TEXT NOT NULL,
-                project_id TEXT,
-                version_id TEXT,
-                updated_utc TEXT NOT NULL
-            );
-            """;
-        cmd.ExecuteNonQuery();
-        _dbReady = true;
+        lock (_dbInitLock)
+        {
+            if (_dbReady) return;
+            _paths.EnsureDirectories();
+            using var conn = new SqliteConnection($"Data Source={_paths.HashCacheDb}");
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = """
+                CREATE TABLE IF NOT EXISTS mod_hash_cache (
+                    sha1 TEXT PRIMARY KEY,
+                    download_url TEXT NOT NULL,
+                    project_id TEXT,
+                    version_id TEXT,
+                    updated_utc TEXT NOT NULL
+                );
+                """;
+            cmd.ExecuteNonQuery();
+            _dbReady = true;
+        }
     }
 
     private RemoteModMatch? TryReadCache(string sha1)
@@ -170,17 +175,26 @@ public sealed class ModHashLookupClient : IModHashLookup
             using var conn = new SqliteConnection($"Data Source={_paths.HashCacheDb}");
             conn.Open();
             using var cmd = conn.CreateCommand();
-            cmd.CommandText = "SELECT download_url, project_id, version_id FROM mod_hash_cache WHERE sha1 = $sha1;";
+            cmd.CommandText = "SELECT download_url, project_id, version_id, updated_utc FROM mod_hash_cache WHERE sha1 = $sha1;";
             cmd.Parameters.AddWithValue("$sha1", sha1);
             using var reader = cmd.ExecuteReader();
             if (!reader.Read()) return null;
+
+            var url = reader.GetString(0);
+            var updatedRaw = reader.GetString(3);
+            if (DateTimeOffset.TryParse(updatedRaw, out var updatedUtc))
+            {
+                var ttl = string.IsNullOrWhiteSpace(url) ? TimeSpan.FromHours(24) : TimeSpan.FromDays(30);
+                if (DateTimeOffset.UtcNow - updatedUtc > ttl)
+                    return null;
+            }
 
             return new RemoteModMatch
             {
                 FilePath = "",
                 Sha1 = sha1,
                 Sha512 = "",
-                DownloadUrl = reader.GetString(0),
+                DownloadUrl = url,
                 ProjectId = reader.IsDBNull(1) ? null : reader.GetString(1),
                 VersionId = reader.IsDBNull(2) ? null : reader.GetString(2)
             };

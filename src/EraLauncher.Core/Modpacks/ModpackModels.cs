@@ -51,6 +51,7 @@ public sealed record UnifiedModpackPlan
     public int RecommendedMemoryMb { get; init; } = 5120;
     public string? JvmArgs { get; init; }
     public string? OverridesRootInZip { get; init; }
+    public string? ClientOverridesRootInZip { get; init; }
     public List<ModpackRemoteFile> RemoteFiles { get; init; } = new();
     public int OverrideEntryCount { get; init; }
     public bool HasOptiFineAddon { get; init; }

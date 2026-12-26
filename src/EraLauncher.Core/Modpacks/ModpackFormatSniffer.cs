@@ -30,7 +30,7 @@ public static class ModpackFormatSniffer
         if (!File.Exists(archiveOrDirPath))
             throw new FileNotFoundException("找不到整合包文件。", archiveOrDirPath);
 
-        using var zip = ZipFile.OpenRead(archiveOrDirPath);
+        using var zip = OpenZipSmart(archiveOrDirPath);
         var entries = zip.Entries
             .Where(e => !string.IsNullOrEmpty(e.Name))
             .ToList();
@@ -54,9 +54,9 @@ public static class ModpackFormatSniffer
         if (mcbbsEntry is not null)
             return ParseMcbbs(archiveOrDirPath, zip, mcbbsEntry, commonPrefix);
 
-        // 3. CurseForge
+        // 3. CurseForge (verify manifestType == minecraftModpack and minecraft.version exists)
         var cfEntry = FindEntry("manifest.json");
-        if (cfEntry is not null)
+        if (cfEntry is not null && IsValidCurseForgeManifest(cfEntry))
             return ParseCurseForge(archiveOrDirPath, zip, cfEntry, commonPrefix);
 
         // 4. MultiMC / Prism
@@ -65,26 +65,29 @@ public static class ModpackFormatSniffer
         if (mmcEntry is not null || cfgEntry is not null)
             return ParseMultiMc(archiveOrDirPath, zip, mmcEntry, cfgEntry, commonPrefix);
 
-        // 5. Server pack rejection (server.jar / run.bat without client structure)
-        var hasServerJar = entries.Any(e =>
+        // 5. Server pack rejection (legacy server.jar/eula.txt OR modern NeoForge/Forge run.bat/run.sh/user_jvm_args.txt)
+        var hasServerMarker = entries.Any(e =>
         {
             var rel = StripPrefix(NormalizeZipPath(e.FullName), commonPrefix);
             return rel.Equals("server.jar", StringComparison.OrdinalIgnoreCase)
                 || rel.Equals("eula.txt", StringComparison.OrdinalIgnoreCase)
+                || rel.Equals("run.bat", StringComparison.OrdinalIgnoreCase)
+                || rel.Equals("run.sh", StringComparison.OrdinalIgnoreCase)
+                || rel.Equals("user_jvm_args.txt", StringComparison.OrdinalIgnoreCase)
                 || rel.EndsWith("neoforge-server.jar", StringComparison.OrdinalIgnoreCase);
         });
         var hasClientVersions = entries.Any(e =>
             NormalizeZipPath(e.FullName).Contains(".minecraft/versions/", StringComparison.OrdinalIgnoreCase)
             || NormalizeZipPath(e.FullName).Contains("versions/", StringComparison.OrdinalIgnoreCase));
 
-        if (hasServerJar && !hasClientVersions)
+        if (hasServerMarker && !hasClientVersions)
         {
             return new UnifiedModpackPlan
             {
                 Format = ModpackFormat.ServerPackUnsupported,
                 SourcePath = archiveOrDirPath,
                 Name = Path.GetFileNameWithoutExtension(archiveOrDirPath),
-                Warnings = new() { "检测到这是独立服务端压缩包（含 server.jar / eula.txt），无法直接作为客户端整合包导入。" }
+                Warnings = new() { "检测到这是独立服务端压缩包（含 server.jar / run.bat / eula.txt），无法直接作为客户端整合包导入。" }
             };
         }
 
@@ -110,8 +113,25 @@ public static class ModpackFormatSniffer
     {
         var hasPcl = File.Exists(Path.Combine(dirPath, "PCL", "Setup.ini"));
         var hasDotMc = Directory.Exists(Path.Combine(dirPath, ".minecraft"));
+        var hasVersions = Directory.Exists(Path.Combine(dirPath, "versions"));
+        var hasServerMarker = File.Exists(Path.Combine(dirPath, "server.jar"))
+            || File.Exists(Path.Combine(dirPath, "eula.txt"))
+            || File.Exists(Path.Combine(dirPath, "run.bat"))
+            || File.Exists(Path.Combine(dirPath, "user_jvm_args.txt"));
+
+        if (hasServerMarker && !hasDotMc && !hasVersions && !hasPcl)
+        {
+            return new UnifiedModpackPlan
+            {
+                Format = ModpackFormat.ServerPackUnsupported,
+                SourcePath = dirPath,
+                Name = Path.GetFileName(dirPath),
+                Warnings = new() { "检测到所选目录为独立服务端目录，无法作为客户端实例导入。" }
+            };
+        }
+
         var hasMods = Directory.Exists(Path.Combine(dirPath, "mods"));
-        if (hasPcl || hasDotMc || hasMods)
+        if (hasPcl || hasDotMc || hasVersions || hasMods)
         {
             return new UnifiedModpackPlan
             {
@@ -129,6 +149,26 @@ public static class ModpackFormatSniffer
             Name = Path.GetFileName(dirPath),
             Warnings = new() { "所选目录不是有效的 Minecraft 实例或整合包目录。" }
         };
+    }
+
+    private static bool IsValidCurseForgeManifest(ZipArchiveEntry entry)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(ReadEntryTextSmart(entry));
+            var r = doc.RootElement;
+            var hasType = r.TryGetProperty("manifestType", out var mt) &&
+                          string.Equals(mt.GetString(), "minecraftModpack", StringComparison.OrdinalIgnoreCase);
+            var hasMc = r.TryGetProperty("minecraft", out var mc) &&
+                        mc.ValueKind == JsonValueKind.Object &&
+                        mc.TryGetProperty("version", out var v) &&
+                        v.ValueKind == JsonValueKind.String;
+            return hasType && hasMc;
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     private static UnifiedModpackPlan ParseModrinth(string path, ZipArchive zip, ZipArchiveEntry entry, string prefix)
@@ -187,7 +227,10 @@ public static class ModpackFormatSniffer
         }
 
         var ovPrefix = NormalizeZipPath(prefix + "overrides/");
-        var ovCount = zip.Entries.Count(e => !string.IsNullOrEmpty(e.Name) && NormalizeZipPath(e.FullName).StartsWith(ovPrefix, StringComparison.OrdinalIgnoreCase));
+        var clientOvPrefix = NormalizeZipPath(prefix + "client-overrides/");
+        var ovCount = zip.Entries.Count(e => !string.IsNullOrEmpty(e.Name) &&
+            (NormalizeZipPath(e.FullName).StartsWith(ovPrefix, StringComparison.OrdinalIgnoreCase) ||
+             NormalizeZipPath(e.FullName).StartsWith(clientOvPrefix, StringComparison.OrdinalIgnoreCase)));
 
         return new UnifiedModpackPlan
         {
@@ -200,6 +243,7 @@ public static class ModpackFormatSniffer
             LoaderType = loader,
             LoaderVersion = loaderVer,
             OverridesRootInZip = ovPrefix,
+            ClientOverridesRootInZip = clientOvPrefix,
             RemoteFiles = remoteFiles,
             OverrideEntryCount = ovCount
         };
@@ -521,21 +565,23 @@ public static class ModpackFormatSniffer
         };
     }
 
+    public static ZipArchive OpenZipSmart(string archivePath)
+    {
+        var utf8Zip = ZipFile.OpenRead(archivePath);
+        if (utf8Zip.Entries.Any(e => e.FullName.Contains('\uFFFD')))
+        {
+            utf8Zip.Dispose();
+            return ZipFile.Open(archivePath, ZipArchiveMode.Read, Encoding.GetEncoding("GB18030"));
+        }
+        return utf8Zip;
+    }
+
     public static string ReadEntryTextSmart(ZipArchiveEntry entry)
     {
         using var s = entry.Open();
         using var ms = new MemoryStream();
         s.CopyTo(ms);
-        var bytes = ms.ToArray();
-        try
-        {
-            var utf8 = new UTF8Encoding(false, throwOnInvalidBytes: true);
-            return utf8.GetString(bytes);
-        }
-        catch (DecoderFallbackException)
-        {
-            return Encoding.GetEncoding("GB18030").GetString(bytes);
-        }
+        return InstanceManager.DecodeBytesSmart(ms.ToArray());
     }
 
     public static string NormalizeZipPath(string p) => p.Replace('\\', '/').TrimStart('/');

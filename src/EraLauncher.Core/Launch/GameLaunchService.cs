@@ -1,4 +1,7 @@
 using System.Diagnostics;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
 using CmlLib.Core;
 using CmlLib.Core.Auth;
 using CmlLib.Core.Installer.Forge;
@@ -25,15 +28,29 @@ public sealed record LaunchedGameHandle(int ProcessId, string InstanceId, string
 
 public sealed class GameLaunchService
 {
+    private static readonly string[] AuthlibMetadataEndpoints =
+    {
+        "https://bmclapi2.bangbang93.com/mirrors/authlib-injector/artifact/latest.json",
+        "https://authlib-injector.yushi.moe/artifact/latest.json"
+    };
+
     private readonly AppPaths _paths;
     private readonly JavaDiscoveryService _javaService;
+    private readonly ConfigStore? _configStore;
+    private readonly HttpClient _downloadHttp;
     private readonly Dictionary<string, Process> _runningProcesses = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _procLock = new();
 
-    public GameLaunchService(AppPaths paths, JavaDiscoveryService javaService)
+    public GameLaunchService(
+        AppPaths paths,
+        JavaDiscoveryService javaService,
+        ConfigStore? configStore = null,
+        HttpClient? downloadHttp = null)
     {
         _paths = paths;
         _javaService = javaService;
+        _configStore = configStore;
+        _downloadHttp = downloadHttp ?? new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
     }
 
     public async Task<string> InstallLoaderIfNeededAsync(
@@ -44,7 +61,6 @@ public sealed class GameLaunchService
         var mcPath = new MinecraftPath(instance.MinecraftRootDir);
         var launcher = new MinecraftLauncher(mcPath);
 
-        // If external version already has its version JSON on disk, reuse it directly
         if (!string.IsNullOrWhiteSpace(instance.VersionId))
         {
             var existingJson = Path.Combine(instance.MinecraftRootDir, "versions", instance.VersionId, instance.VersionId + ".json");
@@ -57,7 +73,7 @@ public sealed class GameLaunchService
         }
 
         progress?.Report(new LaunchProgress("准备加载器", 15, $"{instance.McVersion} / {instance.LoaderType}"));
-        string resolvedVersionId = instance.McVersion;
+        string resolvedVersionId;
 
         switch (instance.LoaderType)
         {
@@ -86,7 +102,7 @@ public sealed class GameLaunchService
 
             case ModLoaderType.Fabric:
             {
-                var fabricLoader = new FabricInstaller(new HttpClient());
+                var fabricLoader = new FabricInstaller(_downloadHttp);
                 resolvedVersionId = !string.IsNullOrWhiteSpace(instance.LoaderVersion)
                     ? await fabricLoader.Install(instance.McVersion, instance.LoaderVersion, mcPath)
                     : await fabricLoader.Install(instance.McVersion, mcPath);
@@ -94,8 +110,12 @@ public sealed class GameLaunchService
                 break;
             }
 
+            case ModLoaderType.Quilt:
+                throw new NotSupportedException("Milestone 1 暂未启用 Quilt 自动安装，请先导入已安装 Quilt 的实例或改用 Fabric / NeoForge。");
+
             default:
                 await launcher.InstallAsync(instance.McVersion, ct);
+                resolvedVersionId = instance.McVersion;
                 break;
         }
 
@@ -111,10 +131,18 @@ public sealed class GameLaunchService
         Action<string>? onLogLine = null,
         CancellationToken ct = default)
     {
+        lock (_procLock)
+        {
+            if (_runningProcesses.TryGetValue(instance.Id, out var active) && !active.HasExited)
+                throw new InvalidOperationException($"实例「{instance.Name}」已在运行中（PID {active.Id}）。");
+        }
+
         options ??= new LaunchOptions();
         progress?.Report(new LaunchProgress("检查 Java 环境", 5));
 
-        var javaPath = options.OverrideJavaPath ?? instance.JavaPath;
+        var cfg = _configStore is not null ? await _configStore.LoadAsync(ct) : null;
+        var javaPath = options.OverrideJavaPath ?? instance.JavaPath ?? cfg?.DefaultJavaPath;
+
         if (string.IsNullOrWhiteSpace(javaPath) || !File.Exists(javaPath))
         {
             var localJavas = await _javaService.ScanLocalJavasAsync(ct);
@@ -141,24 +169,37 @@ public sealed class GameLaunchService
             account.Uuid.Replace("-", ""));
 
         var extraJvm = new List<MArgument>();
+
+        // Wire Authlib-Injector (LittleSkin / Yggdrasil external auth)
+        if (account.Type == AccountType.AuthlibInjector && !string.IsNullOrWhiteSpace(account.AuthlibServerUrl))
+        {
+            progress?.Report(new LaunchProgress("准备 Authlib-Injector 外置认证", 84));
+            var agentJar = await EnsureAuthlibInjectorJarAsync(ct);
+            extraJvm.Add(new MArgument($"-javaagent:{agentJar}={account.AuthlibServerUrl}"));
+            extraJvm.Add(new MArgument("-Dauthlibinjector.side=client"));
+        }
+
         var jvmText = string.IsNullOrWhiteSpace(instance.JvmArgs)
             ? "-XX:+UseG1GC -XX:+UseStringDeduplication -XX:MaxGCPauseMillis=60"
             : instance.JvmArgs;
-        foreach (var tok in jvmText.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        foreach (var tok in TokenizeJvmArgs(jvmText))
         {
             extraJvm.Add(new MArgument(tok));
         }
 
         var extraGame = new List<MArgument>();
-        if (!string.IsNullOrWhiteSpace(options.QuickPlaySingleplayerWorld))
+        if (SupportsQuickPlay(instance.McVersion))
         {
-            extraGame.Add(new MArgument("--quickPlaySingleplayer"));
-            extraGame.Add(new MArgument(options.QuickPlaySingleplayerWorld));
-        }
-        else if (!string.IsNullOrWhiteSpace(options.QuickPlayMultiplayerAddress))
-        {
-            extraGame.Add(new MArgument("--quickPlayMultiplayer"));
-            extraGame.Add(new MArgument(options.QuickPlayMultiplayerAddress));
+            if (!string.IsNullOrWhiteSpace(options.QuickPlaySingleplayerWorld))
+            {
+                extraGame.Add(new MArgument("--quickPlaySingleplayer"));
+                extraGame.Add(new MArgument(options.QuickPlaySingleplayerWorld));
+            }
+            else if (!string.IsNullOrWhiteSpace(options.QuickPlayMultiplayerAddress))
+            {
+                extraGame.Add(new MArgument("--quickPlayMultiplayer"));
+                extraGame.Add(new MArgument(options.QuickPlayMultiplayerAddress));
+            }
         }
 
         var launchOption = new MLaunchOption
@@ -172,7 +213,6 @@ public sealed class GameLaunchService
             ExtraGameArguments = extraGame
         };
 
-        // Ensure isolated gameDir is honored when instance uses version-isolated folder
         var process = await launcher.BuildProcessAsync(versionId, launchOption);
         if (!string.Equals(instance.GameDir, instance.MinecraftRootDir, StringComparison.OrdinalIgnoreCase))
         {
@@ -182,6 +222,8 @@ public sealed class GameLaunchService
 
         process.StartInfo.RedirectStandardOutput = true;
         process.StartInfo.RedirectStandardError = true;
+        process.StartInfo.StandardOutputEncoding = Encoding.UTF8;
+        process.StartInfo.StandardErrorEncoding = Encoding.UTF8;
         process.StartInfo.UseShellExecute = false;
         process.EnableRaisingEvents = true;
 
@@ -189,13 +231,23 @@ public sealed class GameLaunchService
         process.ErrorDataReceived += (_, e) => { if (e.Data is not null) onLogLine?.Invoke("[ERR] " + e.Data); };
         process.Exited += (_, _) =>
         {
-            lock (_procLock) { _runningProcesses.Remove(instance.Id); }
-            onLogLine?.Invoke($"[EraLauncher] 游戏进程已退出 (ExitCode={process.ExitCode})");
+            var code = 0;
+            try { code = process.ExitCode; } catch { }
+            lock (_procLock)
+            {
+                if (_runningProcesses.TryGetValue(instance.Id, out var current) && ReferenceEquals(current, process))
+                    _runningProcesses.Remove(instance.Id);
+            }
+            onLogLine?.Invoke($"[EraLauncher] 游戏进程已退出 (ExitCode={code})");
+            try { process.Dispose(); } catch { }
         };
 
         progress?.Report(new LaunchProgress("正在启动 Minecraft", 95, versionId));
         if (!process.Start())
+        {
+            process.Dispose();
             throw new InvalidOperationException("无法启动 Minecraft 进程。");
+        }
 
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
@@ -218,6 +270,7 @@ public sealed class GameLaunchService
             {
                 if (!proc.HasExited) proc.Kill(entireProcessTree: true);
                 _runningProcesses.Remove(instanceId);
+                proc.Dispose();
                 return true;
             }
             catch
@@ -225,6 +278,96 @@ public sealed class GameLaunchService
                 return false;
             }
         }
+    }
+
+    private async Task<string> EnsureAuthlibInjectorJarAsync(CancellationToken ct)
+    {
+        var dir = Path.Combine(_paths.RuntimeDir, "authlib");
+        Directory.CreateDirectory(dir);
+        var jarPath = Path.Combine(dir, "authlib-injector.jar");
+        if (File.Exists(jarPath) && new FileInfo(jarPath).Length > 100_000)
+            return jarPath;
+
+        foreach (var metaUrl in AuthlibMetadataEndpoints)
+        {
+            try
+            {
+                using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                cts.CancelAfter(TimeSpan.FromSeconds(30));
+                var metaJson = await _downloadHttp.GetStringAsync(metaUrl, cts.Token);
+                using var doc = JsonDocument.Parse(metaJson);
+                var dlUrl = doc.RootElement.GetProperty("download_url").GetString();
+                if (string.IsNullOrWhiteSpace(dlUrl) || !dlUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                var tmp = jarPath + ".tmp";
+                using var resp = await _downloadHttp.GetAsync(dlUrl, HttpCompletionOption.ResponseHeadersRead, cts.Token);
+                resp.EnsureSuccessStatusCode();
+                await using (var src = await resp.Content.ReadAsStreamAsync(cts.Token))
+                await using (var dst = File.Create(tmp))
+                {
+                    await src.CopyToAsync(dst, cts.Token);
+                }
+
+                // Optional SHA-256 verification if checksum provided in metadata
+                if (doc.RootElement.TryGetProperty("checksums", out var cs) &&
+                    cs.TryGetProperty("sha256", out var sha256El) &&
+                    sha256El.GetString() is string expectedSha256 &&
+                    !string.IsNullOrWhiteSpace(expectedSha256))
+                {
+                    await using var verifyStream = File.OpenRead(tmp);
+                    var actual = Convert.ToHexString(await System.Security.Cryptography.SHA256.HashDataAsync(verifyStream, cts.Token));
+                    if (!actual.Equals(expectedSha256, StringComparison.OrdinalIgnoreCase))
+                    {
+                        File.Delete(tmp);
+                        continue;
+                    }
+                }
+
+                File.Move(tmp, jarPath, overwrite: true);
+                return jarPath;
+            }
+            catch { }
+        }
+
+        throw new InvalidOperationException("无法下载 authlib-injector.jar，请检查网络或手动放入 runtime/authlib/authlib-injector.jar。");
+    }
+
+    public static IReadOnlyList<string> TokenizeJvmArgs(string raw)
+    {
+        var list = new List<string>();
+        if (string.IsNullOrWhiteSpace(raw)) return list;
+
+        var sb = new StringBuilder();
+        var inQuotes = false;
+        for (var i = 0; i < raw.Length; i++)
+        {
+            var c = raw[i];
+            if (c == '"')
+            {
+                inQuotes = !inQuotes;
+            }
+            else if (char.IsWhiteSpace(c) && !inQuotes)
+            {
+                if (sb.Length > 0)
+                {
+                    list.Add(sb.ToString());
+                    sb.Clear();
+                }
+            }
+            else
+            {
+                sb.Append(c);
+            }
+        }
+        if (sb.Length > 0) list.Add(sb.ToString());
+        return list;
+    }
+
+    public static bool SupportsQuickPlay(string mcVersion)
+    {
+        var m = Regex.Match(mcVersion ?? "", @"1\.(\d+)");
+        return m.Success && int.Parse(m.Groups[1].Value) >= 20;
     }
 
     private static string ReplaceGameDirArg(string args, string targetGameDir)

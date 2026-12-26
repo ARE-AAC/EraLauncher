@@ -57,6 +57,13 @@ function applyTexture() {
   })
 }
 
+async function toggleArmModel() {
+  armModel.value = armModel.value === 'classic' ? 'slim' : 'classic'
+  if (store.activeAccount && bridge.isHostAvailable) {
+    await bridge.call('skins.setModel', { accountId: store.activeAccount.id, model: armModel.value }).catch(() => {})
+    await store.reloadAccounts()
+  }
+}
 function toggleAnimation() {
   isWalking.value = !isWalking.value
   if (!viewer) return
@@ -165,7 +172,7 @@ watch(() => store.activeAccount?.skinModel, (m) => {
           <Footprints v-else class="w-3.5 h-3.5" />
         </button>
         <button
-          @click="armModel = armModel === 'classic' ? 'slim' : 'classic'"
+          @click="toggleArmModel"
           class="px-2 h-7 rounded-lg bg-white/5 hover:bg-white/12 text-[10px] font-medium transition"
           title="切换 Steve 粗臂 / Alex 细臂"
         >
@@ -212,7 +219,7 @@ watch(() => store.activeAccount?.skinModel, (m) => {
         <span>查 ID</span>
       </button>
       <button
-        @click="store.nav = 'discover'"
+        @click="store.openDiscoverChannel('skin')"
         class="flex items-center justify-center gap-1 py-1.5 rounded-lg text-[11px] font-semibold transition"
         style="background: var(--era-accent-soft); color: var(--era-accent);"
       >

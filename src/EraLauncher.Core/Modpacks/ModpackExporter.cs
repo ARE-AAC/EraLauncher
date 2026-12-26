@@ -18,13 +18,15 @@ public sealed class ModpackExporter
     private static readonly string[] AlwaysExcludedDirs =
     {
         "logs", "crash-reports", "screenshots", "essential", "downloads", ".cache", "cache",
-        "Distant_Horizons_server_data", "distant_horizons_server_data", "journeymap", "xaero", "PCL"
+        "Distant_Horizons_server_data", "distant_horizons_server_data", "journeymap", "xaero",
+        "replay_recordings", "PCL"
     };
 
     private static readonly string[] AlwaysExcludedFilePatterns =
     {
         "launcher_accounts", "launcher_profiles", "usercache.json", "usernamecache.json",
-        "realms_persistence.json", "DistantHorizons.sqlite", ".DS_Store", "Thumbs.db", "hmcl.json"
+        "realms_persistence.json", "DistantHorizons.sqlite", ".DS_Store", "Thumbs.db", "hmcl.json",
+        "servers.dat", "command_history.txt"
     };
 
     private readonly IModHashLookup _hashLookup;
@@ -43,10 +45,11 @@ public sealed class ModpackExporter
         if (!Directory.Exists(instance.GameDir))
             throw new DirectoryNotFoundException($"找不到实例游戏目录：{instance.GameDir}");
 
-        var packName = string.IsNullOrWhiteSpace(options.PackName) ? instance.Name : options.PackName.Trim();
+        var rawPackName = string.IsNullOrWhiteSpace(options.PackName) ? instance.Name : options.PackName.Trim();
+        var packName = SanitizePackName(rawPackName);
         var outDir = Path.GetDirectoryName(options.OutputZipPath);
         if (!string.IsNullOrEmpty(outDir)) Directory.CreateDirectory(outDir);
-        if (File.Exists(options.OutputZipPath)) File.Delete(options.OutputZipPath);
+        var tempZipPath = options.OutputZipPath + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp";
 
         progress?.Report(new TransferProgress("扫描实例文件与隐私清洗", 10));
 
@@ -66,14 +69,14 @@ public sealed class ModpackExporter
             includedFiles.Add((full, rel));
         }
 
-        // For lite/online formats, match public mods via hash lookup
+        // Only query Modrinth hash lookup for formats that emit Modrinth/URL remote file lists
         var isOnlineManifestFormat = options.TargetFormat is
             ExportTargetFormat.Pcl2LiteImport or
             ExportTargetFormat.ModrinthMrpack or
-            ExportTargetFormat.CurseForgeZip or
             ExportTargetFormat.McbbsHmclZip;
 
         IReadOnlyDictionary<string, RemoteModMatch> remoteMatches = new Dictionary<string, RemoteModMatch>();
+        var fullToRelative = includedFiles.ToDictionary(f => f.FullPath, f => f.RelativePath, StringComparer.OrdinalIgnoreCase);
         if (isOnlineManifestFormat)
         {
             progress?.Report(new TransferProgress("反查公共模组在线哈希", 25));
@@ -91,42 +94,53 @@ public sealed class ModpackExporter
 
         progress?.Report(new TransferProgress("正在打包整合包", 45));
 
-        using (var zip = ZipFile.Open(options.OutputZipPath, ZipArchiveMode.Create))
+        try
         {
-            switch (options.TargetFormat)
+            using (var zip = ZipFile.Open(tempZipPath, ZipArchiveMode.Create))
             {
-                case ExportTargetFormat.Pcl2LiteImport:
-                case ExportTargetFormat.McbbsHmclZip:
-                    WriteMcbbsAndCfManifests(zip, instance, options, packName, remoteMatches);
-                    (overrideCount, matchedMods, bundledMods) = WriteFilesIntoPrefix(zip, includedFiles, "overrides/", remoteMatches, skipMatchedMods: true, progress, ct);
-                    break;
+                switch (options.TargetFormat)
+                {
+                    case ExportTargetFormat.Pcl2LiteImport:
+                    case ExportTargetFormat.McbbsHmclZip:
+                        WriteMcbbsAndCfManifests(zip, instance, options, packName, remoteMatches, fullToRelative);
+                        (overrideCount, matchedMods, bundledMods) = WriteFilesIntoPrefix(zip, includedFiles, "overrides/", remoteMatches, skipMatchedMods: true, progress, ct);
+                        break;
 
-                case ExportTargetFormat.CurseForgeZip:
-                    WriteCfManifest(zip, instance, options, packName);
-                    (overrideCount, matchedMods, bundledMods) = WriteFilesIntoPrefix(zip, includedFiles, "overrides/", remoteMatches, skipMatchedMods: false, progress, ct);
-                    break;
+                    case ExportTargetFormat.CurseForgeZip:
+                        WriteCfManifest(zip, instance, options, packName);
+                        (overrideCount, matchedMods, bundledMods) = WriteFilesIntoPrefix(zip, includedFiles, "overrides/", remoteMatches, skipMatchedMods: false, progress, ct);
+                        break;
 
-                case ExportTargetFormat.ModrinthMrpack:
-                    WriteModrinthIndex(zip, instance, options, packName, remoteMatches);
-                    (overrideCount, matchedMods, bundledMods) = WriteFilesIntoPrefix(zip, includedFiles, "overrides/", remoteMatches, skipMatchedMods: true, progress, ct);
-                    break;
+                    case ExportTargetFormat.ModrinthMrpack:
+                        WriteModrinthIndex(zip, instance, options, packName, remoteMatches, fullToRelative);
+                        (overrideCount, matchedMods, bundledMods) = WriteFilesIntoPrefix(zip, includedFiles, "overrides/", remoteMatches, skipMatchedMods: true, progress, ct);
+                        break;
 
-                case ExportTargetFormat.PrismMultiMcZip:
-                    WritePrismMetadata(zip, instance, packName);
-                    (overrideCount, matchedMods, bundledMods) = WriteFilesIntoPrefix(zip, includedFiles, ".minecraft/", remoteMatches, skipMatchedMods: false, progress, ct);
-                    break;
+                    case ExportTargetFormat.PrismMultiMcZip:
+                        WritePrismMetadata(zip, instance, packName);
+                        (overrideCount, matchedMods, bundledMods) = WriteFilesIntoPrefix(zip, includedFiles, ".minecraft/", remoteMatches, skipMatchedMods: false, progress, ct);
+                        break;
 
-                case ExportTargetFormat.Pcl2OfflineEulaSafe:
-                    WritePcl2OfflineMetadata(zip, instance, packName, options);
-                    var versionPrefix = $".minecraft/versions/{packName}/";
-                    (overrideCount, matchedMods, bundledMods) = WriteFilesIntoPrefix(zip, includedFiles, versionPrefix, remoteMatches, skipMatchedMods: false, progress, ct);
-                    EnsureVersionJsonInsidePcl2Offline(zip, instance, packName, versionPrefix, includedFiles);
-                    if (options.IncludeVanillaRuntimeForPersonalBackup)
-                    {
-                        IncludeVanillaRuntimeForPersonalBackup(zip, instance, ct);
-                    }
-                    break;
+                    case ExportTargetFormat.Pcl2OfflineEulaSafe:
+                        WritePcl2OfflineMetadata(zip, instance, packName, options);
+                        var versionPrefix = $".minecraft/versions/{packName}/";
+                        (overrideCount, matchedMods, bundledMods) = WriteFilesIntoPrefix(zip, includedFiles, versionPrefix, remoteMatches, skipMatchedMods: false, progress, ct);
+                        EnsureVersionJsonInsidePcl2Offline(zip, instance, packName, versionPrefix, includedFiles);
+                        if (options.IncludeVanillaRuntimeForPersonalBackup)
+                        {
+                            IncludeVanillaRuntimeForPersonalBackup(zip, instance, ct);
+                        }
+                        break;
+                }
             }
+
+            File.Move(tempZipPath, options.OutputZipPath, overwrite: true);
+        }
+        catch
+        {
+            if (File.Exists(tempZipPath))
+                try { File.Delete(tempZipPath); } catch { }
+            throw;
         }
 
         progress?.Report(new TransferProgress("整合包导出完成", 100));
@@ -163,6 +177,9 @@ public sealed class ModpackExporter
             if (parts.Any(p => p.Equals(dir, StringComparison.OrdinalIgnoreCase)))
                 return true;
         }
+
+        if (parts.Any(p => p.StartsWith("Xaero", StringComparison.OrdinalIgnoreCase)))
+            return true;
 
         var fileName = parts[^1];
         foreach (var pat in AlwaysExcludedFilePatterns)
@@ -224,25 +241,26 @@ public sealed class ModpackExporter
         EraInstance instance,
         ExportOptions options,
         string packName,
-        IReadOnlyDictionary<string, RemoteModMatch> remoteMatches)
+        IReadOnlyDictionary<string, RemoteModMatch> remoteMatches,
+        Dictionary<string, string> fullToRelative)
     {
         var addons = new List<object>
         {
             new { id = "game", version = instance.McVersion }
         };
-        if (instance.LoaderType != ModLoaderType.Vanilla)
+        if (instance.LoaderType != ModLoaderType.Vanilla && !string.IsNullOrWhiteSpace(instance.LoaderVersion))
         {
             addons.Add(new
             {
                 id = instance.LoaderType.ToString().ToLowerInvariant(),
-                version = instance.LoaderVersion ?? "latest"
+                version = instance.LoaderVersion
             });
         }
 
         var remoteList = remoteMatches.Values.Select(m => new
         {
             type = "addon",
-            path = "mods/" + Path.GetFileName(m.FilePath),
+            path = fullToRelative.TryGetValue(m.FilePath, out var rel) ? rel : "mods/" + Path.GetFileName(m.FilePath),
             hash = m.Sha1,
             url = m.DownloadUrl,
             force = true
@@ -282,11 +300,11 @@ public sealed class ModpackExporter
     private static void WriteCfManifest(ZipArchive zip, EraInstance instance, ExportOptions options, string packName)
     {
         var loaders = new List<object>();
-        if (instance.LoaderType != ModLoaderType.Vanilla)
+        if (instance.LoaderType != ModLoaderType.Vanilla && !string.IsNullOrWhiteSpace(instance.LoaderVersion))
         {
             loaders.Add(new
             {
-                id = $"{instance.LoaderType.ToString().ToLowerInvariant()}-{instance.LoaderVersion ?? "latest"}",
+                id = $"{instance.LoaderType.ToString().ToLowerInvariant()}-{instance.LoaderVersion}",
                 primary = true
             });
         }
@@ -311,17 +329,21 @@ public sealed class ModpackExporter
         EraInstance instance,
         ExportOptions options,
         string packName,
-        IReadOnlyDictionary<string, RemoteModMatch> remoteMatches)
+        IReadOnlyDictionary<string, RemoteModMatch> remoteMatches,
+        Dictionary<string, string> fullToRelative)
     {
         var deps = new Dictionary<string, string> { ["minecraft"] = instance.McVersion };
-        if (instance.LoaderType == ModLoaderType.NeoForge) deps["neoforge"] = instance.LoaderVersion ?? "latest";
-        else if (instance.LoaderType == ModLoaderType.Forge) deps["forge"] = instance.LoaderVersion ?? "latest";
-        else if (instance.LoaderType == ModLoaderType.Fabric) deps["fabric-loader"] = instance.LoaderVersion ?? "latest";
-        else if (instance.LoaderType == ModLoaderType.Quilt) deps["quilt-loader"] = instance.LoaderVersion ?? "latest";
+        if (!string.IsNullOrWhiteSpace(instance.LoaderVersion))
+        {
+            if (instance.LoaderType == ModLoaderType.NeoForge) deps["neoforge"] = instance.LoaderVersion;
+            else if (instance.LoaderType == ModLoaderType.Forge) deps["forge"] = instance.LoaderVersion;
+            else if (instance.LoaderType == ModLoaderType.Fabric) deps["fabric-loader"] = instance.LoaderVersion;
+            else if (instance.LoaderType == ModLoaderType.Quilt) deps["quilt-loader"] = instance.LoaderVersion;
+        }
 
         var files = remoteMatches.Values.Select(m => new
         {
-            path = "mods/" + Path.GetFileName(m.FilePath),
+            path = fullToRelative.TryGetValue(m.FilePath, out var rel) ? rel : "mods/" + Path.GetFileName(m.FilePath),
             hashes = new { sha1 = m.Sha1, sha512 = m.Sha512 },
             env = new { client = "required", server = "optional" },
             downloads = new[] { m.DownloadUrl },
@@ -415,6 +437,17 @@ public sealed class ModpackExporter
             var srcJson = Path.Combine(instance.MinecraftRootDir, "versions", instance.VersionId, instance.VersionId + ".json");
             if (File.Exists(srcJson))
             {
+                try
+                {
+                    var node = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(srcJson));
+                    if (node is System.Text.Json.Nodes.JsonObject obj)
+                    {
+                        obj["id"] = packName;
+                        WriteTextEntry(zip, targetEntry, obj.ToJsonString(JsonOptions));
+                        return;
+                    }
+                }
+                catch { }
                 zip.CreateEntryFromFile(srcJson, targetEntry, CompressionLevel.Fastest);
                 return;
             }
@@ -452,6 +485,15 @@ public sealed class ModpackExporter
                 zip.CreateEntryFromFile(f, ".minecraft/" + rel, CompressionLevel.Fastest);
             }
         }
+    }
+
+    private static string SanitizePackName(string raw)
+    {
+        var invalid = Path.GetInvalidFileNameChars();
+        var cleaned = new string(raw.Where(c => !invalid.Contains(c) && c != '/' && c != '\\').ToArray())
+            .Replace("..", "_")
+            .Trim(' ', '.');
+        return string.IsNullOrWhiteSpace(cleaned) ? "EraModpack" : cleaned;
     }
 
     private static void WriteTextEntry(ZipArchive zip, string entryName, string content)

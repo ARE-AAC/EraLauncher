@@ -11,6 +11,7 @@ const store = useAppStore()
 const activeTab = ref<'import' | 'export'>(props.mode)
 const importPath = ref('')
 const inspected = ref<any>(null)
+const importWarnings = ref<string[]>([])
 const customName = ref('')
 const busy = ref(false)
 
@@ -63,6 +64,8 @@ async function pickExternalFolder() {
 async function sniffSource() {
   if (!importPath.value) return
   busy.value = true
+  inspected.value = null
+  importWarnings.value = []
   try {
     inspected.value = await bridge.call('modpacks.inspect', { path: importPath.value })
     customName.value = inspected.value?.name || ''
@@ -76,6 +79,7 @@ async function sniffSource() {
 async function runImport() {
   if (!importPath.value) return
   busy.value = true
+  importWarnings.value = []
   try {
     const res = await bridge.call<any>('modpacks.import', {
       path: importPath.value,
@@ -83,12 +87,18 @@ async function runImport() {
     })
     await store.reloadInstances()
     await store.setActiveInstance(res.instance.id)
-    store.showNotice(`成功导入「${res.instance.name}」`, 'success')
-    emit('close')
+    if (res.warnings?.length) {
+      importWarnings.value = res.warnings
+      store.showNotice(`已导入「${res.instance.name}」，请查看下方注意事项`, 'info')
+    } else {
+      store.showNotice(`成功导入「${res.instance.name}」`, 'success')
+      emit('close')
+    }
   } catch (e: any) {
     store.showNotice(e.message || '导入失败', 'error')
   } finally {
     busy.value = false
+    store.taskProgress = null
   }
 }
 
@@ -122,6 +132,7 @@ async function runExport() {
     store.showNotice(e.message || '导出失败', 'error')
   } finally {
     busy.value = false
+    store.taskProgress = null
   }
 }
 </script>
@@ -200,8 +211,14 @@ async function runExport() {
               <span>推荐内存：{{ inspected.recommendedMemoryMb }} MB</span>
             </div>
 
+            <div v-if="importWarnings.length" class="p-3 rounded-lg bg-amber-500/15 border border-amber-500/35 text-amber-200 text-xs space-y-1">
+              <div class="font-semibold">导入完成，但有以下提示：</div>
+              <div v-for="(w, i) in importWarnings" :key="i">• {{ w }}</div>
+              <button @click="emit('close')" class="mt-2 px-3 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-white">我已知晓并关闭</button>
+            </div>
+
             <button
-              v-if="inspected.format !== 'ServerPackUnsupported' && inspected.format !== 'Unknown'"
+              v-if="inspected.format !== 'ServerPackUnsupported' && inspected.format !== 'Unknown' && importWarnings.length === 0"
               @click="runImport"
               :disabled="busy"
               class="w-full py-2.5 rounded-xl accent-btn text-sm"

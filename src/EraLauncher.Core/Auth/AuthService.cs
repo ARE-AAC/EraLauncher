@@ -52,11 +52,17 @@ public sealed class AuthService
         try
         {
             var apiRoot = serverUrl.Trim().TrimEnd('/');
-            if (!apiRoot.StartsWith("https://", StringComparison.OrdinalIgnoreCase) &&
-                !apiRoot.StartsWith("http://", StringComparison.OrdinalIgnoreCase))
+            if (!apiRoot.Contains("://", StringComparison.Ordinal))
             {
                 apiRoot = "https://" + apiRoot;
             }
+
+            if (!Uri.TryCreate(apiRoot, UriKind.Absolute, out var uri))
+                return AuthOperationResult<AccountRecord>.Fail("INVALID_URL", "外置皮肤站地址格式不正确。");
+
+            var isLocalLoopback = uri.IsLoopback;
+            if (uri.Scheme != Uri.UriSchemeHttps && !(uri.Scheme == Uri.UriSchemeHttp && isLocalLoopback))
+                return AuthOperationResult<AccountRecord>.Fail("INSECURE_URL", "出于账号密码安全保护，外置登录必须使用 HTTPS 地址（仅本机 localhost 允许 HTTP 调试）。");
 
             var authEndpoint = apiRoot.EndsWith("/authserver/authenticate", StringComparison.OrdinalIgnoreCase)
                 ? apiRoot

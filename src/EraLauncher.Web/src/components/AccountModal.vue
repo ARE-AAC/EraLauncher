@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { ref } from 'vue'
-import { X, Trash2, Check, KeyRound, UserPlus, Shield } from 'lucide-vue-next'
+import { ref, onMounted, onBeforeUnmount } from 'vue'
+import { X, Trash2, Check, KeyRound, UserPlus, Shield, ExternalLink } from 'lucide-vue-next'
 import { bridge } from '../api/bridge'
 import { useAppStore } from '../stores/appStore'
 
@@ -14,6 +14,18 @@ const authEmail = ref('')
 const authPass = ref('')
 const busy = ref(false)
 const msaHint = ref('')
+const devicePrompt = ref<{ userCode: string; verificationUrl: string; message: string } | null>(null)
+let offDeviceCode: (() => void) | null = null
+
+onMounted(() => {
+  offDeviceCode = bridge.on('auth.deviceCode', (data) => {
+    devicePrompt.value = data
+  })
+})
+
+onBeforeUnmount(() => {
+  offDeviceCode?.()
+})
 
 async function addOffline() {
   if (!offlineName.value.trim()) return
@@ -57,6 +69,7 @@ async function loginAuthlib() {
 async function loginMicrosoft() {
   busy.value = true
   msaHint.value = ''
+  devicePrompt.value = null
   try {
     const res = await bridge.call<any>('accounts.loginMicrosoft')
     if (!res.isSuccess) {
@@ -64,12 +77,20 @@ async function loginMicrosoft() {
       store.showNotice(msaHint.value, 'error')
       return
     }
+    devicePrompt.value = null
     await store.reloadAccounts()
     await store.setActiveAccount(res.data.id)
     store.showNotice(`微软正版登录成功：${res.data.username}`, 'success')
+  } catch (e: any) {
+    msaHint.value = e.message || '微软登录失败'
+    store.showNotice(msaHint.value, 'error')
   } finally {
     busy.value = false
   }
+}
+
+async function openVerifyUrl(url: string) {
+  await bridge.call('app.openExternalUrl', { url }).catch(() => {})
 }
 
 async function removeAccount(id: string) {
@@ -137,9 +158,18 @@ async function removeAccount(id: string) {
           <div class="text-xs text-[var(--era-muted)] leading-relaxed">
             点击下方按钮将使用设备码（Device Code）方式唤起微软正版认证。若你尚未申请 Mojang 审批通过的 Azure Client ID，请先前往「设置」填入 Client ID 或使用外置/离线登录。
           </div>
+          <div v-if="devicePrompt" class="p-3.5 rounded-xl bg-emerald-500/15 border border-emerald-500/35 space-y-2 text-xs">
+            <div class="text-emerald-200 font-semibold">请在浏览器中输入下方设备验证码完成微软授权：</div>
+            <div class="text-2xl font-mono font-extrabold tracking-widest text-center py-1 select-text" style="color: var(--era-accent);">
+              {{ devicePrompt.userCode }}
+            </div>
+            <button @click="openVerifyUrl(devicePrompt.verificationUrl)" class="w-full py-1.5 rounded-lg bg-white/12 hover:bg-white/20 flex items-center justify-center gap-1.5">
+              <ExternalLink class="w-3.5 h-3.5" /> 打开微软验证页面
+            </button>
+          </div>
           <div v-if="msaHint" class="p-3 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-200 text-xs">{{ msaHint }}</div>
           <button @click="loginMicrosoft" :disabled="busy" class="w-full py-2.5 rounded-lg accent-btn text-xs flex items-center justify-center gap-1.5">
-            <KeyRound class="w-3.5 h-3.5" /> 开始微软正版设备码登录
+            <KeyRound class="w-3.5 h-3.5" /> {{ busy ? '等待微软授权中...' : '开始微软正版设备码登录' }}
           </button>
         </div>
       </div>

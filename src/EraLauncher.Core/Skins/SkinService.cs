@@ -37,6 +37,7 @@ public sealed record SkinGalleryItem
 
 public sealed class SkinService
 {
+    private const long MaxSkinBytes = 2 * 1024 * 1024; // 2 MB cap
     private static readonly byte[] PngSignature = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
 
     private readonly AppPaths _paths;
@@ -59,8 +60,22 @@ public sealed class SkinService
         if (string.IsNullOrWhiteSpace(pngPath) || !File.Exists(pngPath))
             return new SkinApplyResult { IsSuccess = false, ErrorMessage = "找不到所选皮肤文件。" };
 
+        if (new FileInfo(pngPath).Length > MaxSkinBytes)
+            return new SkinApplyResult { IsSuccess = false, ErrorMessage = "皮肤图片文件过大（上限 2 MB）。" };
+
         var bytes = await File.ReadAllBytesAsync(pngPath, ct);
         return await SaveSkinBytesAsync(accountId, bytes, model, ct);
+    }
+
+    public async Task<SkinApplyResult> SetAccountSkinModelAsync(string accountId, SkinArmModel model, CancellationToken ct = default)
+    {
+        var modelStr = model == SkinArmModel.Slim ? "slim" : "classic";
+        var accounts = await _accounts.LoadAllAsync(ct);
+        var target = accounts.FirstOrDefault(a => a.Id.Equals(accountId, StringComparison.OrdinalIgnoreCase));
+        if (target is null)
+            return new SkinApplyResult { IsSuccess = false, ErrorMessage = "未找到账号。" };
+        await _accounts.UpsertAsync(target with { SkinModel = modelStr }, ct);
+        return new SkinApplyResult { IsSuccess = true, Model = modelStr };
     }
 
     public async Task<SkinApplyResult> ApplyRemoteSkinAsync(
@@ -74,8 +89,22 @@ public sealed class SkinService
 
         try
         {
-            var bytes = await _http.GetByteArrayAsync(uri, ct);
-            return await SaveSkinBytesAsync(accountId, bytes, model, ct);
+            using var resp = await _http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, ct);
+            resp.EnsureSuccessStatusCode();
+            if (resp.Content.Headers.ContentLength > MaxSkinBytes)
+                return new SkinApplyResult { IsSuccess = false, ErrorMessage = "远程皮肤文件超出 2 MB 限制。" };
+
+            await using var src = await resp.Content.ReadAsStreamAsync(ct);
+            using var ms = new MemoryStream();
+            var buf = new byte[16384];
+            int read;
+            while ((read = await src.ReadAsync(buf, ct)) > 0)
+            {
+                if (ms.Length + read > MaxSkinBytes)
+                    return new SkinApplyResult { IsSuccess = false, ErrorMessage = "远程皮肤文件超出 2 MB 限制。" };
+                ms.Write(buf, 0, read);
+            }
+            return await SaveSkinBytesAsync(accountId, ms.ToArray(), model, ct);
         }
         catch (Exception ex)
         {
@@ -235,21 +264,58 @@ public sealed class SkinService
         height = 0;
         error = null;
 
-        if (bytes.Length < 24 || !bytes.AsSpan(0, 8).SequenceEqual(PngSignature))
+        if (bytes.Length < 45 || bytes.Length > MaxSkinBytes || !bytes.AsSpan(0, 8).SequenceEqual(PngSignature))
         {
             error = "皮肤文件不是有效的 PNG 图片。";
             return false;
         }
 
-        var chunkType = Encoding.ASCII.GetString(bytes, 12, 4);
-        if (chunkType != "IHDR")
+        // Walk PNG chunks to verify IHDR (len=13), presence of IDAT and IEND
+        var pos = 8;
+        var hasIhdr = false;
+        var hasIdat = false;
+        var hasIend = false;
+
+        while (pos + 12 <= bytes.Length)
         {
-            error = "皮肤 PNG 文件头损坏（缺少 IHDR 区块）。";
-            return false;
+            var chunkLen = BinaryPrimitives.ReadUInt32BigEndian(bytes.AsSpan(pos, 4));
+            var chunkType = Encoding.ASCII.GetString(bytes, pos + 4, 4);
+            var nextPos = pos + 12L + chunkLen;
+            if (nextPos > bytes.Length)
+            {
+                error = "皮肤 PNG 数据块截断或损坏。";
+                return false;
+            }
+
+            if (chunkType == "IHDR")
+            {
+                if (chunkLen != 13)
+                {
+                    error = "皮肤 PNG 的 IHDR 区块长度异常。";
+                    return false;
+                }
+                width = BinaryPrimitives.ReadInt32BigEndian(bytes.AsSpan(pos + 8, 4));
+                height = BinaryPrimitives.ReadInt32BigEndian(bytes.AsSpan(pos + 12, 4));
+                hasIhdr = true;
+            }
+            else if (chunkType == "IDAT")
+            {
+                hasIdat = true;
+            }
+            else if (chunkType == "IEND")
+            {
+                hasIend = true;
+                break;
+            }
+
+            pos = (int)nextPos;
         }
 
-        width = BinaryPrimitives.ReadInt32BigEndian(bytes.AsSpan(16, 4));
-        height = BinaryPrimitives.ReadInt32BigEndian(bytes.AsSpan(20, 4));
+        if (!hasIhdr || !hasIdat || !hasIend)
+        {
+            error = "皮肤 PNG 缺少必要的图像数据块（IHDR/IDAT/IEND），文件可能损坏。";
+            return false;
+        }
 
         var valid = (width == 64 && (height == 64 || height == 32));
         if (!valid)
