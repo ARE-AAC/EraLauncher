@@ -122,7 +122,7 @@ async function removeInstance(id: string, isExternal: boolean) {
         <img src="/brand/era-mascot.png" alt="" class="w-24 h-24 mx-auto object-contain animate-mascot-float" />
         <div class="space-y-1">
           <div class="font-bold text-base">实例库里还没有世界哦</div>
-          <div class="text-xs" style="color: var(--text-muted);">点击右上角「导入 / 纳管」可直接挂载你的《波西米亚纪年》，或前往「资源」下载新版本</div>
+          <div class="text-xs" style="color: var(--text-muted);">点击右上角「导入 / 纳管」可直接挂载本机已有的整合包目录，或前往「资源」下载新版本</div>
         </div>
       </div>
 

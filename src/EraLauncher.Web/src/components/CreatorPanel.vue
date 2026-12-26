@@ -7,18 +7,18 @@ import type { PublishReport } from '../api/packs'
 import EraSelect from './EraSelect.vue'
 
 const store = useAppStore()
-const inst = store.activeInstance
+const inst = computed(() => store.activeInstance)
 const mode = ref<'pack' | 'dlc'>('pack')
 const form = reactive({
-  input: '', output: '', previous: '', packId: inst?.packId || '', name: inst?.name || '', version: '',
-  mcVersion: inst?.mcVersion || '', loaderType: inst?.loaderType as string || 'Vanilla', loaderVersion: inst?.loaderVersion || '',
-  changelog: '', baseUrl: '', dlcCatalogUrl: inst?.dlcCatalogUrl || '', modrinth: false,
+  input: '', output: '', previous: '', packId: inst.value?.packId || '', name: inst.value?.name || '', version: '',
+  mcVersion: inst.value?.mcVersion || '', loaderType: inst.value?.loaderType as string || 'Vanilla', loaderVersion: inst.value?.loaderVersion || '',
+  changelog: '', baseUrl: '', dlcCatalogUrl: inst.value?.dlcCatalogUrl || '', modrinth: false,
   dlcId: '', tier: '1', requiresPackMinVersion: '', conflictsWith: '', tags: ''
 })
 const result = ref<PublishReport>()
 const error = ref('')
 const busy = ref(false)
-const fromInstance = computed(() => mode.value === 'pack' && !form.input && !!inst)
+const fromInstance = computed(() => mode.value === 'pack' && !form.input && !!inst.value)
 const enabled = computed(() => (form.input || fromInstance.value) && form.output && form.packId && form.name && form.version &&
   form.baseUrl && (mode.value === 'dlc' ? form.dlcId : fromInstance.value || form.mcVersion))
 const fields = [
@@ -37,7 +37,7 @@ async function build() {
   busy.value = true
   try {
     result.value = await bridge.call<PublishReport>(mode.value === 'pack' ? 'packPublish.buildManifest' : 'packPublish.buildDlc', {
-      ...form, instanceId:fromInstance.value ? inst?.id : undefined, tier:Number(form.tier),
+      ...form, instanceId:fromInstance.value ? inst.value?.id : undefined, tier:Number(form.tier),
       loaderVersion:form.loaderVersion || null, dlcCatalogUrl:form.dlcCatalogUrl || null,
       tags:split(form.tags), conflictsWith:split(form.conflictsWith), requiresPackMinVersion:form.requiresPackMinVersion || null
     })

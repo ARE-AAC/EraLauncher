@@ -91,6 +91,45 @@ public sealed class PublisherTests : PackFixture
     }
 
     [Fact]
+    public async Task ConfigFilesUpdateWhenUntouchedAndStayProtectedWhenEditedByPlayer()
+    {
+        var req = Request;
+        Put(req.Input, "config/balance.toml", "boss_hp = 100");
+        Put(req.Input, "config/custom.toml", "hud_scale = 1.0");
+        var service = new PackPublisherService();
+        var r1 = await service.BuildManifestAsync(req);
+        var m1 = Parse<PackManifest>(r1.Manifest);
+        Assert.All(m1.Files, f => Assert.Equal("managed", f.Mode));
+        foreach (var file in m1.Files)
+            Mock.Data[file.Url] = File.ReadAllBytes(Path.Combine(Path.GetDirectoryName(r1.Manifest)!, file.Sha256 + ".bin"));
+        Send(Url, m1);
+        var inst = await Packs.InstallFromManifestAsync(Url);
+
+        // Player customizes config/custom.toml, leaves config/balance.toml untouched.
+        Put(inst.GameDir, "config/custom.toml", "hud_scale = 2.0");
+
+        // Creator updates both configs and adds a new mod config in v2.0.
+        Put(req.Input, "config/balance.toml", "boss_hp = 150");
+        Put(req.Input, "config/custom.toml", "hud_scale = 1.2");
+        Put(req.Input, "config/newmod.toml", "enabled = true");
+        var r2 = await service.BuildManifestAsync(req with { Version = "2.0", Previous = r1.Manifest, BaseUrl = "https://fixtures.test/v2/" });
+        var m2 = Parse<PackManifest>(r2.Manifest);
+        foreach (var file in m2.Files.Where(x => x.Url.Contains("/v2/")))
+            Mock.Data[file.Url] = File.ReadAllBytes(Path.Combine(Path.GetDirectoryName(r2.Manifest)!, file.Sha256 + ".bin"));
+        Send(Url, m2);
+
+        var plan = await Packs.CheckAsync(inst.Id);
+        Assert.Contains("config/balance.toml", plan.ToUpdate);
+        Assert.Contains("config/newmod.toml", plan.ToAdd);
+        Assert.Contains("config/custom.toml", plan.SkippedUserModified);
+        await Packs.ApplyAsync(inst.Id, plan.Fingerprint);
+
+        Assert.Equal("boss_hp = 150", Read(inst, "config/balance.toml"));
+        Assert.Equal("enabled = true", Read(inst, "config/newmod.toml"));
+        Assert.Equal("hud_scale = 2.0", Read(inst, "config/custom.toml"));
+    }
+
+    [Fact]
     public async Task RefusesNestedOutputOrOverwritingExistingRelease()
     {
         Put(Request.Input, "mods/one.jar", "one");

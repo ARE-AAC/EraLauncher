@@ -7,7 +7,7 @@ import { bytes, type DlcItem, type DlcOverview } from '../api/packs'
 import EraSelect from './EraSelect.vue'
 
 const store = useAppStore()
-const instance = store.activeInstance
+const instance = computed(() => store.activeInstance)
 const data = ref<DlcOverview>({ catalog:[], installed:[], worlds:[], vault:[] })
 const busy = ref(false)
 const selected = ref<Record<string,string>>({})
@@ -27,13 +27,13 @@ const free = computed(() => {
 const tiers = ['', '无损热插拔', '机制拓展', '世界拓展']
 const colors = ['', '#059669', '#3b82f6', '#d97706']
 async function run(action: 'list' | 'syncCatalog' | 'enable' | 'disable' | 'bindSave', dlcId?: string, worlds?: string[]) {
-  if (!instance?.packId) return
+  if (!instance.value?.packId) return
   busy.value = true
   error.value = ''
   try {
     const before = dlcId ? installed.value.get(dlcId) : undefined
     data.value = await bridge.call<DlcOverview>('dlc.' + action, {
-      instanceId: instance.id, dlcId, worlds, world: dlcId ? selected.value[dlcId] : undefined
+      instanceId: instance.value.id, dlcId, worlds, world: dlcId ? selected.value[dlcId] : undefined
     })
     confirm.value = undefined
     selected.value = {}
@@ -53,7 +53,7 @@ function toggle(item: DlcItem) {
 }
 onMounted(async () => {
   await run('list')
-  if (!error.value && instance?.dlcCatalogUrl && !items.value.length) await run('syncCatalog')
+  if (!error.value && instance.value?.dlcCatalogUrl && !items.value.length) await run('syncCatalog')
 })
 </script>
 

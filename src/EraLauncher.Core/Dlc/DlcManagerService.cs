@@ -174,7 +174,13 @@ public sealed class DlcManagerService(AppPaths paths, ConfigStore config, Instan
             {
                 ct.ThrowIfCancellationRequested();
                 var rel = Relative(Path.GetRelativePath(game, path));
-                if (!Protected(rel)) Copy(path, At(folder, rel));
+                if (!Protected(rel))
+                {
+                    var dest = At(folder, rel);
+                    Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+                    if (!CasAssetStore.CreateHardLinkNative(dest, path))
+                        Copy(path, dest);
+                }
             }
         }
         Write(At(folder, ".snapshot.json"), mounts);

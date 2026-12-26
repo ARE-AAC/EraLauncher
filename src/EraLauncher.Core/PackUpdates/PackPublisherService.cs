@@ -104,7 +104,7 @@ public sealed class PackPublisherService(IModHashLookup? lookup = null)
                 var size = new FileInfo(file).Length;
                 if (!old.TryGetValue(path, out var previous)) added.Add(path);
                 else if (previous.Sha256 != digest) updated.Add(path);
-                var mode = Personal(path) || path.StartsWith("config/", StringComparison.OrdinalIgnoreCase) ? "seed-only" : "managed";
+                var mode = Personal(path) ? "seed-only" : "managed";
                 string url;
                 string[]? mirrors = null;
                 if (matches.TryGetValue(file, out var match) && new Uri(Https(match.DownloadUrl)).Host == "cdn.modrinth.com")

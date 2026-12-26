@@ -16,6 +16,7 @@ const groups = computed(() => [
 ] as const)
 async function apply() {
   busy.value = true
+  error.value = ''
   try {
     const { instanceId, fingerprint } = props.plan
     await bridge.call('packUpdate.apply', { instanceId, fingerprint })
@@ -57,7 +58,7 @@ async function apply() {
         <div class="flex gap-2 items-center">
           <span class="flex-1" style="color:var(--text-muted)">写入前自动备份并校验 SHA-256。请先退出游戏。</span>
           <button class="btn-secondary px-4 py-2" :disabled="busy" @click="emit('close')">关闭</button>
-          <button class="btn-primary px-5 py-2" :disabled="busy || !!store.packProgress || !plan.hasUpdate || !!error" @click="apply">{{ plan.hasUpdate ? '确认更新' : '已是最新版本' }}</button>
+          <button class="btn-primary px-5 py-2" :disabled="busy || !!store.packProgress || !plan.hasUpdate" @click="apply">{{ plan.hasUpdate ? '确认更新' : '已是最新版本' }}</button>
         </div>
       </section>
     </div>
