@@ -1,0 +1,71 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --era-bg: #0b0d12;
+  --era-surface: rgba(19, 23, 32, 0.78);
+  --era-surface-solid: #131720;
+  --era-border: rgba(255, 255, 255, 0.08);
+  --era-text: #eef1f7;
+  --era-muted: #8b95a8;
+  --era-accent: #d4a44c;
+  --era-accent-soft: rgba(212, 164, 76, 0.16);
+}
+
+html.light {
+  --era-bg: #f3f5f9;
+  --era-surface: rgba(255, 255, 255, 0.84);
+  --era-surface-solid: #ffffff;
+  --era-border: rgba(15, 23, 42, 0.09);
+  --era-text: #111827;
+  --era-muted: #64748b;
+}
+
+body {
+  background: var(--era-bg);
+  color: var(--era-text);
+  font-family: "HarmonyOS Sans SC", "Microsoft YaHei UI", "Segoe UI", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.glass-panel {
+  background: var(--era-surface);
+  backdrop-filter: blur(18px);
+  border: 1px solid var(--era-border);
+}
+
+.accent-btn {
+  background: linear-gradient(135deg, var(--era-accent), color-mix(in srgb, var(--era-accent) 78%, #000));
+  color: #0b0d12;
+  font-weight: 700;
+  transition: transform 0.16s ease, filter 0.16s ease, box-shadow 0.2s ease;
+}
+
+.accent-btn:hover {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+  box-shadow: 0 10px 28px -8px color-mix(in srgb, var(--era-accent) 55%, transparent);
+}
+
+.accent-btn:active {
+  transform: translateY(0);
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.25);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.45);
+}

@@ -471,14 +471,29 @@ public static class ModpackFormatSniffer
                 var root = doc.RootElement;
                 if (root.TryGetProperty("inheritsFrom", out var inh) && inh.ValueKind == JsonValueKind.String)
                     mcVer = inh.GetString() ?? mcVer;
-                if (root.TryGetProperty("libraries", out var libs) && libs.ValueKind == JsonValueKind.Array)
+                if (root.TryGetProperty("arguments", out var argsEl) &&
+                    argsEl.ValueKind == JsonValueKind.Object &&
+                    argsEl.TryGetProperty("game", out var gameArgs) &&
+                    gameArgs.ValueKind == JsonValueKind.Array)
+                {
+                    var argStrings = gameArgs.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString() ?? "").ToList();
+                    for (var i = 0; i < argStrings.Count - 1; i++)
+                    {
+                        if (argStrings[i].Equals("--fml.neoForgeVersion", StringComparison.OrdinalIgnoreCase)) { loader = ModLoaderType.NeoForge; loaderVer = argStrings[i + 1]; }
+                        else if (argStrings[i].Equals("--fml.forgeVersion", StringComparison.OrdinalIgnoreCase) && loader == ModLoaderType.Vanilla) { loader = ModLoaderType.Forge; loaderVer = argStrings[i + 1]; }
+                        else if (argStrings[i].Equals("--fml.mcVersion", StringComparison.OrdinalIgnoreCase)) { mcVer = argStrings[i + 1]; }
+                    }
+                }
+                if (loader == ModLoaderType.Vanilla && root.TryGetProperty("libraries", out var libs) && libs.ValueKind == JsonValueKind.Array)
                 {
                     foreach (var lib in libs.EnumerateArray())
                     {
                         var coord = lib.TryGetProperty("name", out var ne) ? ne.GetString() ?? "" : "";
-                        if (coord.StartsWith("net.neoforged:neoforge:", StringComparison.OrdinalIgnoreCase)) { loader = ModLoaderType.NeoForge; loaderVer = coord.Split(':')[2]; break; }
-                        if (coord.StartsWith("net.minecraftforge:forge:", StringComparison.OrdinalIgnoreCase)) { loader = ModLoaderType.Forge; loaderVer = coord.Split(':')[2]; break; }
-                        if (coord.StartsWith("net.fabricmc:fabric-loader:", StringComparison.OrdinalIgnoreCase)) { loader = ModLoaderType.Fabric; loaderVer = coord.Split(':')[2]; break; }
+                        if (coord.StartsWith("net.neoforged:neoforge:", StringComparison.OrdinalIgnoreCase) ||
+                            coord.StartsWith("net.neoforged.fancymodloader:", StringComparison.OrdinalIgnoreCase))
+                        { loader = ModLoaderType.NeoForge; loaderVer = coord.Split(':').ElementAtOrDefault(2); break; }
+                        if (coord.StartsWith("net.minecraftforge:forge:", StringComparison.OrdinalIgnoreCase)) { loader = ModLoaderType.Forge; loaderVer = coord.Split(':').ElementAtOrDefault(2); break; }
+                        if (coord.StartsWith("net.fabricmc:fabric-loader:", StringComparison.OrdinalIgnoreCase)) { loader = ModLoaderType.Fabric; loaderVer = coord.Split(':').ElementAtOrDefault(2); break; }
                     }
                 }
             }

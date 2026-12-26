@@ -11,6 +11,8 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{62EA2CCF
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "EraLauncher.Core.Tests", "tests\EraLauncher.Core.Tests\EraLauncher.Core.Tests.csproj", "{0EE13C6F-103E-4A31-AABC-F9065AF94106}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "EraLauncher.Host", "src\EraLauncher.Host\EraLauncher.Host.csproj", "{100B7815-34DF-44CC-8B2B-A77D044C16CF}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -28,9 +30,14 @@ Global
 		{0EE13C6F-103E-4A31-AABC-F9065AF94106}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{0EE13C6F-103E-4A31-AABC-F9065AF94106}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{0EE13C6F-103E-4A31-AABC-F9065AF94106}.Release|Any CPU.Build.0 = Release|Any CPU
+		{100B7815-34DF-44CC-8B2B-A77D044C16CF}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{100B7815-34DF-44CC-8B2B-A77D044C16CF}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{100B7815-34DF-44CC-8B2B-A77D044C16CF}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{100B7815-34DF-44CC-8B2B-A77D044C16CF}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(NestedProjects) = preSolution
 		{1884435E-1327-40C1-B02E-B2E014402E59} = {EBEE3E06-E9B7-4E28-85FC-1009A6FAFE35}
 		{0EE13C6F-103E-4A31-AABC-F9065AF94106} = {62EA2CCF-269F-44E3-9BF0-B77AA9AF5DB0}
+		{100B7815-34DF-44CC-8B2B-A77D044C16CF} = {EBEE3E06-E9B7-4E28-85FC-1009A6FAFE35}
 	EndGlobalSection
 EndGlobal

@@ -265,6 +265,35 @@ public sealed class InstanceManager
             var loaderType = ModLoaderType.Vanilla;
             string? loaderVer = null;
 
+            // 1. Check arguments.game (--fml.neoForgeVersion / --fml.forgeVersion / --fml.mcVersion)
+            if (root.TryGetProperty("arguments", out var argsEl) &&
+                argsEl.ValueKind == JsonValueKind.Object &&
+                argsEl.TryGetProperty("game", out var gameArgs) &&
+                gameArgs.ValueKind == JsonValueKind.Array)
+            {
+                var argStrings = gameArgs.EnumerateArray()
+                    .Where(x => x.ValueKind == JsonValueKind.String)
+                    .Select(x => x.GetString() ?? "")
+                    .ToList();
+                for (var i = 0; i < argStrings.Count - 1; i++)
+                {
+                    if (argStrings[i].Equals("--fml.neoForgeVersion", StringComparison.OrdinalIgnoreCase))
+                    {
+                        loaderType = ModLoaderType.NeoForge;
+                        loaderVer = argStrings[i + 1];
+                    }
+                    else if (argStrings[i].Equals("--fml.forgeVersion", StringComparison.OrdinalIgnoreCase) && loaderType == ModLoaderType.Vanilla)
+                    {
+                        loaderType = ModLoaderType.Forge;
+                        loaderVer = argStrings[i + 1];
+                    }
+                    else if (argStrings[i].Equals("--fml.mcVersion", StringComparison.OrdinalIgnoreCase) && string.IsNullOrWhiteSpace(mcVer))
+                    {
+                        mcVer = argStrings[i + 1];
+                    }
+                }
+            }
+
             if (root.TryGetProperty("patches", out var patches) && patches.ValueKind == JsonValueKind.Array)
             {
                 foreach (var p in patches.EnumerateArray())
@@ -285,28 +314,29 @@ public sealed class InstanceManager
                 {
                     if (!lib.TryGetProperty("name", out var nameEl) || nameEl.ValueKind != JsonValueKind.String) continue;
                     var coord = nameEl.GetString() ?? "";
-                    if (coord.StartsWith("net.neoforged:neoforge:", StringComparison.OrdinalIgnoreCase))
+                    if (coord.StartsWith("net.neoforged:neoforge:", StringComparison.OrdinalIgnoreCase) ||
+                        coord.StartsWith("net.neoforged.fancymodloader:", StringComparison.OrdinalIgnoreCase))
                     {
                         loaderType = ModLoaderType.NeoForge;
-                        loaderVer = coord.Split(':')[2];
+                        loaderVer = coord.Split(':').ElementAtOrDefault(2);
                         break;
                     }
                     if (coord.StartsWith("net.minecraftforge:forge:", StringComparison.OrdinalIgnoreCase))
                     {
                         loaderType = ModLoaderType.Forge;
-                        loaderVer = coord.Split(':')[2];
+                        loaderVer = coord.Split(':').ElementAtOrDefault(2);
                         break;
                     }
                     if (coord.StartsWith("net.fabricmc:fabric-loader:", StringComparison.OrdinalIgnoreCase))
                     {
                         loaderType = ModLoaderType.Fabric;
-                        loaderVer = coord.Split(':')[2];
+                        loaderVer = coord.Split(':').ElementAtOrDefault(2);
                         break;
                     }
                     if (coord.StartsWith("org.quiltmc:quilt-loader:", StringComparison.OrdinalIgnoreCase))
                     {
                         loaderType = ModLoaderType.Quilt;
-                        loaderVer = coord.Split(':')[2];
+                        loaderVer = coord.Split(':').ElementAtOrDefault(2);
                         break;
                     }
                 }
