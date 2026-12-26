@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, onMounted, onBeforeUnmount } from 'vue'
-import { Play, Compass, Globe, Layers, Newspaper, Settings, Minus, Square, X, Palette, Check, ArrowUpCircle } from 'lucide-vue-next'
+import { Play, SlidersHorizontal, Compass, Globe, Layers, Newspaper, Settings, Minus, Square, X, Palette, Check, ArrowUpCircle } from 'lucide-vue-next'
 import { useAppStore, THEME_PRESETS, type MainTab } from '../stores/appStore'
 import { bridge } from '../api/bridge'
 
@@ -11,6 +11,7 @@ const themeMenuRef = ref<HTMLElement | null>(null)
 const mainTabs: { id: MainTab; label: string; icon: any }[] = [
   { id: 'play', label: '启动', icon: Play },
   { id: 'download', label: '资源', icon: Compass },
+  { id: 'shaders', label: '光影', icon: SlidersHorizontal },
   { id: 'multiplayer', label: '联机', icon: Globe },
   { id: 'instances', label: '实例', icon: Layers },
   { id: 'news', label: '资讯', icon: Newspaper },
@@ -68,7 +69,7 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDocClick))
         v-for="tab in mainTabs"
         :key="tab.id"
         @click="store.nav = tab.id"
-        class="h-8 px-4 rounded-full text-xs font-medium flex items-center gap-1.5 transition-all duration-200 hover:bg-[var(--bg-hover)]"
+        class="h-8 px-3 xl:px-4 whitespace-nowrap rounded-full text-xs font-medium flex items-center gap-1.5 transition-all duration-200 hover:bg-[var(--bg-hover)]"
         :style="store.nav === tab.id
           ? { background: 'linear-gradient(135deg, var(--accent), var(--accent-2))', color: 'var(--accent-fg)', fontWeight: 600, boxShadow: '0 6px 16px -6px var(--accent)' }
           : { color: 'var(--text-secondary)' }"

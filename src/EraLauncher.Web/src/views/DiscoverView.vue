@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { translate } from '../api/localization'
 import { ref, onMounted, watch, computed } from 'vue'
 import {
   Search, ExternalLink, Download, Package, Sparkles, Image, Database,
@@ -201,6 +202,19 @@ const selectedItem = ref<any>(null)
 const fullLinks = ref<any[]>([])
 const busyAction = ref(false)
 const lastInstallReport = ref<any>(null)
+const offer = ref<{ instanceId: string; name: string; kind: 'shader' | 'mod' } | null>(null)
+
+async function acceptTranslation() {
+  const item = offer.value
+  if (!item) return
+  offer.value = null
+  selectedItem.value = null
+  const result = await translate(item.instanceId, item.kind, item.name)
+  if (result && item.kind === 'shader' && store.activeInstance?.id === item.instanceId && store.nav === 'download') {
+    store.shaderTarget = item.name
+    store.nav = 'shaders'
+  }
+}
 
 async function loadVanillaManifest() {
   loading.value = true
@@ -318,12 +332,16 @@ async function downloadToActiveInstance(item: any) {
   busyAction.value = true
   lastInstallReport.value = null
   try {
+    const instanceId = store.activeInstance.id
     const res = await bridge.call<any>('discover.downloadResource', {
-      instanceId: store.activeInstance.id,
+      instanceId,
       projectId: item.projectId,
       channel: item.channel
     })
     lastInstallReport.value = res
+    if (res.hasChineseLang === false && (item.channel === 'mod' || item.channel === 'shader')) {
+      offer.value = { instanceId, name: res.primaryFileName, kind: item.channel }
+    }
     await store.reloadInstances()
     store.showNotice(res.message || '下载完成', 'success')
   } catch (e: any) {
@@ -721,6 +739,17 @@ onMounted(() => runSearch(true))
     </div>
 
     <!-- Resource Detail Drawer -->
+    <Teleport to="body">
+      <aside v-if="offer" role="dialog" aria-label="本地离线汉化" class="popover-panel fixed bottom-6 right-6 z-[105] w-96 p-5 text-xs space-y-3" style="color:var(--text-primary)">
+        <h3 class="font-bold text-sm">检测到该资源暂缺简体中文，是否立即本地离线汉化？</h3>
+        <p class="break-all" style="color:var(--text-muted)">{{ offer.name }}</p>
+        <p>{{ offer.kind === 'shader' ? '译文只在光影调参台显示。' : '译文写入独立资源包，原始 Mod 保持不变。' }}</p>
+        <div class="flex justify-end gap-2">
+          <button class="btn-secondary px-4 py-2" @click="offer = null">暂不</button>
+          <button class="btn-primary px-4 py-2" :disabled="!!store.localizationProgress" @click="acceptTranslation">立即汉化</button>
+        </div>
+      </aside>
+    </Teleport>
     <div v-if="selectedItem" class="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex justify-end p-3" @click="selectedItem = null">
       <div class="w-[450px] h-full popover-panel p-6 overflow-y-auto space-y-5" @click.stop>
         <div class="flex items-start justify-between gap-3">
@@ -761,9 +790,8 @@ onMounted(() => runSearch(true))
           <div v-if="lastInstallReport.skippedExistingDependencies?.length" style="color: var(--text-muted);">
             已跳过已有前置：{{ lastInstallReport.skippedExistingDependencies.join('、') }}
           </div>
-          <div v-if="lastInstallReport.hasChineseLang === false" class="pt-1 text-amber-600 font-medium">
-            检测到该资源暂不含简体中文语言文件（M3 将支持纯本地离线一键汉化）。
-          </div>
+          <button v-if="selectedItem.channel === 'shader'" class="btn-secondary px-3 py-2"
+            @click="store.shaderTarget = lastInstallReport.primaryFileName; store.nav = 'shaders'">前往光影调参台</button>
         </div>
 
         <button

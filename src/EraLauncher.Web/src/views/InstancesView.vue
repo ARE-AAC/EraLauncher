@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ModLocalization from '../components/ModLocalization.vue'
 import { ref } from 'vue'
 import { Plus, FolderOpen, Trash2, Play, Share2, AlertTriangle, Layers } from 'lucide-vue-next'
 import { useAppStore } from '../stores/appStore'
@@ -75,6 +76,7 @@ async function removeInstance(id: string, isExternal: boolean) {
         </div>
       </div>
 
+      <ModLocalization />
       <div v-if="showCreate" class="surface-card p-5 grid grid-cols-12 gap-3 items-end">
         <div class="col-span-3 space-y-1.5">
           <label class="text-[11px]" style="color: var(--text-muted);">实例名称</label>

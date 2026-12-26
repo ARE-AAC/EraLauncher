@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { bridge } from '../api/bridge'
 
-export type MainTab = 'play' | 'download' | 'multiplayer' | 'instances' | 'news' | 'settings'
+export type MainTab = 'play' | 'shaders' | 'download' | 'multiplayer' | 'instances' | 'news' | 'settings'
 export type DownloadChannel = 'vanilla' | 'mod' | 'modpack' | 'datapack' | 'resourcepack' | 'shader' | 'skin'
 export type ThemePresetId = 'starlight' | 'midnight' | 'bohemia' | 'meadow'
 
@@ -82,6 +82,8 @@ export interface LauncherConfig {
   microsoftClientId?: string | null
   autoTranslateShaders: boolean
   translationEngine: string
+  translationModelPath?: string | null
+  translationServerPath?: string | null
   activeInstanceId?: string | null
   activeAccountId?: string | null
   customNewsRssUrls: string[]
@@ -157,7 +159,7 @@ export const useAppStore = defineStore('app', () => {
     translationEngine: 'hy-mt1.5-1.8b',
     customNewsRssUrls: []
   })
-  const appInfo = ref({ name: 'Era Launcher', displayName: '纪元启动器', version: '0.3.7', isPortable: false, dataRoot: '' })
+  const appInfo = ref({ name: 'Era Launcher', displayName: '纪元启动器', version: '0.4.0', isPortable: false, dataRoot: '' })
   const updateInfo = ref<any | null>(null)
   const checkingUpdate = ref(false)
   const applyingUpdate = ref(false)
@@ -166,6 +168,8 @@ export const useAppStore = defineStore('app', () => {
   const officialReleaseVersions = ref<string[]>([])
   const activeSkinDataUrl = ref<string | null>(null)
   const customHeroDataUrl = ref<string | null>(null)
+  const localizationProgress = ref<TaskToast | null>(null)
+  const shaderTarget = ref('')
   const taskProgress = ref<TaskToast | null>(null)
   const launchProgress = ref<{ stage: string; percent: number; detail?: string } | null>(null)
   const launchLogs = ref<string[]>([])
@@ -304,6 +308,10 @@ export const useAppStore = defineStore('app', () => {
     }
 
     bridge.on('task.progress', (tp) => {
+      if (tp.job === 'i18n') {
+        localizationProgress.value = tp.percent >= 100 ? null : tp
+        return
+      }
       taskProgress.value = tp.percent >= 100 ? null : tp
     })
     bridge.on('launch.progress', (lp) => {
@@ -430,6 +438,8 @@ export const useAppStore = defineStore('app', () => {
     activeSkinDataUrl,
     customHeroDataUrl,
     taskProgress,
+    localizationProgress,
+    shaderTarget,
     launchProgress,
     launchLogs,
     isLaunching,

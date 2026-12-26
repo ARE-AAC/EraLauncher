@@ -23,7 +23,7 @@ public sealed record NativeDialogHooks
     public Action<string>? WindowCommand { get; init; }
 }
 
-public sealed class RpcDispatcher
+public sealed partial class RpcDispatcher
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -116,6 +116,23 @@ public sealed class RpcDispatcher
     {
         switch (method)
         {
+            case "shaders.list":
+            case "shaders.inspect":
+            case "shaders.saveConfig":
+            case "shaders.resetConfig":
+            case "shaders.setActive":
+                return await ExecuteShaderAsync(method, p, ct);
+
+            case "i18n.status":
+            case "i18n.cancel":
+            case "i18n.downloadModel":
+            case "i18n.syncCommunity":
+            case "i18n.scanInstanceMods":
+            case "i18n.translateMod":
+            case "i18n.translateInstanceMods":
+            case "i18n.translateShader":
+                return await ExecuteLocalizationAsync(method, p, ct);
+
             case "app.info":
                 return new
                 {

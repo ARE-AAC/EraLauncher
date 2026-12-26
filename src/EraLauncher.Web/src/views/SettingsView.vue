@@ -6,10 +6,11 @@ import {
 } from 'lucide-vue-next'
 import { useAppStore, THEME_PRESETS } from '../stores/appStore'
 import { bridge } from '../api/bridge'
+import TranslationSettings from '../components/TranslationSettings.vue'
 import EraSelect, { type SelectOptionGroup } from '../components/EraSelect.vue'
 
 const store = useAppStore()
-const sec = ref<'game' | 'download' | 'appearance' | 'system'>('game')
+const sec = ref<'game' | 'download' | 'appearance' | 'system' | 'language'>('game')
 const javas = ref<any[]>([])
 const scanning = ref(false)
 const sysMem = ref<{ totalMb: number; recommendedMb: number }>({ totalMb: 16384, recommendedMb: 6144 })
@@ -199,6 +200,7 @@ onMounted(() => {
               { id: 'game', label: '游戏与启动', icon: Cpu },
               { id: 'download', label: '下载与镜像源', icon: Globe },
               { id: 'appearance', label: '个性化与界面', icon: Palette },
+              { id: 'language', label: '离线汉化', icon: Download },
               { id: 'system', label: '联机、诊断与系统', icon: ShieldCheck }
             ]"
             :key="tab.id"
@@ -550,6 +552,7 @@ onMounted(() => {
       </template>
 
       <!-- ==================== TAB 4: MULTIPLAYER, CRASH, UPDATES & SYSTEM ==================== -->
+      <TranslationSettings v-else-if="sec === 'language'" />
       <template v-else>
         <!-- Auto Update Card (GitHub Releases + Domestic Mirror + SHA-256) -->
         <div class="surface-card p-5 space-y-4">
@@ -675,9 +678,9 @@ onMounted(() => {
 
         <div class="grid grid-cols-2 gap-4">
           <div class="surface-card p-5 space-y-1.5">
-            <span class="tag-badge font-mono" style="color: var(--accent); background: var(--bg-active);">Milestone 3 规划</span>
+            <span class="tag-badge font-mono" style="color: var(--accent); background: var(--bg-active);">Milestone 3</span>
             <div class="font-bold text-xs pt-1">光影启动前中文调参台 &amp; 纯本地离线自动汉化</div>
-            <p class="text-[11px] leading-relaxed" style="color: var(--text-muted);">解析 Iris / Oculus 光影选项并接入 CFPA + 本地轻量模型离线汉化。</p>
+            <p class="text-[11px] leading-relaxed" style="color: var(--text-muted);"><button @click="sec = 'language'" class="btn-secondary px-3 py-1">管理离线模型与社区词库</button></p>
           </div>
           <div class="surface-card p-5 space-y-1.5">
             <span class="tag-badge font-mono" style="color: var(--accent); background: var(--bg-active);">Milestone 4 规划</span>

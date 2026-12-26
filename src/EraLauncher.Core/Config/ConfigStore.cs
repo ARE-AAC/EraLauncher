@@ -47,6 +47,8 @@ public sealed record LauncherConfig
     public string UpdateRepository { get; init; } = "ARE-AAC/EraLauncher";
     public string? MicrosoftClientId { get; init; }
     public bool AutoTranslateShaders { get; init; } = true;
+    public string? TranslationModelPath { get; init; }
+    public string? TranslationServerPath { get; init; }
     public string TranslationEngine { get; init; } = "hy-mt1.5-1.8b";
     public string? ActiveInstanceId { get; init; }
     public string? ActiveAccountId { get; init; }

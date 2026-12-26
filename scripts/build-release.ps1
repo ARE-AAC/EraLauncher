@@ -4,10 +4,10 @@ $webDir = Join-Path $root "src\EraLauncher.Web"
 $hostProj = Join-Path $root "src\EraLauncher.Host\EraLauncher.Host.csproj"
 $outRoot = Join-Path $root "publish"
 
-$version = "0.3.7"
+$version = "0.4.0"
 $tag = "v$version"
 $repo = "ARE-AAC/EraLauncher"
-$label = "M2.7"
+$label = "M3"
 
 Write-Host "[1/5] Building Vue 3 frontend..."
 Push-Location $webDir
@@ -56,7 +56,7 @@ $manifestObj = [ordered]@{
     tag = $tag
     publishedAt = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
     releaseUrl = "https://github.com/$repo/releases/tag/$tag"
-    notes = "纪元启动器 v$version ($label)`n- 全新原创星光罗盘猫耳图标与圆滑灵动实景 UI`n- 默认国内高速镜像（BMCLAPI）+ PCL 级全套设置`n- 单包跨启动器全能整合包导出（PCL2 / HMCL / BakaXL / CurseForge）`n- 陶瓦 P2P 免穿透联机 + PCL 级崩溃自动诊断`n- GitHub Releases 国内镜像加速自动检测与一键热更新"
+    notes = "纪元启动器 v$version ($label)`n- 启动前光影中文调参、预设与性能提示`n- 本地词库与按需离线翻译模型`n- 独立资源包挂载，不改原始 Mod 和光影包"
     lite = [ordered]@{
         url = "https://github.com/$repo/releases/download/$tag/$liteZipName"
         sha256 = $liteHash

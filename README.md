@@ -2,6 +2,14 @@
 
 **100% MIT 开源的现代轻量 Minecraft Java 启动器**（Windows 10/11 x64），面向所有玩家与整合包创作者打造。
 
+## M3 · v0.4.0
+
+- **光影**：选择 ZIP 或目录，修改预设、开关和滑块后点「保存」。只有显式启用才写入实例的 `config/iris.properties`。恢复默认会删除所选包的外部覆盖文件；修改前先退出游戏以免冲突。
+- **实例 → 扫描并汉化全部 Mod**：读入各命名空间的英文和简体中文 JSON，仅将通过占位符校验的缺失项写到 `resourcepacks/EraAutoChinese.zip`。停用时在游戏资源包列表取消选择即可。光影译文仅存于 `cache/shader-lang`。
+- **设置 → 离线汉化**：内置词典无需联网。社区同步和模型安装均为手动操作，遵循下载镜像设置。翻译时只访问本机，未命中或验收失败的词条保留原文。模型和引擎放在数据目录下的 `translation-models`，也可选择本地模型和引擎；安装包不含模型权重。
+- 本地推理：[HY-MT1.5-1.8B GGUF](https://huggingface.co/tencent/HY-MT1.5-1.8B-GGUF) Q4_K_M 与 [llama.cpp CPU b13721](https://github.com/ggml-org/llama.cpp/releases/tag/b13721)，下载完成后校验 SHA-256。使用自选引擎时需支持 llama-server 离线模式及 Chat Completions。
+- [CFPAOrg 社区译文](https://github.com/CFPAOrg/Minecraft-Mod-Language-Package) 按 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) 使用，独立于启动器源码许可。合并后的资源包中保留来源和修改说明。
+
 ## 核心特性
 
 - **圆滑灵动的现代游戏启动器界面**：全幅暮色实景舞台、3D 角色皮肤实时旋转试穿（`skinview3d`）、4 套氛围配色（星光晨露 / 星夜极光 / 波西米亚琥珀 / 林间微风）与首页自定义壁纸。

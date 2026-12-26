@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { useAppStore } from './stores/appStore'
+import ShaderWorkbenchView from './views/ShaderWorkbenchView.vue'
+import { bridge } from './api/bridge'
 import TitleBar from './components/TitleBar.vue'
 import ModpackModal from './components/ModpackModal.vue'
 import AccountModal from './components/AccountModal.vue'
@@ -41,6 +43,7 @@ onMounted(() => {
           @open-import="modpackModalMode = 'import'"
         />
 
+        <ShaderWorkbenchView v-else-if="store.nav === 'shaders'" key="shaders" />
         <MultiplayerView v-else-if="store.nav === 'multiplayer'" key="multiplayer" />
 
         <InstancesView
@@ -72,6 +75,20 @@ onMounted(() => {
         </div>
         <div v-if="store.taskProgress.detail" class="text-[11px] mt-1.5 truncate" style="color: var(--text-muted);">{{ store.taskProgress.detail }}</div>
       </div>
+
+      <Teleport to="body">
+        <div v-if="store.localizationProgress" role="status" class="popover-panel fixed right-6 bottom-6 z-[120] p-4 w-[360px] text-xs" style="color:var(--text-primary)">
+          <div class="flex items-center gap-3">
+            <b class="flex-1">{{ store.localizationProgress.stage }}</b>
+            <span class="font-mono" style="color:var(--accent)">{{ store.localizationProgress.percent }}%</span>
+            <button class="btn-secondary px-3 py-1" @click="bridge.call('i18n.cancel')">取消</button>
+          </div>
+          <div class="h-1.5 rounded-full my-2 overflow-hidden" style="background:var(--bg-subtle)">
+            <div class="h-full rounded-full transition-all" :style="{ width: store.localizationProgress.percent + '%', background:'var(--accent)' }" />
+          </div>
+          <p style="color:var(--text-secondary)">{{ store.localizationProgress.detail }}</p>
+        </div>
+      </Teleport>
 
       <!-- Global Pill Toast -->
       <div

@@ -1,4 +1,5 @@
-﻿using System.Threading;
+﻿using System.IO;
+using System.Threading;
 using System.Windows;
 
 namespace EraLauncher.Host;
@@ -9,7 +10,24 @@ public partial class App : Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
-        _singleInstanceMutex = new Mutex(true, "Local\\EraLauncher_SingleInstance_Mutex_v1", out var createdNew);
+        // A release smoke test runs the normal main window from a fresh, isolated
+        // extraction. Never share the production instance's accounts or registry.
+        var mutexName = @"Local\EraLauncher_SingleInstance_Mutex_v1";
+        if (e.Args is ["--smoke-test"])
+        {
+            var dir = new DirectoryInfo(AppContext.BaseDirectory);
+            if (dir.Parent == null || !Path.TrimEndingDirectorySeparator(Path.GetTempPath()).Equals(
+                    dir.Parent.FullName, StringComparison.OrdinalIgnoreCase) ||
+                !dir.Name.StartsWith("EraSmoke-", StringComparison.Ordinal) ||
+                !Guid.TryParseExact(dir.Name[9..], "N", out _) || dir.Attributes.HasFlag(FileAttributes.ReparsePoint) ||
+                Directory.Exists(Path.Combine(dir.FullName, "data")))
+            {
+                Shutdown(2);
+                return;
+            }
+            mutexName = @"Local\EraLauncher_ReleaseSmoke_v1";
+        }
+        _singleInstanceMutex = new Mutex(true, mutexName, out var createdNew);
         if (!createdNew)
         {
             MessageBox.Show("纪元启动器（Era Launcher）已在运行中。", "Era Launcher", MessageBoxButton.OK, MessageBoxImage.Information);
