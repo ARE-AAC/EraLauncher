@@ -3,10 +3,12 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using EraLauncher.Core.Auth;
 using EraLauncher.Core.Config;
+using EraLauncher.Core.Diagnostics;
 using EraLauncher.Core.Discover;
 using EraLauncher.Core.Instances;
 using EraLauncher.Core.Launch;
 using EraLauncher.Core.Modpacks;
+using EraLauncher.Core.Multiplayer;
 using EraLauncher.Core.News;
 using EraLauncher.Core.Skins;
 
@@ -41,6 +43,8 @@ public sealed class RpcDispatcher
     private readonly SkinService _skins;
     private readonly DiscoverService _discover;
     private readonly NewsService _news;
+    private readonly TerracottaService _terracotta;
+    private readonly CrashAnalyzerService _crashAnalyzer;
     private readonly HttpClient _downloadHttp;
     private readonly Func<string, bool> _openExternalUrl;
     private readonly NativeDialogHooks _dialogs;
@@ -62,7 +66,9 @@ public sealed class RpcDispatcher
         NewsService news,
         Func<string, bool>? openExternalUrl = null,
         NativeDialogHooks? dialogs = null,
-        HttpClient? downloadHttp = null)
+        HttpClient? downloadHttp = null,
+        TerracottaService? terracotta = null,
+        CrashAnalyzerService? crashAnalyzer = null)
     {
         _paths = paths;
         _config = config;
@@ -77,6 +83,8 @@ public sealed class RpcDispatcher
         _discover = discover;
         _news = news;
         _downloadHttp = downloadHttp ?? new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
+        _terracotta = terracotta ?? new TerracottaService(paths, _downloadHttp);
+        _crashAnalyzer = crashAnalyzer ?? new CrashAnalyzerService();
         _openExternalUrl = openExternalUrl ?? DefaultOpenHttpsUrl;
         _dialogs = dialogs ?? new NativeDialogHooks();
     }
@@ -110,7 +118,7 @@ public sealed class RpcDispatcher
                 {
                     name = "Era Launcher",
                     displayName = "纪元启动器",
-                    version = "0.1.0-m1",
+                    version = "0.3.0-m2",
                     isPortable = _paths.IsPortable,
                     dataRoot = _paths.DataRoot
                 };
@@ -253,11 +261,29 @@ public sealed class RpcDispatcher
                     ?? throw new InvalidOperationException("请先在右上角或首页添加并选择一个玩家账号。");
 
                 var launchProg = new Progress<LaunchProgress>(lp => NotificationEmitted?.Invoke("launch.progress", lp));
+                var liveLines = new List<string>();
                 var handle = await _launch.LaunchAsync(inst, acc, new LaunchOptions
                 {
                     QuickPlaySingleplayerWorld = GetStr(p, "world"),
                     QuickPlayMultiplayerAddress = GetStr(p, "server")
-                }, launchProg, line => NotificationEmitted?.Invoke("launch.log", new { instanceId = instId, line }), ct);
+                }, launchProg, line =>
+                {
+                    lock (liveLines)
+                    {
+                        liveLines.Add(line);
+                        if (liveLines.Count > 240) liveLines.RemoveAt(0);
+                    }
+                    NotificationEmitted?.Invoke("launch.log", new { instanceId = instId, line });
+                }, exitCode =>
+                {
+                    if (exitCode != 0)
+                    {
+                        List<string> snapshot;
+                        lock (liveLines) { snapshot = liveLines.ToList(); }
+                        var report = _crashAnalyzer.AnalyzeInstance(inst, exitCode, snapshot);
+                        NotificationEmitted?.Invoke("launch.crashed", report);
+                    }
+                }, ct);
 
                 await _instances.MarkPlayedAsync(instId, ct);
                 return handle;
@@ -265,6 +291,44 @@ public sealed class RpcDispatcher
 
             case "launch.stop":
                 return new { stopped = _launch.StopInstance(GetStr(p, "instanceId") ?? "") };
+
+            case "crash.analyze":
+            {
+                var inst = await _instances.GetAsync(GetStr(p, "instanceId") ?? "", ct)
+                    ?? throw new KeyNotFoundException("未找到目标游戏实例。");
+                return _crashAnalyzer.AnalyzeInstance(inst, GetInt(p, "exitCode"));
+            }
+
+            case "crash.exportZip":
+            {
+                var inst = await _instances.GetAsync(GetStr(p, "instanceId") ?? "", ct)
+                    ?? throw new KeyNotFoundException("未找到目标游戏实例。");
+                var outPath = GetStr(p, "outputPath") ?? throw new ArgumentException("缺少导出路径。");
+                var saved = await _crashAnalyzer.ExportCrashReportZipAsync(inst, outPath, GetInt(p, "exitCode"), ct);
+                return new { savedPath = saved };
+            }
+
+            case "terracotta.status":
+                return await _terracotta.GetStatusAsync(ct);
+
+            case "terracotta.install":
+            {
+                var prog = new Progress<TransferProgress>(tp => NotificationEmitted?.Invoke("task.progress", tp));
+                return await _terracotta.EnsureInstalledAsync(prog, ct);
+            }
+
+            case "terracotta.host":
+                return await _terracotta.StartHostAsync(GetStr(p, "playerName"), GetStr(p, "roomCode"), ct);
+
+            case "terracotta.join":
+                return await _terracotta.JoinRoomAsync(GetStr(p, "roomCode") ?? "", GetStr(p, "playerName"), ct);
+
+            case "terracotta.idle":
+                return await _terracotta.ResetToIdleAsync(ct);
+
+            case "terracotta.shutdown":
+                await _terracotta.ShutdownAsync(ct);
+                return new { stopped = true };
 
             case "modpacks.inspect":
                 return await ModpackFormatSniffer.InspectAsync(GetStr(p, "path") ?? "", ct);

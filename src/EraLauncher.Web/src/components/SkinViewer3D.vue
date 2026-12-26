@@ -86,7 +86,7 @@ async function importLocalPng() {
       return
     }
     store.activeSkinDataUrl = res.dataUrl
-    store.showNotice('已应用本地皮肤！', 'success')
+    store.showNotice('已应用本地皮肤', 'success')
   } catch (e: any) {
     store.showNotice(e.message || '换肤失败', 'error')
   } finally {
@@ -123,7 +123,7 @@ onMounted(() => {
   viewer = new skinview3d.SkinViewer({
     canvas: canvasRef.value,
     width: 210,
-    height: 232,
+    height: 224,
     skin: store.activeSkinDataUrl || buildDefaultKnightSkinDataUrl()
   })
   viewer.fov = 44
@@ -145,13 +145,16 @@ watch(() => store.activeAccount?.skinModel, (m) => {
 </script>
 
 <template>
-  <div class="w-full flex flex-col items-center">
-    <div class="relative w-full flex justify-center cursor-grab active:cursor-grabbing rounded-2xl py-1" style="background: var(--era-chip-bg);">
+  <div class="w-full flex flex-col">
+    <div
+      class="relative w-full flex justify-center cursor-grab active:cursor-grabbing rounded-lg border py-1"
+      style="background: var(--bg-subtle); border-color: var(--border-subtle);"
+    >
       <canvas ref="canvasRef" />
       <div class="absolute top-2 right-2 flex flex-col gap-1">
         <button
           @click="toggleAnimation"
-          class="w-7 h-7 rounded-lg era-card flex items-center justify-center hover:scale-105 transition"
+          class="btn-secondary w-7 h-7 flex items-center justify-center"
           :title="isWalking ? '切换待机动作' : '切换行走动作'"
         >
           <Pause v-if="isWalking" class="w-3.5 h-3.5" />
@@ -159,13 +162,13 @@ watch(() => store.activeAccount?.skinModel, (m) => {
         </button>
         <button
           @click="toggleArmModel"
-          class="px-1.5 h-7 rounded-lg era-card text-[10px] font-semibold hover:scale-105 transition"
+          class="btn-secondary px-1.5 h-7 text-[10px] font-medium"
           title="切换 Steve 粗臂 / Alex 细臂"
         >
           {{ armModel === 'slim' ? '细臂' : '粗臂' }}
         </button>
       </div>
-      <div class="absolute bottom-1.5 text-[10px] text-[var(--era-muted)] pointer-events-none">拖拽旋转预览</div>
+      <div class="absolute bottom-1.5 text-[10px] pointer-events-none" style="color: var(--text-muted);">拖拽旋转预览</div>
     </div>
 
     <div v-if="showQuickSearch" class="w-full flex gap-1.5 mt-2">
@@ -173,22 +176,22 @@ watch(() => store.activeAccount?.skinModel, (m) => {
         v-model="lookupName"
         @keyup.enter="fetchOnlineSkin"
         placeholder="输入正版玩家 ID..."
-        class="flex-1 era-input rounded-lg px-2.5 py-1.5 text-xs"
+        class="field-control flex-1 min-w-0 px-2.5 text-xs"
       />
-      <button @click="fetchOnlineSkin" :disabled="busy" class="px-2.5 py-1.5 rounded-lg accent-btn text-xs">套用</button>
+      <button @click="fetchOnlineSkin" :disabled="busy" class="btn-primary px-3 text-xs shrink-0">套用</button>
     </div>
 
-    <div class="w-full grid grid-cols-3 gap-1.5 mt-2.5">
-      <button @click="importLocalPng" :disabled="busy" class="py-1.5 rounded-lg era-chip hover:opacity-80 text-[11px] font-medium flex items-center justify-center gap-1 transition">
+    <div class="w-full grid grid-cols-3 gap-1.5 mt-2">
+      <button @click="importLocalPng" :disabled="busy" class="btn-secondary py-1.5 text-[11px] flex items-center justify-center gap-1">
         <Upload class="w-3 h-3" /> 本地
       </button>
-      <button @click="showQuickSearch = !showQuickSearch" class="py-1.5 rounded-lg era-chip hover:opacity-80 text-[11px] font-medium flex items-center justify-center gap-1 transition">
+      <button @click="showQuickSearch = !showQuickSearch" class="btn-secondary py-1.5 text-[11px] flex items-center justify-center gap-1">
         <Search class="w-3 h-3" /> 查 ID
       </button>
       <button
         @click="store.openDownloadChannel('skin')"
-        class="py-1.5 rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1 transition"
-        style="background: var(--era-accent-soft); color: var(--era-accent);"
+        class="py-1.5 rounded-[7px] text-[11px] font-semibold flex items-center justify-center gap-1 border transition"
+        style="background: var(--bg-active); border-color: transparent; color: var(--accent);"
       >
         <Shirt class="w-3 h-3" /> 皮肤库
       </button>

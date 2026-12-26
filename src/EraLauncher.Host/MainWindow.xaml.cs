@@ -9,10 +9,12 @@ using System.Windows.Interop;
 using EraLauncher.Core.Auth;
 using EraLauncher.Core.Bridge;
 using EraLauncher.Core.Config;
+using EraLauncher.Core.Diagnostics;
 using EraLauncher.Core.Discover;
 using EraLauncher.Core.Instances;
 using EraLauncher.Core.Launch;
 using EraLauncher.Core.Modpacks;
+using EraLauncher.Core.Multiplayer;
 using EraLauncher.Core.News;
 using EraLauncher.Core.Skins;
 using Microsoft.Web.WebView2.Core;
@@ -39,6 +41,7 @@ public partial class MainWindow : Window
     private readonly AppPaths _paths;
     private readonly HttpClient _apiHttp;
     private readonly HttpClient _downloadHttp;
+    private readonly TerracottaService _terracotta;
     private readonly RpcDispatcher _dispatcher;
     private string _allowedOriginPrefix = "https://app.era.local/";
 
@@ -65,6 +68,8 @@ public partial class MainWindow : Window
         var skinService = new SkinService(_paths, accountStore, _downloadHttp);
         var discoverService = new DiscoverService(_apiHttp);
         var newsService = new NewsService(_paths, configStore, _apiHttp);
+        _terracotta = new TerracottaService(_paths, _downloadHttp);
+        var crashAnalyzer = new CrashAnalyzerService();
 
         var dialogHooks = new NativeDialogHooks
         {
@@ -91,7 +96,9 @@ public partial class MainWindow : Window
             javaService, launchService, modpackImporter, modpackExporter,
             skinService, discoverService, newsService,
             dialogs: dialogHooks,
-            downloadHttp: _downloadHttp);
+            downloadHttp: _downloadHttp,
+            terracotta: _terracotta,
+            crashAnalyzer: crashAnalyzer);
 
         _dispatcher.NotificationEmitted += (eventName, payload) =>
         {
@@ -106,6 +113,8 @@ public partial class MainWindow : Window
         Loaded += OnLoaded;
         Closed += (_, _) =>
         {
+            _ = _terracotta.ShutdownAsync();
+            _terracotta.Dispose();
             _apiHttp.Dispose();
             _downloadHttp.Dispose();
         };

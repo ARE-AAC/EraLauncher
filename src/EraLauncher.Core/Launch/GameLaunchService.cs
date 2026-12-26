@@ -129,6 +129,7 @@ public sealed class GameLaunchService
         LaunchOptions? options = null,
         IProgress<LaunchProgress>? progress = null,
         Action<string>? onLogLine = null,
+        Action<int>? onExited = null,
         CancellationToken ct = default)
     {
         lock (_procLock)
@@ -239,6 +240,7 @@ public sealed class GameLaunchService
                     _runningProcesses.Remove(instance.Id);
             }
             onLogLine?.Invoke($"[EraLauncher] 游戏进程已退出 (ExitCode={code})");
+            onExited?.Invoke(code);
             try { process.Dispose(); } catch { }
         };
 

@@ -100,14 +100,14 @@ async function removeAccount(id: string) {
 </script>
 
 <template>
-  <div class="fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-center justify-center p-6">
-    <div class="glass-panel rounded-2xl w-full max-w-lg overflow-hidden shadow-2xl">
-      <div class="px-5 py-4 border-b border-white/10 flex items-center justify-between">
-        <span class="font-semibold text-sm flex items-center gap-2">
-          <Shield class="w-4 h-4" style="color: var(--era-accent);" />
+  <div class="fixed inset-0 z-50 bg-black/45 backdrop-blur-[2px] flex items-center justify-center p-6" @click="emit('close')">
+    <div class="popover-panel w-full max-w-lg overflow-hidden" @click.stop>
+      <div class="px-5 py-3.5 border-b flex items-center justify-between" style="border-color: var(--border-subtle);">
+        <span class="font-semibold text-xs flex items-center gap-2">
+          <Shield class="w-4 h-4" style="color: var(--accent);" />
           账号管理（Windows DPAPI 加密存储）
         </span>
-        <button @click="emit('close')" class="w-7 h-7 rounded-lg hover:bg-white/10 flex items-center justify-center">
+        <button @click="emit('close')" class="btn-ghost p-1.5">
           <X class="w-4 h-4" />
         </button>
       </div>
@@ -118,57 +118,69 @@ async function removeAccount(id: string) {
             v-for="acc in store.accounts"
             :key="acc.id"
             @click="store.setActiveAccount(acc.id)"
-            class="flex items-center justify-between px-3 py-2 rounded-xl border cursor-pointer transition"
-            :class="store.activeAccount?.id === acc.id ? 'border-[var(--era-accent)] bg-white/10' : 'border-white/10 bg-white/5 hover:bg-white/8'"
+            class="flex items-center justify-between px-3 py-2 rounded-lg border cursor-pointer transition"
+            :style="store.activeAccount?.id === acc.id
+              ? { borderColor: 'var(--accent)', background: 'var(--bg-active)' }
+              : { borderColor: 'var(--border-subtle)', background: 'var(--bg-subtle)' }"
           >
             <div>
-              <div class="text-sm font-medium">{{ acc.username }}</div>
-              <div class="text-[11px] text-[var(--era-muted)]">{{ acc.type }} · {{ acc.uuid.slice(0, 8) }}</div>
+              <div class="text-xs font-semibold">{{ acc.username }}</div>
+              <div class="text-[11px]" style="color: var(--text-muted);">{{ acc.type }} · {{ acc.uuid.slice(0, 8) }}</div>
             </div>
             <div class="flex items-center gap-2">
-              <Check v-if="store.activeAccount?.id === acc.id" class="w-4 h-4" style="color: var(--era-accent);" />
-              <button @click.stop="removeAccount(acc.id)" class="p-1.5 rounded-lg hover:bg-red-500/20 text-red-400">
+              <Check v-if="store.activeAccount?.id === acc.id" class="w-4 h-4" style="color: var(--accent);" />
+              <button @click.stop="removeAccount(acc.id)" class="btn-ghost p-1 text-rose-500">
                 <Trash2 class="w-3.5 h-3.5" />
               </button>
             </div>
           </div>
         </div>
 
-        <div class="flex gap-1.5 border-t border-white/10 pt-4">
-          <button @click="mode = 'offline'" class="flex-1 py-1.5 rounded-lg text-xs font-medium" :class="mode === 'offline' ? 'bg-white/15' : 'bg-white/5'">离线账号</button>
-          <button @click="mode = 'authlib'" class="flex-1 py-1.5 rounded-lg text-xs font-medium" :class="mode === 'authlib' ? 'bg-white/15' : 'bg-white/5'">外置登录 (LittleSkin)</button>
-          <button @click="mode = 'msa'" class="flex-1 py-1.5 rounded-lg text-xs font-medium" :class="mode === 'msa' ? 'bg-white/15' : 'bg-white/5'">微软正版</button>
+        <div class="flex gap-1.5 border-t pt-4" style="border-color: var(--border-subtle);">
+          <button
+            v-for="m in [
+              { id: 'offline', label: '离线账号' },
+              { id: 'authlib', label: '外置登录 (LittleSkin)' },
+              { id: 'msa', label: '微软正版' }
+            ]"
+            :key="m.id"
+            @click="mode = m.id as any"
+            class="flex-1 py-1.5 rounded-md text-xs font-medium border transition"
+            :style="mode === m.id
+              ? { background: 'var(--bg-active)', borderColor: 'var(--accent)', color: 'var(--accent)', fontWeight: 600 }
+              : { background: 'var(--bg-subtle)', borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }"
+          >{{ m.label }}</button>
         </div>
 
         <div v-if="mode === 'offline'" class="flex gap-2">
-          <input v-model="offlineName" @keyup.enter="addOffline" placeholder="输入离线角色名..." class="flex-1 bg-black/30 border border-white/10 rounded-lg px-3 py-2 text-sm outline-none" />
-          <button @click="addOffline" :disabled="busy" class="px-4 rounded-lg accent-btn text-xs flex items-center gap-1">
+          <input v-model="offlineName" @keyup.enter="addOffline" placeholder="输入离线角色名..." class="field-control flex-1 px-3 text-xs" />
+          <button @click="addOffline" :disabled="busy" class="btn-primary px-4 text-xs flex items-center gap-1">
             <UserPlus class="w-3.5 h-3.5" /> 添加
           </button>
         </div>
 
         <div v-else-if="mode === 'authlib'" class="space-y-2">
-          <input v-model="authServer" placeholder="Yggdrasil API 地址" class="w-full bg-black/30 border border-white/10 rounded-lg px-3 py-2 text-xs outline-none" />
-          <input v-model="authEmail" placeholder="账号邮箱" class="w-full bg-black/30 border border-white/10 rounded-lg px-3 py-2 text-xs outline-none" />
-          <input v-model="authPass" type="password" placeholder="密码" class="w-full bg-black/30 border border-white/10 rounded-lg px-3 py-2 text-xs outline-none" />
-          <button @click="loginAuthlib" :disabled="busy" class="w-full py-2 rounded-lg accent-btn text-xs">登录外置皮肤站</button>
+          <input v-model="authServer" placeholder="Yggdrasil API 地址" class="field-control w-full px-3 text-xs" />
+          <input v-model="authEmail" placeholder="账号邮箱" class="field-control w-full px-3 text-xs" />
+          <input v-model="authPass" type="password" placeholder="密码" class="field-control w-full px-3 text-xs" />
+          <button @click="loginAuthlib" :disabled="busy" class="btn-primary w-full py-2 text-xs">登录外置皮肤站</button>
         </div>
 
         <div v-else class="space-y-3">
-          <div class="text-xs text-[var(--era-muted)] leading-relaxed">
-            点击下方按钮将使用设备码（Device Code）方式唤起微软正版认证。若你尚未申请 Mojang 审批通过的 Azure Client ID，请先前往「设置」填入 Client ID 或使用外置/离线登录。
+          <div class="text-xs leading-relaxed" style="color: var(--text-muted);">
+            点击下方按钮将使用设备码（Device Code）方式唤起微软正版认证。若尚未配置 Mojang 审批通过的 Azure Client ID，请先前往「设置」填入或使用外置/离线登录。
           </div>
-          <div v-if="devicePrompt" class="p-3.5 rounded-xl bg-emerald-500/15 border border-emerald-500/35 space-y-2 text-xs">
-            <div class="text-emerald-200 font-semibold">请在浏览器中输入下方设备验证码完成微软授权：</div>
-            <div class="text-2xl font-mono font-extrabold tracking-widest text-center py-1 select-text" style="color: var(--era-accent);">
+          <div v-if="devicePrompt" class="p-3.5 rounded-lg border space-y-2 text-xs" style="background: rgba(16,185,129,0.08); border-color: rgba(16,185,129,0.3);">
+            <div class="font-semibold text-emerald-600">请在浏览器中输入下方设备验证码完成微软授权：</div>
+            <div class="text-xl font-mono font-bold tracking-widest text-center py-1 select-text" style="color: var(--accent);">
               {{ devicePrompt.userCode }}
             </div>
-            <button @click="openVerifyUrl(devicePrompt.verificationUrl)" class="w-full py-1.5 rounded-lg bg-white/12 hover:bg-white/20 flex items-center justify-center gap-1.5">
+            <button @click="openVerifyUrl(devicePrompt.verificationUrl)" class="btn-secondary w-full py-1.5 flex items-center justify-center gap-1.5">
               <ExternalLink class="w-3.5 h-3.5" /> 打开微软验证页面
             </button>
           </div>
-          <div v-if="msaHint" class="p-3 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-200 text-xs">{{ msaHint }}</div>
-          <button @click="loginMicrosoft" :disabled="busy" class="w-full py-2.5 rounded-lg accent-btn text-xs flex items-center justify-center gap-1.5">
+          <div v-if="msaHint" class="p-3 rounded-lg border text-xs" style="background: rgba(245,158,11,0.08); border-color: rgba(245,158,11,0.3); color: #b45309;">{{ msaHint }}</div>
+          <button @click="loginMicrosoft" :disabled="busy" class="btn-primary w-full py-2 text-xs flex items-center justify-center gap-1.5">
             <KeyRound class="w-3.5 h-3.5" /> {{ busy ? '等待微软授权中...' : '开始微软正版设备码登录' }}
           </button>
         </div>

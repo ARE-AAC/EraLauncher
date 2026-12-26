@@ -222,7 +222,9 @@ public sealed class DiscoverService
 
     private static readonly HashSet<string> LoaderCategories = new(StringComparer.OrdinalIgnoreCase)
     {
-        "neoforge", "forge", "fabric", "quilt", "iris", "optifine", "vanilla", "datapack"
+        "neoforge", "forge", "fabric", "quilt", "iris", "optifine", "vanilla", "datapack",
+        "babric", "bta-babric", "liteloader", "modloader", "ornithe", "rift", "legacy-fabric",
+        "canvas", "minecraft", "sponge", "bukkit", "spigot", "paper", "purpur", "folia", "velocity", "bungeecord", "waterfall"
     };
 
     private readonly HttpClient _http;

@@ -14,7 +14,7 @@ const newRssUrl = ref('')
 const tabs = [
   { id: 'all', label: '全部资讯' },
   { id: 'official', label: 'Minecraft 官方' },
-  { id: 'mods', label: '热门模组/整合包动态' },
+  { id: 'mods', label: '热门模组 / 整合包' },
   { id: 'rss', label: '自定义 RSS' }
 ]
 
@@ -54,88 +54,92 @@ onMounted(() => loadNews(false))
 </script>
 
 <template>
-  <div class="h-full overflow-y-auto p-6 space-y-5 era-canvas">
-    <div class="flex items-center justify-between gap-4">
-      <div>
-        <h2 class="text-2xl font-bold flex items-center gap-2">
-          <Newspaper class="w-6 h-6" style="color: var(--era-accent);" />
-          MC 社区资讯中心
-        </h2>
-        <p class="text-xs text-[var(--era-muted)] mt-1">自动聚合 Mojang 官方动态、Modrinth 热门新秀与自定义 RSS（本地缓存秒开，M3 支持一键离线中译）</p>
-      </div>
-
-      <div class="flex items-center gap-2">
-        <input
-          v-model="newRssUrl"
-          @keyup.enter="addRss"
-          placeholder="添加自定义 RSS 订阅 (https://...)"
-          class="w-60 era-input rounded-xl px-3 py-1.5 text-xs"
-        />
-        <button @click="addRss" class="px-3 py-1.5 rounded-xl era-chip hover:opacity-80 text-xs flex items-center gap-1">
-          <Plus class="w-3.5 h-3.5" /> 订阅
-        </button>
-        <button @click="loadNews(true)" :disabled="loading" class="px-3 py-1.5 rounded-xl era-card hover:opacity-85 text-xs flex items-center gap-1.5">
-          <RefreshCw class="w-3.5 h-3.5" :class="loading ? 'animate-spin' : ''" /> 刷新
-        </button>
-      </div>
-    </div>
-
-    <div class="flex gap-1.5">
-      <button
-        v-for="t in tabs"
-        :key="t.id"
-        @click="category = t.id; loadNews(false)"
-        class="px-3.5 py-1.5 rounded-xl text-xs font-semibold transition"
-        :style="category === t.id ? { background: 'var(--era-accent-soft)', color: 'var(--era-accent)' } : { background: 'var(--era-chip-bg)' }"
-      >{{ t.label }}</button>
-    </div>
-
-    <div v-if="warnings.length" class="p-3 rounded-xl bg-amber-500/10 border border-amber-500/25 text-xs text-amber-200">
-      {{ warnings.join('；') }}
-    </div>
-
-    <!-- Hero Magazine Headline -->
-    <div
-      v-if="headline"
-      @click="openArticle(headline.url)"
-      class="glass-panel rounded-2xl overflow-hidden grid grid-cols-5 cursor-pointer hover:border-white/25 transition"
-    >
-      <div class="col-span-2 h-52 bg-black/40">
-        <img v-if="headline.imageUrl" :src="headline.imageUrl" class="w-full h-full object-cover" />
-      </div>
-      <div class="col-span-3 p-6 flex flex-col justify-between">
+  <div class="h-full overflow-y-auto p-6">
+    <div class="max-w-5xl mx-auto space-y-4">
+      <div class="flex items-center justify-between gap-4">
         <div>
-          <div class="text-[11px] font-semibold" style="color: var(--era-accent);">{{ headline.sourceName }} · {{ headline.publishedUtc?.slice(0, 10) }}</div>
-          <h3 class="text-xl font-bold mt-2">{{ headline.title }}</h3>
-          <p class="text-xs text-[var(--era-muted)] mt-2.5 leading-relaxed line-clamp-3">{{ headline.summary }}</p>
+          <h2 class="text-lg font-semibold flex items-center gap-2">
+            <Newspaper class="w-4 h-4" style="color: var(--accent);" />
+            <span>MC 社区资讯中心</span>
+          </h2>
+          <p class="text-xs mt-0.5" style="color: var(--text-muted);">聚合 Mojang 官方动态、Modrinth 热门更新与自定义 HTTPS RSS</p>
         </div>
-        <div class="text-xs flex items-center gap-1 opacity-80 mt-4">
-          <span>阅读原文</span>
-          <ExternalLink class="w-3.5 h-3.5" />
+
+        <div class="flex items-center gap-2">
+          <input
+            v-model="newRssUrl"
+            @keyup.enter="addRss"
+            placeholder="添加自定义 RSS (https://...)"
+            class="field-control w-56 px-3 text-xs"
+          />
+          <button @click="addRss" class="btn-secondary h-[34px] px-3 text-xs flex items-center gap-1">
+            <Plus class="w-3.5 h-3.5" /> 订阅
+          </button>
+          <button @click="loadNews(true)" :disabled="loading" class="btn-secondary h-[34px] px-3 text-xs flex items-center gap-1.5">
+            <RefreshCw class="w-3.5 h-3.5" :class="loading ? 'animate-spin' : ''" /> 刷新
+          </button>
         </div>
       </div>
-    </div>
 
-    <!-- Multi-Column Magazine Cards -->
-    <div class="grid grid-cols-3 gap-4">
+      <div class="flex gap-1.5">
+        <button
+          v-for="t in tabs"
+          :key="t.id"
+          @click="category = t.id; loadNews(false)"
+          class="px-3 py-1.5 rounded-md text-xs font-medium border transition"
+          :style="category === t.id
+            ? { background: 'var(--bg-active)', borderColor: 'var(--accent)', color: 'var(--accent)', fontWeight: 600 }
+            : { background: 'var(--bg-surface)', borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }"
+        >{{ t.label }}</button>
+      </div>
+
+      <div v-if="warnings.length" class="p-3 rounded-lg border text-xs" style="background: rgba(245,158,11,0.08); border-color: rgba(245,158,11,0.3); color: #b45309;">
+        {{ warnings.join('；') }}
+      </div>
+
+      <!-- Headline -->
       <div
-        v-for="item in restItems"
-        :key="item.id"
-        @click="openArticle(item.url)"
-        class="glass-panel rounded-2xl overflow-hidden cursor-pointer hover:-translate-y-0.5 transition flex flex-col"
+        v-if="headline"
+        @click="openArticle(headline.url)"
+        class="surface-card overflow-hidden grid grid-cols-5 cursor-pointer transition hover:border-[var(--border-strong)]"
       >
-        <div v-if="item.imageUrl" class="h-32 bg-black/35 overflow-hidden">
-          <img :src="item.imageUrl" class="w-full h-full object-cover" />
+        <div class="col-span-2 h-48" style="background: var(--bg-subtle);">
+          <img v-if="headline.imageUrl" :src="headline.imageUrl" class="w-full h-full object-cover" />
         </div>
-        <div class="p-4 flex-1 flex flex-col justify-between gap-2">
+        <div class="col-span-3 p-5 flex flex-col justify-between">
           <div>
-            <div class="text-[10px] text-[var(--era-muted)]">{{ item.sourceName }} · {{ item.publishedUtc?.slice(0, 10) }}</div>
-            <div class="font-semibold text-sm mt-1 line-clamp-2">{{ item.title }}</div>
-            <p class="text-xs text-[var(--era-muted)] mt-1.5 line-clamp-2">{{ item.summary }}</p>
+            <div class="text-[11px] font-semibold" style="color: var(--accent);">{{ headline.sourceName }} · {{ headline.publishedUtc?.slice(0, 10) }}</div>
+            <h3 class="text-base font-semibold mt-1.5">{{ headline.title }}</h3>
+            <p class="text-xs mt-2 leading-relaxed line-clamp-3" style="color: var(--text-secondary);">{{ headline.summary }}</p>
           </div>
-          <div class="text-[11px] flex items-center gap-1 opacity-75 pt-2">
-            <span>前往查看</span>
-            <ExternalLink class="w-3 h-3" />
+          <div class="text-xs flex items-center gap-1 mt-3 font-medium" style="color: var(--accent);">
+            <span>阅读原文</span>
+            <ExternalLink class="w-3.5 h-3.5" />
+          </div>
+        </div>
+      </div>
+
+      <!-- Magazine Cards -->
+      <div class="grid grid-cols-3 gap-3.5">
+        <div
+          v-for="item in restItems"
+          :key="item.id"
+          @click="openArticle(item.url)"
+          class="surface-card overflow-hidden cursor-pointer transition hover:border-[var(--border-strong)] flex flex-col"
+        >
+          <div v-if="item.imageUrl" class="h-32 overflow-hidden" style="background: var(--bg-subtle);">
+            <img :src="item.imageUrl" class="w-full h-full object-cover" />
+          </div>
+          <div class="p-4 flex-1 flex flex-col justify-between gap-2">
+            <div>
+              <div class="text-[10.5px]" style="color: var(--text-muted);">{{ item.sourceName }} · {{ item.publishedUtc?.slice(0, 10) }}</div>
+              <div class="font-semibold text-xs mt-1 line-clamp-2">{{ item.title }}</div>
+              <p class="text-[11.5px] mt-1.5 line-clamp-2" style="color: var(--text-secondary);">{{ item.summary }}</p>
+            </div>
+            <div class="text-[11px] flex items-center gap-1 pt-2 font-medium" style="color: var(--accent);">
+              <span>前往查看</span>
+              <ExternalLink class="w-3 h-3" />
+            </div>
           </div>
         </div>
       </div>

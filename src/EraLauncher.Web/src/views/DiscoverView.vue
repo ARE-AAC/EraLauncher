@@ -2,96 +2,173 @@
 import { ref, onMounted, watch, computed } from 'vue'
 import {
   Search, ExternalLink, Download, Package, Sparkles, Image, Database,
-  Shirt, Box, Cpu, ChevronDown, ChevronRight, RotateCcw, Heart, FolderInput, X, CheckCircle2
+  Shirt, Box, Cpu, ChevronDown, ChevronRight, RotateCcw, Heart, FolderInput,
+  X, CheckCircle2, Clock, Globe
 } from 'lucide-vue-next'
 import { bridge } from '../api/bridge'
 import { useAppStore, type DownloadChannel } from '../stores/appStore'
+import EraSelect, { type SelectOptionGroup } from '../components/EraSelect.vue'
+import EraVersionPicker from '../components/EraVersionPicker.vue'
 
 const emit = defineEmits<{ (e: 'open-import'): void }>()
 const store = useAppStore()
 
-// Left sidebar menu mirroring PCL2's beloved intuitive hierarchy + Skins
 const channel = computed({
   get: () => store.downloadChannel,
   set: (v: DownloadChannel) => { store.downloadChannel = v }
 })
 
-const versionPresets = ['26.4', '26.2', '26.1', '1.21.11', '1.21.8', '1.21.4', '1.21.1', '1.20.1', '1.19.2', '1.18.2', '1.16.5', '1.12.2', '1.7.10']
-
 // PCL-grade Chinese grouped categories mapped to Modrinth category slugs
-const categoryGroupsByChannel: Record<string, { group?: string; options: { value: string; label: string }[] }[]> = {
+const categoryGroupsByChannel: Record<string, SelectOptionGroup[]> = {
   mod: [
-    { group: '世界元素', options: [{ value: 'worldgen', label: '世界生成 / 生物群系 / 维度 / 天然结构' }] },
-    { group: '科技与农业', options: [{ value: 'technology', label: '科技 / 管道 / 自动化 / 能源 / 红石' }, { value: 'food', label: '食物与烹饪 / 农业' }] },
-    { group: '玩法与机制', options: [
-      { value: 'game-mechanics', label: '游戏机制' }, { value: 'transportation', label: '运输' },
-      { value: 'storage', label: '仓储' }, { value: 'magic', label: '魔法' },
-      { value: 'adventure', label: '冒险' }, { value: 'decoration', label: '装饰' },
-      { value: 'mobs', label: '生物' }, { value: 'utility', label: '实用' },
-      { value: 'equipment', label: '装备与工具' }, { value: 'optimization', label: '性能优化' },
-      { value: 'social', label: '信息与社交' }, { value: 'management', label: '服务器管理' },
-      { value: 'library', label: '支持库' }
-    ]}
+    { options: [{ value: 'all', label: '全部类型' }] },
+    { group: '世界元素', options: [{ value: 'worldgen', label: '世界生成 / 群系 / 维度 / 结构' }] },
+    { group: '科技与农业', options: [{ value: 'technology', label: '科技 / 管道 / 自动化 / 能源' }, { value: 'food', label: '食物与烹饪 / 农业' }] },
+    {
+      group: '玩法与机制',
+      options: [
+        { value: 'game-mechanics', label: '游戏机制' }, { value: 'transportation', label: '运输' },
+        { value: 'storage', label: '仓储' }, { value: 'magic', label: '魔法' },
+        { value: 'adventure', label: '冒险' }, { value: 'decoration', label: '装饰' },
+        { value: 'mobs', label: '生物' }, { value: 'utility', label: '实用' },
+        { value: 'equipment', label: '装备与工具' }, { value: 'optimization', label: '性能优化' },
+        { value: 'social', label: '信息与社交' }, { value: 'management', label: '服务器管理' },
+        { value: 'library', label: '支持库' }
+      ]
+    }
   ],
   modpack: [
-    { options: [
-      { value: 'multiplayer', label: '多人' }, { value: 'optimization', label: '性能优化' },
-      { value: 'challenging', label: '硬核' }, { value: 'combat', label: '战斗' },
-      { value: 'quests', label: '任务' }, { value: 'technology', label: '科技' },
-      { value: 'magic', label: '魔法' }, { value: 'adventure', label: '冒险' },
-      { value: 'kitchen-sink', label: '水槽包' }, { value: 'lightweight', label: '轻量整合' },
-      { value: 'vanilla-like', label: '原版改良' }
-    ]}
+    {
+      options: [
+        { value: 'all', label: '全部类型' },
+        { value: 'multiplayer', label: '多人' }, { value: 'optimization', label: '性能优化' },
+        { value: 'challenging', label: '硬核' }, { value: 'combat', label: '战斗' },
+        { value: 'quests', label: '任务' }, { value: 'technology', label: '科技' },
+        { value: 'magic', label: '魔法' }, { value: 'adventure', label: '冒险' },
+        { value: 'kitchen-sink', label: '水槽包' }, { value: 'lightweight', label: '轻量整合' },
+        { value: 'vanilla-like', label: '原版改良' }
+      ]
+    }
   ],
   datapack: [
-    { options: [
-      { value: 'game-mechanics', label: '游戏机制' }, { value: 'worldgen', label: '世界生成' },
-      { value: 'magic', label: '魔法' }, { value: 'adventure', label: '冒险' },
-      { value: 'decoration', label: '装饰' }, { value: 'mobs', label: '生物' },
-      { value: 'utility', label: '实用' }, { value: 'equipment', label: '装备与工具' },
-      { value: 'optimization', label: '性能优化' }, { value: 'library', label: '支持库' }
-    ]}
+    {
+      options: [
+        { value: 'all', label: '全部类型' },
+        { value: 'game-mechanics', label: '游戏机制' }, { value: 'worldgen', label: '世界生成' },
+        { value: 'magic', label: '魔法' }, { value: 'adventure', label: '冒险' },
+        { value: 'decoration', label: '装饰' }, { value: 'mobs', label: '生物' },
+        { value: 'utility', label: '实用' }, { value: 'equipment', label: '装备与工具' },
+        { value: 'optimization', label: '性能优化' }, { value: 'library', label: '支持库' }
+      ]
+    }
   ],
   resourcepack: [
-    { group: '风格', options: [
-      { value: 'vanilla-like', label: '原版风' }, { value: 'realistic', label: '写实风' },
-      { value: 'simplistic', label: '简洁' }, { value: 'themed', label: '主题化 / 中世纪' },
-      { value: 'decoration', label: '装饰' }, { value: 'combat', label: '战斗' },
-      { value: 'utility', label: '实用' }, { value: 'tweaks', label: '改良' },
-      { value: 'cursed', label: '鬼畜' }
-    ]},
-    { group: '特性', options: [
-      { value: 'entities', label: '含实体' }, { value: 'audio', label: '含声音' },
-      { value: 'fonts', label: '含字体' }, { value: 'models', label: '含模型' },
-      { value: 'locale', label: '含语言' }, { value: 'gui', label: '含 UI' },
-      { value: 'core-shaders', label: '核心着色器' }, { value: 'modded', label: '兼容 Mod' }
-    ]},
-    { group: '分辨率', options: [
-      { value: '8x-', label: '8x 或更低' }, { value: '16x', label: '16x' },
-      { value: '32x', label: '32x' }, { value: '48x', label: '48x' },
-      { value: '64x', label: '64x' }, { value: '128x', label: '128x' },
-      { value: '256x', label: '256x' }, { value: '512x+', label: '512x 或更高' }
-    ]}
+    { options: [{ value: 'all', label: '全部类型' }] },
+    {
+      group: '风格',
+      options: [
+        { value: 'vanilla-like', label: '原版风' }, { value: 'realistic', label: '写实风' },
+        { value: 'simplistic', label: '简洁' }, { value: 'themed', label: '主题化 / 中世纪' },
+        { value: 'decoration', label: '装饰' }, { value: 'combat', label: '战斗' },
+        { value: 'utility', label: '实用' }, { value: 'tweaks', label: '改良' },
+        { value: 'cursed', label: '趣味' }
+      ]
+    },
+    {
+      group: '特性',
+      options: [
+        { value: 'entities', label: '含实体' }, { value: 'audio', label: '含声音' },
+        { value: 'fonts', label: '含字体' }, { value: 'models', label: '含模型' },
+        { value: 'locale', label: '含语言' }, { value: 'gui', label: '含 UI' },
+        { value: 'core-shaders', label: '核心着色器' }, { value: 'modded', label: '兼容 Mod' }
+      ]
+    },
+    {
+      group: '分辨率',
+      options: [
+        { value: '8x-', label: '8x 或更低' }, { value: '16x', label: '16x' },
+        { value: '32x', label: '32x' }, { value: '48x', label: '48x' },
+        { value: '64x', label: '64x' }, { value: '128x', label: '128x' },
+        { value: '256x', label: '256x' }, { value: '512x+', label: '512x 或更高' }
+      ]
+    }
   ],
   shader: [
-    { group: '风格', options: [
-      { value: 'vanilla-like', label: '原版风' }, { value: 'fantasy', label: '幻想风' },
-      { value: 'realistic', label: '写实风' }, { value: 'semi-realistic', label: '半写实风' },
-      { value: 'cartoon', label: '卡通风' }
-    ]},
-    { group: '特性', options: [
-      { value: 'colored-lighting', label: '彩色光照' }, { value: 'path-tracing', label: '路径追踪' },
-      { value: 'pbr', label: 'PBR' }, { value: 'reflections', label: '反射' }
-    ]},
-    { group: '性能负荷', options: [
-      { value: 'potato', label: '极低' }, { value: 'low', label: '低' },
-      { value: 'medium', label: '中' }, { value: 'high', label: '高' }
-    ]},
-    { group: '加载器', options: [
-      { value: 'iris', label: 'Iris' }, { value: 'optifine', label: 'OptiFine' }
-    ]}
+    { options: [{ value: 'all', label: '全部类型' }] },
+    {
+      group: '风格',
+      options: [
+        { value: 'vanilla-like', label: '原版风' }, { value: 'fantasy', label: '幻想风' },
+        { value: 'realistic', label: '写实风' }, { value: 'semi-realistic', label: '半写实风' },
+        { value: 'cartoon', label: '卡通风' }
+      ]
+    },
+    {
+      group: '特性',
+      options: [
+        { value: 'colored-lighting', label: '彩色光照' }, { value: 'path-tracing', label: '路径追踪' },
+        { value: 'pbr', label: 'PBR' }, { value: 'reflections', label: '反射' }
+      ]
+    },
+    {
+      group: '性能负荷',
+      options: [
+        { value: 'potato', label: '极低' }, { value: 'low', label: '低' },
+        { value: 'medium', label: '中' }, { value: 'high', label: '高' }
+      ]
+    }
   ]
 }
+
+const sortGroups: SelectOptionGroup[] = [
+  {
+    options: [
+      { value: 'downloads', label: '下载量最多' },
+      { value: 'relevance', label: '综合最热' },
+      { value: 'updated', label: '最近更新' },
+      { value: 'newest', label: '最新发布' }
+    ]
+  }
+]
+
+const loaderGroups = computed<SelectOptionGroup[]>(() => {
+  if (channel.value === 'shader') {
+    return [{
+      options: [
+        { value: 'all', label: '全部加载器' },
+        { value: 'iris', label: 'Iris' },
+        { value: 'optifine', label: 'OptiFine' }
+      ]
+    }]
+  }
+  return [{
+    options: [
+      { value: 'all', label: '全部加载器' },
+      { value: 'neoforge', label: 'NeoForge' },
+      { value: 'fabric', label: 'Fabric' },
+      { value: 'forge', label: 'Forge' },
+      { value: 'quilt', label: 'Quilt' }
+    ]
+  }]
+})
+
+const skinSortGroups: SelectOptionGroup[] = [
+  {
+    options: [
+      { value: 'likes', label: '按热度 / 点赞最多' },
+      { value: 'time', label: '按最新上传' }
+    ]
+  }
+]
+
+const skinFilterGroups: SelectOptionGroup[] = [
+  {
+    options: [
+      { value: 'skin', label: '角色皮肤' },
+      { value: 'cape', label: '披风材质' }
+    ]
+  }
+]
 
 // Filters
 const query = ref('')
@@ -126,10 +203,24 @@ const fullLinks = ref<any[]>([])
 const busyAction = ref(false)
 const lastInstallReport = ref<any>(null)
 
+const channelTitle = computed(() => {
+  switch (channel.value) {
+    case 'mod': return '搜索 Mod'
+    case 'modpack': return '搜索整合包'
+    case 'datapack': return '搜索数据包'
+    case 'resourcepack': return '搜索资源包'
+    case 'shader': return '搜索光影包'
+    default: return '资源搜索'
+  }
+})
+
 async function loadVanillaManifest() {
   loading.value = true
   try {
     manifest.value = await bridge.call('discover.versions', { forceRefresh: false })
+    if (Array.isArray(manifest.value?.releases)) {
+      store.officialReleaseVersions = manifest.value.releases.map((r: any) => String(r.id))
+    }
   } catch (e: any) {
     store.showNotice(e.message || '加载官方版本列表失败', 'error')
   } finally {
@@ -220,7 +311,7 @@ async function downloadToActiveInstance(item: any) {
       })
       await store.reloadInstances()
       await store.setActiveInstance(res.instance.id)
-      store.showNotice(`整合包「${item.chineseTitle || item.title}」已安装为新实例！`, 'success')
+      store.showNotice(`整合包「${item.chineseTitle || item.title}」已安装为新实例`, 'success')
       selectedItem.value = null
     } catch (e: any) {
       store.showNotice(e.message || '安装整合包失败', 'error')
@@ -232,7 +323,7 @@ async function downloadToActiveInstance(item: any) {
   }
 
   if (!store.activeInstance) {
-    store.showNotice('请先在首页创建或纳管一个目标实例再下载资源！', 'error')
+    store.showNotice('请先在首页创建或纳管一个目标实例再下载资源', 'error')
     return
   }
 
@@ -246,7 +337,7 @@ async function downloadToActiveInstance(item: any) {
     })
     lastInstallReport.value = res
     await store.reloadInstances()
-    store.showNotice(res.message || '下载完成！', 'success')
+    store.showNotice(res.message || '下载完成', 'success')
   } catch (e: any) {
     store.showNotice(e.message || '下载资源失败', 'error')
   } finally {
@@ -266,7 +357,7 @@ async function installVanillaVersion() {
     })
     await store.reloadInstances()
     await store.setActiveInstance(inst.id)
-    store.showNotice(`已安装「${inst.name}」并设为当前实例！`, 'success')
+    store.showNotice(`已安装「${inst.name}」并设为当前实例`, 'success')
     installVerModal.value = null
   } catch (e: any) {
     store.showNotice(e.message || '安装版本失败', 'error')
@@ -293,7 +384,7 @@ async function applyGallerySkin(skin: any) {
     }
     store.activeSkinDataUrl = res.dataUrl
     await store.reloadAccounts()
-    store.showNotice(`已穿戴皮肤「${skin.name}」，返回「启动」页可 3D 旋转查看！`, 'success')
+    store.showNotice(`已穿戴皮肤「${skin.name}」，返回「启动」页可 3D 旋转查看`, 'success')
   } catch (e: any) {
     store.showNotice(e.message || '应用皮肤失败', 'error')
   }
@@ -328,22 +419,27 @@ onMounted(() => runSearch(true))
 </script>
 
 <template>
-  <div class="h-full flex overflow-hidden era-canvas">
-    <!-- LEFT SUB-NAVIGATION (Exact PCL ergonomics: Vanilla + Community Resources + Skins) -->
-    <aside class="w-[184px] shrink-0 era-sidebar py-4 px-2.5 flex flex-col gap-1 overflow-y-auto">
-      <div class="text-[11px] font-semibold text-[var(--era-muted)] px-3 pb-1">游戏本体</div>
+  <div class="h-full flex overflow-hidden">
+    <!-- LEFT SUB-NAVIGATION -->
+    <aside
+      class="w-[176px] shrink-0 py-3.5 px-2.5 flex flex-col gap-0.5 overflow-y-auto border-r"
+      style="background: var(--bg-surface); border-color: var(--border-subtle);"
+    >
+      <div class="text-[11px] font-semibold px-2.5 pb-1" style="color: var(--text-muted);">游戏本体</div>
       <button
         @click="channel = 'vanilla'"
-        class="w-full px-3 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-2.5 transition"
-        :style="channel === 'vanilla' ? { background: 'var(--era-accent-soft)', color: 'var(--era-accent)' } : {}"
+        class="w-full px-2.5 py-2 rounded-md text-xs font-medium flex items-center gap-2 transition"
+        :style="channel === 'vanilla'
+          ? { background: 'var(--bg-active)', color: 'var(--accent)', fontWeight: 600 }
+          : { color: 'var(--text-secondary)' }"
       >
-        <Cpu class="w-4 h-4" /> 原版游戏
+        <Cpu class="w-3.5 h-3.5" /> 原版游戏
       </button>
 
-      <div class="text-[11px] font-semibold text-[var(--era-muted)] px-3 pt-4 pb-1">社区资源</div>
+      <div class="text-[11px] font-semibold px-2.5 pt-4 pb-1" style="color: var(--text-muted);">社区资源</div>
       <button
         v-for="tab in [
-          { id: 'mod', label: 'Mod', icon: Box },
+          { id: 'mod', label: 'Mod 模组', icon: Box },
           { id: 'modpack', label: '整合包', icon: Package },
           { id: 'datapack', label: '数据包', icon: Database },
           { id: 'resourcepack', label: '资源包', icon: Image },
@@ -352,418 +448,424 @@ onMounted(() => runSearch(true))
         ]"
         :key="tab.id"
         @click="channel = tab.id as DownloadChannel"
-        class="w-full px-3 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-2.5 transition hover:bg-black/5"
-        :style="channel === tab.id ? { background: 'var(--era-accent-soft)', color: 'var(--era-accent)' } : {}"
+        class="w-full px-2.5 py-2 rounded-md text-xs font-medium flex items-center gap-2 transition"
+        :style="channel === tab.id
+          ? { background: 'var(--bg-active)', color: 'var(--accent)', fontWeight: 600 }
+          : { color: 'var(--text-secondary)' }"
       >
-        <component :is="tab.icon" class="w-4 h-4" />
+        <component :is="tab.icon" class="w-3.5 h-3.5" />
         <span>{{ tab.label }}</span>
       </button>
     </aside>
 
     <!-- RIGHT WORKSPACE -->
-    <section class="flex-1 overflow-y-auto p-6 space-y-4">
-      <!-- ==================== CHANNEL 1: VANILLA GAME VERSIONS ==================== -->
-      <template v-if="channel === 'vanilla'">
-        <div v-if="loading && !manifest" class="text-center py-20 text-sm text-[var(--era-muted)]">正在同步 Mojang 官方版本清单...</div>
-        <template v-else-if="manifest">
-          <div class="era-card rounded-2xl p-5 space-y-3">
-            <div class="text-xs font-bold text-[var(--era-muted)]">最新版本</div>
-            <div
-              @click="installVerModal = manifest.latestRelease; installVerName = `Minecraft ${manifest.latestRelease}`"
-              class="flex items-center justify-between p-3.5 rounded-xl era-chip hover:opacity-90 cursor-pointer transition"
-            >
-              <div class="flex items-center gap-3.5">
-                <div class="w-10 h-10 rounded-xl flex items-center justify-center font-black text-white shadow" style="background: linear-gradient(135deg,#22c55e,#15803d);">MC</div>
-                <div>
-                  <div class="font-bold text-base">{{ manifest.latestRelease }}</div>
-                  <div class="text-xs text-[var(--era-muted)]">最新正式版 · 点击安装（可选同时装 NeoForge / Fabric / Forge）</div>
+    <section class="flex-1 overflow-y-auto p-6">
+      <div class="max-w-5xl mx-auto space-y-4">
+        <!-- ==================== CHANNEL 1: VANILLA GAME VERSIONS ==================== -->
+        <template v-if="channel === 'vanilla'">
+          <div v-if="loading && !manifest" class="text-center py-20 text-xs" style="color: var(--text-muted);">正在同步 Mojang 官方版本清单...</div>
+          <template v-else-if="manifest">
+            <div class="surface-card p-4 space-y-2.5">
+              <div class="text-[11px] font-semibold" style="color: var(--text-muted);">最新正式版</div>
+              <div
+                @click="installVerModal = manifest.latestRelease; installVerName = `Minecraft ${manifest.latestRelease}`"
+                class="flex items-center justify-between p-3 rounded-lg border cursor-pointer transition"
+                style="background: var(--bg-subtle); border-color: var(--border-subtle);"
+              >
+                <div class="flex items-center gap-3">
+                  <div class="w-9 h-9 rounded-md flex items-center justify-center font-bold text-xs text-white bg-emerald-600">MC</div>
+                  <div>
+                    <div class="font-semibold text-sm">{{ manifest.latestRelease }}</div>
+                    <div class="text-[11px]" style="color: var(--text-muted);">官方最新稳定版 · 支持同时安装 NeoForge / Fabric / Forge</div>
+                  </div>
                 </div>
+                <span class="btn-primary px-3.5 py-1.5 text-xs">下载安装</span>
               </div>
-              <span class="px-3.5 py-1.5 rounded-xl accent-btn text-xs">下载安装</span>
+            </div>
+
+            <div
+              v-for="grp in [
+                { key: 'releases', title: '正式版', list: manifest.releases },
+                { key: 'snapshots', title: '预览版 (Snapshot)', list: manifest.snapshots },
+                { key: 'olds', title: '远古版 (Beta / Alpha)', list: manifest.oldVersions },
+                { key: 'april', title: '愚人节版', list: manifest.aprilFools }
+              ]"
+              :key="grp.key"
+              class="surface-card overflow-hidden"
+            >
+              <button
+                @click="openGroups[grp.key] = !openGroups[grp.key]"
+                class="w-full px-4 py-3 flex items-center justify-between text-xs font-semibold transition"
+              >
+                <span>{{ grp.title }} <span class="font-normal ml-1" style="color: var(--text-muted);">({{ grp.list?.length || 0 }})</span></span>
+                <ChevronDown v-if="openGroups[grp.key]" class="w-4 h-4 opacity-55" />
+                <ChevronRight v-else class="w-4 h-4 opacity-55" />
+              </button>
+              <div v-if="openGroups[grp.key]" class="px-4 pb-4 grid grid-cols-4 gap-2 max-h-80 overflow-y-auto border-t pt-3" style="border-color: var(--border-subtle);">
+                <button
+                  v-for="v in (grp.list || []).slice(0, 140)"
+                  :key="v.id"
+                  @click="installVerModal = v.id; installVerName = `Minecraft ${v.id}`"
+                  class="flex items-center justify-between px-3 py-2 rounded-md border text-left transition hover:border-[var(--accent)]"
+                  style="background: var(--bg-subtle); border-color: var(--border-subtle);"
+                >
+                  <div class="min-w-0">
+                    <div class="text-xs font-semibold truncate">{{ v.id }}</div>
+                    <div class="text-[10px]" style="color: var(--text-muted);">{{ v.releaseTimeUtc?.slice(0, 10) }}</div>
+                  </div>
+                  <Download class="w-3.5 h-3.5 opacity-50 shrink-0" />
+                </button>
+              </div>
+            </div>
+          </template>
+        </template>
+
+        <!-- ==================== CHANNEL 2: LIVE 3D SKIN LIBRARY (LittleSkin) ==================== -->
+        <template v-else-if="channel === 'skin'">
+          <div class="surface-card p-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold">玩家皮肤库（LittleSkin 实时社区资源）</span>
+              <span class="text-[11px]" style="color: var(--text-muted);">支持关键词检索、按热度/时间筛选与分页</span>
+            </div>
+            <div class="grid grid-cols-12 gap-2.5 items-center">
+              <div class="col-span-6 relative">
+                <Search class="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 opacity-45" />
+                <input
+                  v-model="query"
+                  @keyup.enter="runSearch(true)"
+                  placeholder="输入中文或英文关键词（如 骑士 / 少女 / 中世纪）..."
+                  class="field-control w-full pl-8 pr-3 text-xs"
+                />
+              </div>
+              <div class="col-span-3">
+                <EraSelect
+                  :model-value="skinSort"
+                  :groups="skinSortGroups"
+                  @update:model-value="skinSort = $event as any; runSearch(true)"
+                />
+              </div>
+              <div class="col-span-3">
+                <EraSelect
+                  :model-value="skinFilter"
+                  :groups="skinFilterGroups"
+                  @update:model-value="skinFilter = $event as any; runSearch(true)"
+                />
+              </div>
+            </div>
+            <div class="flex gap-2">
+              <button @click="runSearch(true)" class="btn-primary px-4 py-1.5 text-xs">搜索皮肤</button>
+              <button @click="resetFilters" class="btn-secondary px-3 py-1.5 text-xs flex items-center gap-1"><RotateCcw class="w-3 h-3" /> 重置</button>
             </div>
           </div>
 
-          <div
-            v-for="grp in [
-              { key: 'releases', title: '正式版', list: manifest.releases },
-              { key: 'snapshots', title: '预览版 (Snapshot)', list: manifest.snapshots },
-              { key: 'olds', title: '远古版 (Beta / Alpha)', list: manifest.oldVersions },
-              { key: 'april', title: '愚人节版', list: manifest.aprilFools }
-            ]"
-            :key="grp.key"
-            class="era-card rounded-2xl overflow-hidden"
-          >
-            <button
-              @click="openGroups[grp.key] = !openGroups[grp.key]"
-              class="w-full px-5 py-3.5 flex items-center justify-between text-sm font-bold hover:bg-black/5 transition"
+          <div v-if="loading" class="text-center py-20 text-xs" style="color: var(--text-muted);">正在加载 LittleSkin 社区皮肤...</div>
+          <div v-else-if="skins.length === 0" class="text-center py-20 text-xs" style="color: var(--text-muted);">没有找到匹配的皮肤，换个关键词试试</div>
+          <div v-else class="grid grid-cols-4 gap-3.5">
+            <div
+              v-for="s in skins"
+              :key="s.id"
+              class="surface-card p-3 flex flex-col justify-between gap-2.5 transition hover:border-[var(--border-strong)]"
             >
-              <span>{{ grp.title }} <span class="text-xs font-normal text-[var(--era-muted)] ml-1">({{ grp.list?.length || 0 }})</span></span>
-              <ChevronDown v-if="openGroups[grp.key]" class="w-4 h-4 opacity-60" />
-              <ChevronRight v-else class="w-4 h-4 opacity-60" />
-            </button>
-            <div v-if="openGroups[grp.key]" class="px-4 pb-4 grid grid-cols-3 gap-2 max-h-80 overflow-y-auto">
-              <button
-                v-for="v in (grp.list || []).slice(0, 90)"
-                :key="v.id"
-                @click="installVerModal = v.id; installVerName = `Minecraft ${v.id}`"
-                class="flex items-center justify-between px-3 py-2 rounded-xl era-chip hover:border-[var(--era-accent)] border border-transparent text-left transition"
-              >
-                <div>
-                  <div class="text-xs font-bold">{{ v.id }}</div>
-                  <div class="text-[10px] text-[var(--era-muted)]">{{ v.releaseTimeUtc?.slice(0, 10) }}</div>
+              <div>
+                <div class="h-40 rounded-md flex items-center justify-center overflow-hidden mb-2 relative border" style="background: var(--bg-subtle); border-color: var(--border-subtle);">
+                  <img :src="s.previewUrl || s.textureUrl" :alt="s.name" loading="lazy" class="h-36 object-contain" />
+                  <span class="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded bg-black/60 text-white text-[10px] flex items-center gap-0.5">
+                    <Heart class="w-2.5 h-2.5 fill-rose-400 text-rose-400" /> {{ formatZhDownloads(s.likes || 0) }}
+                  </span>
                 </div>
-                <Download class="w-3.5 h-3.5 opacity-60" />
-              </button>
+                <div class="font-semibold text-xs truncate" :title="s.name">{{ s.name }}</div>
+                <div class="text-[11px] mt-0.5 flex items-center justify-between" style="color: var(--text-muted);">
+                  <span class="truncate">{{ s.author }}</span>
+                  <span class="tag-badge shrink-0 ml-1">{{ s.model === 'slim' ? '细臂' : '粗臂' }}</span>
+                </div>
+              </div>
+
+              <div class="flex gap-1.5">
+                <button @click="applyGallerySkin(s)" class="btn-primary flex-1 py-1.5 text-xs">穿戴</button>
+                <button @click="openUrl(s.sourceUrl)" class="btn-secondary px-2 py-1.5 text-[11px] flex items-center gap-0.5" title="前往皮肤站原页">
+                  <ExternalLink class="w-3 h-3" />
+                </button>
+              </div>
             </div>
+          </div>
+
+          <div v-if="skins.length > 0" class="flex items-center justify-center gap-3 pt-1">
+            <button
+              @click="if (skinPage > 1) { skinPage--; runSearch(false) }"
+              :disabled="skinPage <= 1"
+              class="btn-secondary px-3.5 py-1.5 text-xs"
+            >上一页</button>
+            <span class="text-xs font-mono" style="color: var(--text-muted);">第 {{ skinPage }} 页</span>
+            <button
+              @click="skinPage++; runSearch(false)"
+              :disabled="!skinHasMore"
+              class="btn-secondary px-3.5 py-1.5 text-xs"
+            >下一页</button>
           </div>
         </template>
-      </template>
 
-      <!-- ==================== CHANNEL 2: LIVE 3D SKIN LIBRARY (LittleSkin) ==================== -->
-      <template v-else-if="channel === 'skin'">
-        <div class="era-card rounded-2xl p-4 space-y-3">
-          <div class="text-sm font-bold">搜索玩家皮肤（实时对接 LittleSkin 海量中文社区皮肤库）</div>
-          <div class="grid grid-cols-4 gap-3">
-            <div class="col-span-2 relative">
-              <Search class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 opacity-45" />
-              <input
-                v-model="query"
-                @keyup.enter="runSearch(true)"
-                placeholder="输入中文或英文关键词（如 骑士 / 少女 / 中世纪 / 初音）..."
-                class="w-full era-input rounded-xl pl-9 pr-3 py-2 text-xs"
-              />
-            </div>
-            <select v-model="skinSort" @change="runSearch(true)" class="era-input rounded-xl px-3 py-2 text-xs">
-              <option value="likes">按热度 / 点赞最多</option>
-              <option value="time">按最新上传</option>
-            </select>
-            <select v-model="skinFilter" @change="runSearch(true)" class="era-input rounded-xl px-3 py-2 text-xs">
-              <option value="skin">角色皮肤</option>
-              <option value="cape">披风材质</option>
-            </select>
-          </div>
-          <div class="flex gap-2">
-            <button @click="runSearch(true)" class="px-5 py-1.5 rounded-xl accent-btn text-xs">搜索皮肤</button>
-            <button @click="resetFilters" class="px-4 py-1.5 rounded-xl era-chip text-xs flex items-center gap-1"><RotateCcw class="w-3 h-3" /> 重置</button>
-          </div>
-        </div>
-
-        <div v-if="loading" class="text-center py-20 text-sm text-[var(--era-muted)]">正在加载海量 3D 玩家皮肤...</div>
-        <div v-else-if="skins.length === 0" class="text-center py-20 text-sm text-[var(--era-muted)]">没有找到匹配的皮肤，换个关键词试试吧</div>
-        <div v-else class="grid grid-cols-4 gap-4">
-          <div
-            v-for="s in skins"
-            :key="s.id"
-            class="era-card rounded-2xl p-3.5 flex flex-col justify-between gap-2.5 hover:-translate-y-0.5 hover:border-[var(--era-accent)] transition"
-          >
-            <div>
-              <div class="h-44 rounded-xl era-chip flex items-center justify-center overflow-hidden mb-2.5 relative">
-                <img :src="s.previewUrl || s.textureUrl" :alt="s.name" loading="lazy" class="h-40 object-contain" />
-                <span class="absolute top-2 right-2 px-1.5 py-0.5 rounded-md bg-black/55 text-white text-[10px] flex items-center gap-0.5">
-                  <Heart class="w-2.5 h-2.5 fill-rose-400 text-rose-400" /> {{ formatZhDownloads(s.likes || 0) }}
-                </span>
-              </div>
-              <div class="font-bold text-xs truncate" :title="s.name">{{ s.name }}</div>
-              <div class="text-[11px] text-[var(--era-muted)] mt-0.5 flex items-center justify-between">
-                <span class="truncate">{{ s.author }}</span>
-                <span class="shrink-0 ml-1 px-1.5 py-0.5 rounded era-chip text-[10px]">{{ s.model === 'slim' ? '细臂' : '粗臂' }}</span>
-              </div>
+        <!-- ==================== CHANNEL 3: COMMUNITY RESOURCES ==================== -->
+        <template v-else>
+          <!-- Clean 12-Column Filter Surface Card (Zero Overflow, Zero Native Select) -->
+          <div class="surface-card p-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold">{{ channelTitle }}</span>
+              <span v-if="store.activeInstance" class="text-[11px]" style="color: var(--text-muted);">
+                当前目标实例：<b style="color: var(--text-primary);">{{ store.activeInstance.name }}</b>（{{ store.activeInstance.mcVersion }} · {{ store.activeInstance.loaderType }}）
+              </span>
             </div>
 
-            <div class="flex gap-1.5">
-              <button @click="applyGallerySkin(s)" class="flex-1 py-1.5 rounded-lg accent-btn text-xs">穿戴试穿</button>
-              <button @click="openUrl(s.sourceUrl)" class="px-2 py-1.5 rounded-lg era-chip text-[10px] flex items-center gap-0.5" title="前往皮肤站原页">
-                <ExternalLink class="w-3 h-3" /> 原站
+            <div class="grid grid-cols-12 gap-2.5 items-center">
+              <!-- Row 1: Name + Sort + Category -->
+              <div class="col-span-6 relative">
+                <Search class="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 opacity-45" />
+                <input
+                  v-model="query"
+                  @keyup.enter="runSearch(true)"
+                  placeholder="支持中文或英文搜索（如 钠 / 机械动力 / 农夫乐事）..."
+                  class="field-control w-full pl-8 pr-3 text-xs"
+                />
+              </div>
+
+              <div class="col-span-3">
+                <EraSelect
+                  :model-value="sort"
+                  :groups="sortGroups"
+                  @update:model-value="sort = $event; runSearch(true)"
+                />
+              </div>
+
+              <div class="col-span-3">
+                <EraSelect
+                  :model-value="category"
+                  :groups="categoryGroupsByChannel[channel] || [{ options: [{ value: 'all', label: '全部类型' }] }]"
+                  @update:model-value="category = $event; runSearch(true)"
+                />
+              </div>
+
+              <!-- Row 2: Full Official Versions Picker + Loader + Action Buttons -->
+              <div :class="(channel === 'mod' || channel === 'modpack' || channel === 'shader') ? 'col-span-6' : 'col-span-9'">
+                <EraVersionPicker
+                  v-model="mcVersion"
+                  :versions="store.officialReleaseVersions"
+                  @commit="runSearch(true)"
+                />
+              </div>
+
+              <div v-if="channel === 'mod' || channel === 'modpack' || channel === 'shader'" class="col-span-3">
+                <EraSelect
+                  :model-value="loader"
+                  :groups="loaderGroups"
+                  @update:model-value="loader = $event; runSearch(true)"
+                />
+              </div>
+
+              <div class="col-span-3 flex items-center gap-1.5">
+                <button @click="runSearch(true)" class="btn-primary flex-1 h-[34px] text-xs">搜索</button>
+                <button @click="resetFilters" class="btn-secondary h-[34px] px-2.5 text-xs flex items-center justify-center" title="重置条件">
+                  <RotateCcw class="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+
+            <div class="flex items-center justify-between pt-0.5 text-[11px]">
+              <div class="flex items-center gap-2">
+                <button
+                  v-if="channel === 'modpack'"
+                  @click="emit('open-import')"
+                  class="btn-secondary px-3 py-1 text-[11px] flex items-center gap-1.5"
+                >
+                  <FolderInput class="w-3.5 h-3.5" /> 导入已有整合包 (PCL2 / MR / CF)
+                </button>
+              </div>
+
+              <button
+                v-if="store.activeInstance && mcVersion !== store.activeInstance.mcVersion"
+                @click="mcVersion = store.activeInstance.mcVersion; runSearch(true)"
+                class="font-medium hover:underline"
+                style="color: var(--accent);"
+              >
+                匹配当前实例版本 ({{ store.activeInstance.mcVersion }})
               </button>
             </div>
           </div>
-        </div>
 
-        <div v-if="skins.length > 0" class="flex items-center justify-center gap-3 pt-2">
-          <button
-            @click="if (skinPage > 1) { skinPage--; runSearch(false) }"
-            :disabled="skinPage <= 1"
-            class="px-4 py-1.5 rounded-xl era-card text-xs font-medium disabled:opacity-40"
-          >上一页</button>
-          <span class="text-xs text-[var(--era-muted)]">第 {{ skinPage }} 页</span>
-          <button
-            @click="skinPage++; runSearch(false)"
-            :disabled="!skinHasMore"
-            class="px-4 py-1.5 rounded-xl era-card text-xs font-medium disabled:opacity-40"
-          >下一页</button>
-        </div>
-      </template>
-
-      <!-- ==================== CHANNEL 3: PCL-GRADE COMMUNITY RESOURCES ==================== -->
-      <template v-else>
-        <!-- Multi-Dimensional PCL-style Search Filter Box -->
-        <div class="era-card rounded-2xl p-4 space-y-3">
-          <div class="flex items-center justify-between">
-            <span class="text-sm font-bold">
-              搜索{{ channel === 'mod' ? ' Mod' : channel === 'modpack' ? '整合包' : channel === 'datapack' ? '数据包' : channel === 'resourcepack' ? '资源包' : '光影包' }}
-            </span>
-            <span v-if="store.activeInstance" class="text-[11px] text-[var(--era-muted)]">
-              当前目标实例：<b>{{ store.activeInstance.name }}</b>（{{ store.activeInstance.mcVersion }} · {{ store.activeInstance.loaderType }}）
-            </span>
-          </div>
-
-          <div class="grid grid-cols-4 gap-3">
-            <div class="col-span-2 flex items-center gap-2">
-              <label class="text-xs text-[var(--era-muted)] shrink-0 w-9">名称</label>
-              <input
-                v-model="query"
-                @keyup.enter="runSearch(true)"
-                placeholder="支持中文或英文搜索（如 钠 / 机械动力 / 农夫乐事）..."
-                class="flex-1 era-input rounded-xl px-3 py-1.5 text-xs"
-              />
-            </div>
-
-            <div class="flex items-center gap-2">
-              <label class="text-xs text-[var(--era-muted)] shrink-0 w-9">排序</label>
-              <select v-model="sort" @change="runSearch(true)" class="flex-1 era-input rounded-xl px-2.5 py-1.5 text-xs">
-                <option value="downloads">下载量最多</option>
-                <option value="relevance">综合最热</option>
-                <option value="updated">最近更新</option>
-                <option value="newest">最新发布</option>
-              </select>
-            </div>
-
-            <div class="flex items-center gap-2">
-              <label class="text-xs text-[var(--era-muted)] shrink-0 w-9">类型</label>
-              <select v-model="category" @change="runSearch(true)" class="flex-1 era-input rounded-xl px-2.5 py-1.5 text-xs">
-                <option value="all">全部类型</option>
-                <template v-for="(grp, gi) in (categoryGroupsByChannel[channel] || [])" :key="gi">
-                  <optgroup v-if="grp.group" :label="grp.group">
-                    <option v-for="opt in grp.options" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
-                  </optgroup>
-                  <template v-else>
-                    <option v-for="opt in grp.options" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
-                  </template>
-                </template>
-              </select>
-            </div>
-
-            <div class="col-span-2 flex items-center gap-2">
-              <label class="text-xs text-[var(--era-muted)] shrink-0 w-9">版本</label>
-              <input
-                v-model="mcVersion"
-                list="era-mc-versions"
-                @keyup.enter="runSearch(true)"
-                placeholder="全部（下拉选择或自行输入，如 1.21.1）"
-                class="flex-1 era-input rounded-xl px-3 py-1.5 text-xs"
-              />
-              <datalist id="era-mc-versions">
-                <option v-for="v in versionPresets" :key="v" :value="v" />
-              </datalist>
-            </div>
-
-            <div v-if="channel === 'mod' || channel === 'modpack' || channel === 'shader'" class="col-span-2 flex items-center gap-2">
-              <label class="text-xs text-[var(--era-muted)] shrink-0 w-11">加载器</label>
-              <select v-model="loader" @change="runSearch(true)" class="flex-1 era-input rounded-xl px-2.5 py-1.5 text-xs">
-                <option value="all">全部加载器</option>
-                <template v-if="channel === 'shader'">
-                  <option value="iris">Iris</option>
-                  <option value="optifine">OptiFine</option>
-                </template>
-                <template v-else>
-                  <option value="neoforge">NeoForge</option>
-                  <option value="fabric">Fabric</option>
-                  <option value="forge">Forge</option>
-                  <option value="quilt">Quilt</option>
-                </template>
-              </select>
-            </div>
-          </div>
-
-          <div class="flex items-center gap-2.5 pt-0.5">
-            <button @click="runSearch(true)" class="px-6 py-1.5 rounded-xl accent-btn text-xs">搜索</button>
-            <button @click="resetFilters" class="px-4 py-1.5 rounded-xl era-chip hover:opacity-80 text-xs flex items-center gap-1">
-              <RotateCcw class="w-3 h-3" /> 重置条件
-            </button>
-            <button
-              v-if="channel === 'modpack'"
-              @click="emit('open-import')"
-              class="px-4 py-1.5 rounded-xl era-chip hover:opacity-80 text-xs flex items-center gap-1.5"
+          <!-- High-Density Resource List -->
+          <div v-if="loading" class="text-center py-20 text-xs" style="color: var(--text-muted);">正在检索 Modrinth 社区资源...</div>
+          <div v-else class="surface-card divide-y" style="border-color: var(--border-subtle);">
+            <div
+              v-for="item in items"
+              :key="item.projectId"
+              @click="openDetail(item)"
+              class="px-4 py-3.5 flex items-center gap-3.5 cursor-pointer transition hover:bg-[var(--bg-subtle)] first:rounded-t-[10px] last:rounded-b-[10px]"
+              style="border-color: var(--border-subtle);"
             >
-              <FolderInput class="w-3.5 h-3.5" /> 安装已有整合包 (PCL/MR/CF)
-            </button>
-            <button
-              v-if="store.activeInstance && !mcVersion"
-              @click="mcVersion = store.activeInstance.mcVersion; runSearch(true)"
-              class="ml-auto text-xs font-medium hover:underline"
-              style="color: var(--era-accent);"
-            >
-              一键匹配当前实例 ({{ store.activeInstance.mcVersion }})
-            </button>
-          </div>
-        </div>
+              <img
+                v-if="item.iconUrl"
+                :src="item.iconUrl"
+                class="w-11 h-11 rounded-lg object-cover shrink-0 border"
+                style="border-color: var(--border-subtle); background: var(--bg-subtle);"
+              />
+              <div v-else class="w-11 h-11 rounded-lg flex items-center justify-center shrink-0 font-bold text-xs border" style="background: var(--bg-subtle); border-color: var(--border-subtle);">MC</div>
 
-        <!-- Rich PCL-Style High-Density Resource List -->
-        <div v-if="loading" class="text-center py-20 text-sm text-[var(--era-muted)]">正在检索 Modrinth 社区资源...</div>
-        <div v-else class="era-card rounded-2xl divide-y" style="border-color: var(--era-border);">
-          <div
-            v-for="item in items"
-            :key="item.projectId"
-            @click="openDetail(item)"
-            class="p-4 flex items-center gap-4 hover:bg-black/5 cursor-pointer transition first:rounded-t-2xl last:rounded-b-2xl"
-          >
-            <img
-              v-if="item.iconUrl"
-              :src="item.iconUrl"
-              class="w-12 h-12 rounded-xl object-cover shrink-0 bg-black/10 shadow-sm"
-            />
-            <div v-else class="w-12 h-12 rounded-xl era-chip flex items-center justify-center shrink-0 font-bold text-xs">MC</div>
+              <div class="flex-1 min-w-0 space-y-1">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <span class="font-semibold text-[13.5px]">
+                    <template v-if="item.chineseTitle">{{ item.chineseTitle }} <span class="font-normal text-xs" style="color: var(--text-muted);">| {{ item.title }}</span></template>
+                    <template v-else>{{ item.title }}</template>
+                  </span>
+                  <span
+                    v-for="tag in (item.chineseCategories || []).slice(0, 4)"
+                    :key="tag"
+                    class="tag-badge"
+                  >{{ tag }}</span>
+                </div>
 
-            <div class="flex-1 min-w-0 space-y-1">
-              <div class="flex items-center gap-2 flex-wrap">
-                <span class="font-bold text-sm">
-                  <template v-if="item.chineseTitle">{{ item.chineseTitle }} <span class="font-normal text-xs text-[var(--era-muted)]">| {{ item.title }}</span></template>
-                  <template v-else>{{ item.title }}</template>
-                </span>
-                <span
-                  v-for="tag in (item.chineseCategories || []).slice(0, 4)"
-                  :key="tag"
-                  class="text-[10px] px-1.5 py-0.5 rounded era-chip text-[var(--era-muted)]"
-                >{{ tag }}</span>
-              </div>
+                <p class="text-xs truncate" style="color: var(--text-secondary);">{{ item.description }}</p>
 
-              <p class="text-xs text-[var(--era-muted)] truncate">{{ item.description }}</p>
+                <div class="flex items-center gap-3 text-[11px] flex-wrap pt-0.5" style="color: var(--text-muted);">
+                  <span v-if="item.loaders?.length" class="font-medium">{{ item.loaders.join(' / ') }} · {{ item.versionRange }}</span>
+                  <span v-else>{{ item.versionRange }}</span>
+                  <span class="inline-flex items-center gap-1">
+                    <Download class="w-3 h-3 opacity-70" /> {{ formatZhDownloads(item.downloads) }}
+                  </span>
+                  <span v-if="item.dateModified" class="inline-flex items-center gap-1">
+                    <Clock class="w-3 h-3 opacity-70" /> {{ formatRelativeTime(item.dateModified) }}
+                  </span>
+                  <span class="inline-flex items-center gap-1">
+                    <Globe class="w-3 h-3 opacity-70" /> {{ item.sourceName }}
+                  </span>
 
-              <div class="flex items-center gap-3 text-[11px] text-[var(--era-muted)] flex-wrap pt-0.5">
-                <span v-if="item.loaders?.length" class="font-medium">{{ item.loaders.join(' / ') }} · {{ item.versionRange }}</span>
-                <span v-else>{{ item.versionRange }}</span>
-                <span>⬇ {{ formatZhDownloads(item.downloads) }}</span>
-                <span v-if="item.dateModified">↑ {{ formatRelativeTime(item.dateModified) }}</span>
-                <span>🌐 {{ item.sourceName }}</span>
-
-                <div class="flex items-center gap-1 ml-1" @click.stop>
-                  <button
-                    v-for="link in item.externalLinks"
-                    :key="link.platform"
-                    @click="openUrl(link.url)"
-                    class="px-1.5 py-0.5 rounded era-chip hover:opacity-80 text-[10px] flex items-center gap-0.5"
-                  >
-                    {{ link.label }} <ExternalLink class="w-2.5 h-2.5 opacity-60" />
-                  </button>
+                  <div class="flex items-center gap-1 ml-1" @click.stop>
+                    <button
+                      v-for="link in item.externalLinks"
+                      :key="link.platform"
+                      @click="openUrl(link.url)"
+                      class="tag-badge hover:border-[var(--border-strong)] inline-flex items-center gap-0.5 transition"
+                    >
+                      <span>{{ link.label }}</span>
+                      <ExternalLink class="w-2.5 h-2.5 opacity-60" />
+                    </button>
+                  </div>
                 </div>
               </div>
+
+              <button
+                @click.stop="downloadToActiveInstance(item)"
+                :disabled="busyAction"
+                class="btn-primary px-3.5 py-1.5 text-xs shrink-0 flex items-center gap-1.5"
+              >
+                <Download class="w-3.5 h-3.5" />
+                <span>{{ channel === 'modpack' ? '安装' : '下载' }}</span>
+              </button>
             </div>
-
-            <button
-              @click.stop="downloadToActiveInstance(item)"
-              :disabled="busyAction"
-              class="px-3.5 py-2 rounded-xl accent-btn text-xs shrink-0 flex items-center gap-1"
-            >
-              <Download class="w-3.5 h-3.5" />
-              <span>{{ channel === 'modpack' ? '安装' : '下载' }}</span>
-            </button>
           </div>
-        </div>
 
-        <!-- Pagination -->
-        <div v-if="totalHits > pageSize" class="flex items-center justify-center gap-3 pt-1">
-          <button
-            @click="if (page > 1) { page--; runSearch(false) }"
-            :disabled="page <= 1"
-            class="px-4 py-1.5 rounded-xl era-card text-xs font-medium disabled:opacity-40"
-          >上一页</button>
-          <span class="text-xs text-[var(--era-muted)]">第 {{ page }} 页 / 共 {{ Math.ceil(totalHits / pageSize) }} 页</span>
-          <button
-            @click="page++; runSearch(false)"
-            :disabled="page * pageSize >= totalHits"
-            class="px-4 py-1.5 rounded-xl era-card text-xs font-medium disabled:opacity-40"
-          >下一页</button>
-        </div>
-      </template>
+          <!-- Pagination -->
+          <div v-if="totalHits > pageSize" class="flex items-center justify-center gap-3 pt-1">
+            <button
+              @click="if (page > 1) { page--; runSearch(false) }"
+              :disabled="page <= 1"
+              class="btn-secondary px-3.5 py-1.5 text-xs"
+            >上一页</button>
+            <span class="text-xs font-mono" style="color: var(--text-muted);">第 {{ page }} 页 / 共 {{ Math.ceil(totalHits / pageSize) }} 页</span>
+            <button
+              @click="page++; runSearch(false)"
+              :disabled="page * pageSize >= totalHits"
+              class="btn-secondary px-3.5 py-1.5 text-xs"
+            >下一页</button>
+          </div>
+        </template>
+      </div>
     </section>
 
     <!-- Vanilla Version Install Modal -->
-    <div v-if="installVerModal" class="fixed inset-0 z-50 bg-black/55 backdrop-blur-sm flex items-center justify-center p-6" @click="installVerModal = null">
-      <div class="glass-panel rounded-2xl w-full max-w-md p-6 space-y-4" @click.stop>
+    <div v-if="installVerModal" class="fixed inset-0 z-50 bg-black/45 backdrop-blur-[2px] flex items-center justify-center p-6" @click="installVerModal = null">
+      <div class="popover-panel w-full max-w-md p-5 space-y-4" @click.stop>
         <div class="flex items-center justify-between">
-          <h3 class="font-bold text-base">安装 Minecraft {{ installVerModal }}</h3>
-          <button @click="installVerModal = null" class="p-1 rounded-lg hover:bg-black/10"><X class="w-4 h-4" /></button>
+          <h3 class="font-semibold text-sm">安装 Minecraft {{ installVerModal }}</h3>
+          <button @click="installVerModal = null" class="btn-ghost p-1"><X class="w-4 h-4" /></button>
         </div>
 
         <div class="space-y-1">
-          <label class="text-xs text-[var(--era-muted)]">实例名称</label>
-          <input v-model="installVerName" class="w-full era-input rounded-xl px-3 py-2 text-sm" />
+          <label class="text-xs" style="color: var(--text-muted);">实例名称</label>
+          <input v-model="installVerName" class="field-control w-full px-3 text-xs" />
         </div>
 
         <div class="space-y-1.5">
-          <label class="text-xs text-[var(--era-muted)]">同时安装 Mod 加载器</label>
+          <label class="text-xs" style="color: var(--text-muted);">同时安装 Mod 加载器</label>
           <div class="grid grid-cols-2 gap-2">
             <button
               v-for="ld in (['Vanilla', 'NeoForge', 'Fabric', 'Forge'] as const)"
               :key="ld"
               @click="installVerLoader = ld"
-              class="py-2 rounded-xl border text-xs font-semibold transition"
+              class="py-2 rounded-md border text-xs font-medium transition"
               :style="installVerLoader === ld
-                ? { borderColor: 'var(--era-accent)', background: 'var(--era-accent-soft)', color: 'var(--era-accent)' }
-                : { borderColor: 'var(--era-border)' }"
+                ? { borderColor: 'var(--accent)', background: 'var(--bg-active)', color: 'var(--accent)', fontWeight: 600 }
+                : { borderColor: 'var(--border-subtle)', background: 'var(--bg-subtle)', color: 'var(--text-primary)' }"
             >{{ ld === 'Vanilla' ? '纯净原版' : ld }}</button>
           </div>
         </div>
 
-        <button @click="installVanillaVersion" :disabled="installingVer" class="w-full py-2.5 rounded-xl accent-btn text-sm">
+        <button @click="installVanillaVersion" :disabled="installingVer" class="btn-primary w-full py-2 text-xs">
           {{ installingVer ? '正在下载并安装...' : '开始下载安装' }}
         </button>
       </div>
     </div>
 
     <!-- Resource Detail Drawer -->
-    <div v-if="selectedItem" class="fixed inset-0 z-50 bg-black/55 backdrop-blur-sm flex justify-end" @click="selectedItem = null">
-      <div class="w-[460px] h-full glass-panel p-6 overflow-y-auto space-y-5" @click.stop>
+    <div v-if="selectedItem" class="fixed inset-0 z-50 bg-black/40 backdrop-blur-[2px] flex justify-end" @click="selectedItem = null">
+      <div class="w-[440px] h-full border-l p-5 overflow-y-auto space-y-4" style="background: var(--bg-surface); border-color: var(--border-subtle);" @click.stop>
         <div class="flex items-start justify-between gap-3">
-          <div class="flex items-center gap-3">
-            <img v-if="selectedItem.iconUrl" :src="selectedItem.iconUrl" class="w-14 h-14 rounded-xl object-cover" />
-            <div>
-              <h3 class="font-bold text-lg">{{ selectedItem.chineseTitle || selectedItem.title }}</h3>
-              <div class="text-xs text-[var(--era-muted)]">{{ selectedItem.title }} · 作者 {{ selectedItem.author }}</div>
+          <div class="flex items-center gap-3 min-w-0">
+            <img v-if="selectedItem.iconUrl" :src="selectedItem.iconUrl" class="w-12 h-12 rounded-lg object-cover shrink-0 border" style="border-color: var(--border-subtle);" />
+            <div class="min-w-0">
+              <h3 class="font-semibold text-base truncate">{{ selectedItem.chineseTitle || selectedItem.title }}</h3>
+              <div class="text-xs truncate" style="color: var(--text-muted);">{{ selectedItem.title }} · 作者 {{ selectedItem.author }}</div>
             </div>
           </div>
-          <button @click="selectedItem = null" class="p-1.5 rounded-lg hover:bg-black/10"><X class="w-4 h-4" /></button>
+          <button @click="selectedItem = null" class="btn-ghost p-1"><X class="w-4 h-4" /></button>
         </div>
 
-        <p class="text-sm text-[var(--era-muted)] leading-relaxed">{{ selectedItem.description }}</p>
+        <p class="text-xs leading-relaxed" style="color: var(--text-secondary);">{{ selectedItem.description }}</p>
 
         <div class="space-y-2">
-          <div class="text-xs font-semibold text-[var(--era-muted)]">全站外链直达（MC百科 / 官网 / 源码 / Wiki）</div>
-          <div class="flex flex-wrap gap-2">
+          <div class="text-[11px] font-semibold" style="color: var(--text-muted);">全站外链直达（MC百科 / 官网 / 源码 / Wiki）</div>
+          <div class="flex flex-wrap gap-1.5">
             <button
               v-for="link in fullLinks"
               :key="link.url"
               @click="openUrl(link.url)"
-              class="px-3 py-1.5 rounded-xl era-chip hover:opacity-80 text-xs font-medium flex items-center gap-1.5 transition"
+              class="btn-secondary px-2.5 py-1 text-xs inline-flex items-center gap-1"
             >
               <span>{{ link.label }}</span>
-              <ExternalLink class="w-3.5 h-3.5 opacity-70" />
+              <ExternalLink class="w-3 h-3 opacity-60" />
             </button>
           </div>
         </div>
 
-        <div v-if="lastInstallReport" class="p-3.5 rounded-xl bg-emerald-500/15 border border-emerald-500/35 text-xs space-y-1.5">
-          <div class="font-bold text-emerald-600 dark:text-emerald-300 flex items-center gap-1.5">
+        <div v-if="lastInstallReport" class="p-3.5 rounded-lg border text-xs space-y-1.5" style="background: rgba(16,185,129,0.08); border-color: rgba(16,185,129,0.3);">
+          <div class="font-semibold text-emerald-600 flex items-center gap-1.5">
             <CheckCircle2 class="w-4 h-4" /> {{ lastInstallReport.message }}
           </div>
-          <div v-if="lastInstallReport.installedDependencies?.length" class="opacity-85">
+          <div v-if="lastInstallReport.installedDependencies?.length" style="color: var(--text-secondary);">
             自动补齐前置：{{ lastInstallReport.installedDependencies.join('、') }}
           </div>
-          <div v-if="lastInstallReport.skippedExistingDependencies?.length" class="opacity-75">
-            已自动跳过已有前置：{{ lastInstallReport.skippedExistingDependencies.join('、') }}
+          <div v-if="lastInstallReport.skippedExistingDependencies?.length" style="color: var(--text-muted);">
+            已跳过已有前置：{{ lastInstallReport.skippedExistingDependencies.join('、') }}
           </div>
-          <div v-if="lastInstallReport.hasChineseLang === false" class="pt-1 text-amber-600 font-semibold">
-            检测到该资源暂不含简体中文语言文件（M3 接入本地离线 HY-MT1.5-1.8B 后将在此弹出“一键本地汉化”按钮）。
+          <div v-if="lastInstallReport.hasChineseLang === false" class="pt-1 text-amber-600 font-medium">
+            检测到该资源暂不含简体中文语言文件（后续 M3 将接入本地离线模型一键汉化）。
           </div>
         </div>
 
         <button
           @click="downloadToActiveInstance(selectedItem)"
           :disabled="busyAction"
-          class="w-full py-3 rounded-xl accent-btn text-sm flex items-center justify-center gap-2"
+          class="btn-primary w-full py-2.5 text-xs flex items-center justify-center gap-1.5"
         >
           <Download class="w-4 h-4" />
-          <span>{{ busyAction ? '正在解析前置并下载...' : (selectedItem.channel === 'modpack' ? '一键安装为独立实例' : `下载到当前实例（自动补全缺失前置）`) }}</span>
+          <span>{{ busyAction ? '正在解析前置并下载...' : (selectedItem.channel === 'modpack' ? '一键安装为独立实例' : '下载到当前实例（自动补全缺失前置）') }}</span>
         </button>
       </div>
     </div>

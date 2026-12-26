@@ -5,7 +5,7 @@ import { bridge } from '../api/bridge'
 export type MainTab = 'play' | 'download' | 'multiplayer' | 'more' | 'settings'
 export type DownloadChannel = 'vanilla' | 'mod' | 'modpack' | 'datapack' | 'resourcepack' | 'shader' | 'skin'
 export type MoreSubTab = 'news' | 'instances' | 'shaders' | 'dlc'
-export type ThemePresetId = 'ocean' | 'bohemia' | 'aurora' | 'forest' | 'sakura'
+export type ThemePresetId = 'paper' | 'graphite' | 'bohemia' | 'sage'
 
 export interface EraThemeConfig {
   backgroundImage?: string
@@ -67,13 +67,28 @@ export interface TaskToast {
   detail?: string
 }
 
-export const THEME_PRESETS: { id: ThemePresetId; name: string; color: string; isDark: boolean }[] = [
-  { id: 'ocean', name: '晴空蔚蓝', color: '#1d6fe2', isDark: false },
-  { id: 'bohemia', name: '波西米亚暗金', color: '#d4a44c', isDark: true },
-  { id: 'aurora', name: '极光深海', color: '#38bdf8', isDark: true },
-  { id: 'forest', name: '翡翠林雾', color: '#0f8b66', isDark: false },
-  { id: 'sakura', name: '暮樱柔紫', color: '#d9468f', isDark: false }
+export const THEME_PRESETS: { id: ThemePresetId; name: string; desc: string; bg: string; color: string; isDark: boolean }[] = [
+  { id: 'paper', name: '纯净纸白', desc: '极简高对比浅色', bg: '#f6f7f9', color: '#2563eb', isDark: false },
+  { id: 'graphite', name: '石墨深空', desc: '低疲劳专业深色', bg: '#0f1115', color: '#10b981', isDark: true },
+  { id: 'bohemia', name: '波西米亚墨金', desc: '中世纪羊皮暗金', bg: '#12110f', color: '#c99a49', isDark: true },
+  { id: 'sage', name: '青岚素白', desc: '柔和护眼青灰', bg: '#f4f7f5', color: '#0d9466', isDark: false }
 ]
+
+function normalizeThemePreset(raw?: string): ThemePresetId {
+  switch (raw) {
+    case 'paper':
+    case 'graphite':
+    case 'bohemia':
+    case 'sage':
+      return raw
+    case 'aurora':
+      return 'graphite'
+    case 'forest':
+      return 'sage'
+    default:
+      return 'paper'
+  }
+}
 
 export const useAppStore = defineStore('app', () => {
   const nav = ref<MainTab>('play')
@@ -82,21 +97,23 @@ export const useAppStore = defineStore('app', () => {
 
   const config = ref<LauncherConfig>({
     themeMode: 'light',
-    themePreset: 'ocean',
+    themePreset: 'paper',
     mirrorSource: 'auto',
     defaultMemoryMb: 5120,
     autoTranslateShaders: true,
     translationEngine: 'hy-mt1.5-1.8b',
     customNewsRssUrls: []
   })
-  const appInfo = ref({ name: 'Era Launcher', displayName: '纪元启动器', version: '0.2.0-m1.5', isPortable: false, dataRoot: '' })
+  const appInfo = ref({ name: 'Era Launcher', displayName: '纪元启动器', version: '0.3.0-m2', isPortable: false, dataRoot: '' })
   const instances = ref<EraInstance[]>([])
   const accounts = ref<AccountRecord[]>([])
+  const officialReleaseVersions = ref<string[]>([])
   const activeSkinDataUrl = ref<string | null>(null)
   const taskProgress = ref<TaskToast | null>(null)
   const launchProgress = ref<{ stage: string; percent: number; detail?: string } | null>(null)
   const launchLogs = ref<string[]>([])
   const isLaunching = ref(false)
+  const activeCrashReport = ref<any | null>(null)
   const notice = ref<{ type: 'info' | 'error' | 'success'; text: string } | null>(null)
 
   const activeInstance = computed(() => {
@@ -118,9 +135,11 @@ export const useAppStore = defineStore('app', () => {
 
   function applyVisualTheme() {
     const html = document.documentElement
-    const preset = config.value.themePreset || 'ocean'
-    html.classList.remove('theme-ocean', 'theme-bohemia', 'theme-aurora', 'theme-forest', 'theme-sakura', 'light')
-    html.classList.add(`theme-${preset}`)
+    const preset = normalizeThemePreset(config.value.themePreset)
+    html.classList.remove('theme-paper', 'theme-graphite', 'theme-bohemia', 'theme-sage', 'theme-ocean', 'theme-aurora', 'theme-forest', 'theme-sakura', 'light')
+    if (preset !== 'paper') {
+      html.classList.add(`theme-${preset}`)
+    }
     const meta = THEME_PRESETS.find((p) => p.id === preset) ?? THEME_PRESETS[0]
     if (bridge.isHostAvailable) {
       bridge.call('app.window', { action: meta.isDark ? 'theme-dark' : 'theme-light' }).catch(() => {})
@@ -158,6 +177,30 @@ export const useAppStore = defineStore('app', () => {
     }
   }
 
+  async function loadOfficialVersions() {
+    if (!bridge.isHostAvailable) return
+    try {
+      const manifest = await bridge.call<any>('discover.versions', { forceRefresh: false })
+      if (Array.isArray(manifest?.releases)) {
+        officialReleaseVersions.value = manifest.releases.map((r: any) => String(r.id))
+      }
+    } catch {}
+  }
+
+  async function analyzeInstanceCrash(instanceId?: string) {
+    const targetId = instanceId || activeInstance.value?.id
+    if (!targetId) {
+      showNotice('请先选择一个游戏实例再进行崩溃诊断', 'error')
+      return
+    }
+    try {
+      const report = await bridge.call<any>('crash.analyze', { instanceId: targetId })
+      activeCrashReport.value = report
+    } catch (e: any) {
+      showNotice(e.message || '读取崩溃日志失败', 'error')
+    }
+  }
+
   async function init() {
     if (!bridge.isHostAvailable) {
       applyVisualTheme()
@@ -177,6 +220,10 @@ export const useAppStore = defineStore('app', () => {
       launchLogs.value.push(e.line)
       if (launchLogs.value.length > 300) launchLogs.value.shift()
     })
+    bridge.on('launch.crashed', (report) => {
+      activeCrashReport.value = report
+      showNotice(`检测到「${report.instanceName || '游戏'}」异常退出，已自动生成崩溃诊断`, 'error')
+    })
 
     try {
       const [info, cfg, insts, accs] = await Promise.all([
@@ -187,7 +234,9 @@ export const useAppStore = defineStore('app', () => {
       ])
 
       appInfo.value = info
-      config.value = { ...cfg, themePreset: cfg.themePreset || 'ocean' }
+      const normalizedPreset = normalizeThemePreset(cfg.themePreset)
+      const presetMeta = THEME_PRESETS.find((p) => p.id === normalizedPreset) ?? THEME_PRESETS[0]
+      config.value = { ...cfg, themePreset: normalizedPreset, themeMode: presetMeta.isDark ? 'dark' : 'light' }
       instances.value = insts
       accounts.value = accs
 
@@ -200,6 +249,8 @@ export const useAppStore = defineStore('app', () => {
 
       applyVisualTheme()
       await refreshSkin()
+      // Non-blocking background sync of all 100+ official Minecraft versions for pickers
+      loadOfficialVersions()
     } catch (e: any) {
       showNotice(`初始化启动器数据失败：${e.message || '未知错误'}`, 'error')
       applyVisualTheme()
@@ -267,6 +318,7 @@ export const useAppStore = defineStore('app', () => {
     appInfo,
     instances,
     accounts,
+    officialReleaseVersions,
     activeInstance,
     activeAccount,
     activeSkinDataUrl,
@@ -274,6 +326,7 @@ export const useAppStore = defineStore('app', () => {
     launchProgress,
     launchLogs,
     isLaunching,
+    activeCrashReport,
     notice,
     init,
     saveConfig,
@@ -285,6 +338,7 @@ export const useAppStore = defineStore('app', () => {
     openDownloadChannel,
     openMoreTab,
     refreshSkin,
+    analyzeInstanceCrash,
     showNotice,
     launchActiveInstance
   }
