@@ -118,10 +118,86 @@ public sealed class RpcDispatcher
                 {
                     name = "Era Launcher",
                     displayName = "纪元启动器",
-                    version = "0.3.5-m2.5",
+                    version = "0.3.6-m2.6",
                     isPortable = _paths.IsPortable,
                     dataRoot = _paths.DataRoot
                 };
+
+            case "app.openDataDir":
+            {
+                _paths.EnsureDirectories();
+                Process.Start(new ProcessStartInfo("explorer.exe", _paths.DataRoot) { UseShellExecute = true });
+                return new { opened = _paths.DataRoot };
+            }
+
+            case "app.getSystemMemory":
+            {
+                var totalMb = (int)(GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / (1024 * 1024));
+                var recommendedMb = Math.Clamp(((int)(totalMb * 0.42) / 512) * 512, 2048, 8192);
+                return new { totalMb, recommendedMb };
+            }
+
+            case "app.clearCache":
+            {
+                long freedBytes = 0;
+                if (Directory.Exists(_paths.CacheDir))
+                {
+                    foreach (var f in Directory.EnumerateFiles(_paths.CacheDir, "*", SearchOption.AllDirectories))
+                    {
+                        try
+                        {
+                            var len = new FileInfo(f).Length;
+                            File.Delete(f);
+                            freedBytes += len;
+                        }
+                        catch { }
+                    }
+                }
+                return new { freedMb = Math.Round(freedBytes / 1048576.0, 2) };
+            }
+
+            case "app.getCustomHeroUrl":
+            {
+                var cfg = await _config.LoadAsync(ct);
+                if (!string.IsNullOrWhiteSpace(cfg.CustomHeroBackgroundPath) && File.Exists(cfg.CustomHeroBackgroundPath))
+                {
+                    var bytes = await File.ReadAllBytesAsync(cfg.CustomHeroBackgroundPath, ct);
+                    var ext = Path.GetExtension(cfg.CustomHeroBackgroundPath).ToLowerInvariant();
+                    var mime = ext == ".png" ? "image/png" : ext == ".webp" ? "image/webp" : "image/jpeg";
+                    return new { dataUrl = $"data:{mime};base64,{Convert.ToBase64String(bytes)}" };
+                }
+                return new { dataUrl = (string?)null };
+            }
+
+            case "app.setCustomHero":
+            {
+                var srcPath = GetStr(p, "path") ?? "";
+                if (string.IsNullOrWhiteSpace(srcPath) || !File.Exists(srcPath))
+                    throw new FileNotFoundException("找不到所选背景图片。");
+                if (new FileInfo(srcPath).Length > 15 * 1024 * 1024)
+                    throw new InvalidOperationException("背景图片大小不能超过 15 MB。");
+                var ext = Path.GetExtension(srcPath).ToLowerInvariant();
+                if (ext is not (".png" or ".jpg" or ".jpeg" or ".webp"))
+                    throw new InvalidOperationException("仅支持 PNG / JPG / WebP 图片格式。");
+
+                var brandDir = Path.Combine(_paths.DataRoot, "brand");
+                Directory.CreateDirectory(brandDir);
+                var dest = Path.Combine(brandDir, "custom-hero" + ext);
+                File.Copy(srcPath, dest, overwrite: true);
+
+                var cfg = await _config.LoadAsync(ct);
+                await _config.SaveAsync(cfg with { CustomHeroBackgroundPath = dest }, ct);
+                var bytes = await File.ReadAllBytesAsync(dest, ct);
+                var mime = ext == ".png" ? "image/png" : ext == ".webp" ? "image/webp" : "image/jpeg";
+                return new { savedPath = dest, dataUrl = $"data:{mime};base64,{Convert.ToBase64String(bytes)}" };
+            }
+
+            case "app.clearCustomHero":
+            {
+                var cfg = await _config.LoadAsync(ct);
+                await _config.SaveAsync(cfg with { CustomHeroBackgroundPath = null }, ct);
+                return new { cleared = true };
+            }
 
             case "app.window":
                 _dialogs.WindowCommand?.Invoke(GetStr(p, "action") ?? "");
@@ -260,6 +336,7 @@ public sealed class RpcDispatcher
                 var acc = (await _accounts.LoadAllAsync(ct)).FirstOrDefault(a => a.Id.Equals(accId, StringComparison.OrdinalIgnoreCase))
                     ?? throw new InvalidOperationException("请先在右上角或首页添加并选择一个玩家账号。");
 
+                var cfg = await _config.LoadAsync(ct);
                 var launchProg = new Progress<LaunchProgress>(lp => NotificationEmitted?.Invoke("launch.progress", lp));
                 var liveLines = new List<string>();
                 var handle = await _launch.LaunchAsync(inst, acc, new LaunchOptions
@@ -276,7 +353,7 @@ public sealed class RpcDispatcher
                     NotificationEmitted?.Invoke("launch.log", new { instanceId = instId, line });
                 }, exitCode =>
                 {
-                    if (exitCode != 0)
+                    if (exitCode != 0 && cfg.AutoOpenCrashAnalyzer)
                     {
                         List<string> snapshot;
                         lock (liveLines) { snapshot = liveLines.ToList(); }
@@ -286,6 +363,10 @@ public sealed class RpcDispatcher
                 }, ct);
 
                 await _instances.MarkPlayedAsync(instId, ct);
+                if (string.Equals(cfg.LauncherActionAfterLaunch, "minimize", StringComparison.OrdinalIgnoreCase))
+                {
+                    _dialogs.WindowCommand?.Invoke("minimize");
+                }
                 return handle;
             }
 
@@ -313,8 +394,10 @@ public sealed class RpcDispatcher
 
             case "terracotta.install":
             {
+                var cfg = await _config.LoadAsync(ct);
+                var preferOfficial = string.Equals(cfg.MirrorSource, "official", StringComparison.OrdinalIgnoreCase);
                 var prog = new Progress<TransferProgress>(tp => NotificationEmitted?.Invoke("task.progress", tp));
-                return await _terracotta.EnsureInstalledAsync(prog, ct);
+                return await _terracotta.EnsureInstalledAsync(prog, preferOfficial, ct);
             }
 
             case "terracotta.host":
@@ -356,7 +439,11 @@ public sealed class RpcDispatcher
             }
 
             case "discover.versions":
-                return await _discover.GetMinecraftVersionManifestAsync(GetBool(p, "forceRefresh") ?? false, ct);
+            {
+                var cfg = await _config.LoadAsync(ct);
+                var preferOfficial = string.Equals(cfg.MirrorSource, "official", StringComparison.OrdinalIgnoreCase);
+                return await _discover.GetMinecraftVersionManifestAsync(GetBool(p, "forceRefresh") ?? false, preferOfficial, ct);
+            }
 
             case "discover.search":
             {

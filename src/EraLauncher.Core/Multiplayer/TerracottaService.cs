@@ -67,6 +67,7 @@ public sealed class TerracottaService : IDisposable
 
     public async Task<TerracottaStatus> EnsureInstalledAsync(
         IProgress<TransferProgress>? progress = null,
+        bool preferOfficial = false,
         CancellationToken ct = default)
     {
         var existing = FindExecutablePath();
@@ -79,8 +80,9 @@ public sealed class TerracottaService : IDisposable
 
         Exception? lastErr = null;
         var downloaded = false;
+        var mirrors = preferOfficial ? DownloadMirrors.Reverse().ToArray() : DownloadMirrors;
 
-        foreach (var url in DownloadMirrors)
+        foreach (var url in mirrors)
         {
             try
             {

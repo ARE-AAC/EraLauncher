@@ -48,15 +48,40 @@ export interface AccountRecord {
 export interface LauncherConfig {
   themeMode: 'dark' | 'light'
   themePreset: ThemePresetId
-  customDataDir?: string
-  mirrorSource: string
-  defaultJavaPath?: string
+  customHeroBackgroundPath?: string | null
+  heroDimStrength: number
+  showMascotGuide: boolean
+  enableAnimations: boolean
+  mirrorSource: 'bmclapi' | 'balanced' | 'official' | string
+  downloadConcurrency: number
+  downloadTimeoutSec: number
+  autoInstallModDependencies: boolean
+  skipExistingDependencies: boolean
+  proxyUrl?: string | null
+  customDataDir?: string | null
+  autoSelectJava: boolean
+  defaultJavaPath?: string | null
+  memoryAllocationMode: 'auto' | 'manual' | string
   defaultMemoryMb: number
-  microsoftClientId?: string
+  minMemoryMb: number
+  gameWindowWidth: number
+  gameWindowHeight: number
+  startFullscreen: boolean
+  customWindowTitle?: string | null
+  versionIsolationMode: 'all' | 'modded' | 'none' | string
+  launcherActionAfterLaunch: 'keep' | 'minimize' | 'hide' | string
+  gameProcessPriority: 'High' | 'AboveNormal' | 'Normal' | 'BelowNormal' | string
+  gcPreset: 'g1gc' | 'zgc' | 'shenandoah' | 'none' | string
+  globalJvmArgs?: string | null
+  skipAssetVerification: boolean
+  autoOpenCrashAnalyzer: boolean
+  redactCrashReports: boolean
+  shutdownTerracottaOnExit: boolean
+  microsoftClientId?: string | null
   autoTranslateShaders: boolean
   translationEngine: string
-  activeInstanceId?: string
-  activeAccountId?: string
+  activeInstanceId?: string | null
+  activeAccountId?: string | null
   customNewsRssUrls: string[]
 }
 
@@ -98,17 +123,42 @@ export const useAppStore = defineStore('app', () => {
   const config = ref<LauncherConfig>({
     themeMode: 'light',
     themePreset: 'starlight',
-    mirrorSource: 'auto',
+    customHeroBackgroundPath: null,
+    heroDimStrength: 55,
+    showMascotGuide: true,
+    enableAnimations: true,
+    mirrorSource: 'bmclapi',
+    downloadConcurrency: 16,
+    downloadTimeoutSec: 30,
+    autoInstallModDependencies: true,
+    skipExistingDependencies: true,
+    proxyUrl: null,
+    autoSelectJava: true,
+    memoryAllocationMode: 'auto',
     defaultMemoryMb: 5120,
+    minMemoryMb: 1024,
+    gameWindowWidth: 1280,
+    gameWindowHeight: 720,
+    startFullscreen: false,
+    versionIsolationMode: 'all',
+    launcherActionAfterLaunch: 'keep',
+    gameProcessPriority: 'Normal',
+    gcPreset: 'g1gc',
+    globalJvmArgs: null,
+    skipAssetVerification: false,
+    autoOpenCrashAnalyzer: true,
+    redactCrashReports: true,
+    shutdownTerracottaOnExit: true,
     autoTranslateShaders: true,
     translationEngine: 'hy-mt1.5-1.8b',
     customNewsRssUrls: []
   })
-  const appInfo = ref({ name: 'Era Launcher', displayName: '纪元启动器', version: '0.3.5-m2.5', isPortable: false, dataRoot: '' })
+  const appInfo = ref({ name: 'Era Launcher', displayName: '纪元启动器', version: '0.3.6-m2.6', isPortable: false, dataRoot: '' })
   const instances = ref<EraInstance[]>([])
   const accounts = ref<AccountRecord[]>([])
   const officialReleaseVersions = ref<string[]>([])
   const activeSkinDataUrl = ref<string | null>(null)
+  const customHeroDataUrl = ref<string | null>(null)
   const taskProgress = ref<TaskToast | null>(null)
   const launchProgress = ref<{ stage: string; percent: number; detail?: string } | null>(null)
   const launchLogs = ref<string[]>([])
@@ -143,6 +193,7 @@ export const useAppStore = defineStore('app', () => {
     if (preset !== 'starlight') {
       html.classList.add(`theme-${preset}`)
     }
+    html.classList.toggle('reduce-motion', !config.value.enableAnimations)
     const meta = THEME_PRESETS.find((p) => p.id === preset) ?? THEME_PRESETS[0]
     if (bridge.isHostAvailable) {
       bridge.call('app.window', { action: meta.isDark ? 'theme-dark' : 'theme-light' }).catch(() => {})
@@ -172,6 +223,16 @@ export const useAppStore = defineStore('app', () => {
       activeSkinDataUrl.value = res.dataUrl
     } catch {
       activeSkinDataUrl.value = acc.skinUrl ?? null
+    }
+  }
+
+  async function refreshCustomHero() {
+    if (!bridge.isHostAvailable) return
+    try {
+      const res = await bridge.call<{ dataUrl: string | null }>('app.getCustomHeroUrl')
+      customHeroDataUrl.value = res.dataUrl
+    } catch {
+      customHeroDataUrl.value = null
     }
   }
 
@@ -234,19 +295,25 @@ export const useAppStore = defineStore('app', () => {
       appInfo.value = info
       const normalizedPreset = normalizeThemePreset(cfg.themePreset)
       const presetMeta = THEME_PRESETS.find((p) => p.id === normalizedPreset) ?? THEME_PRESETS[0]
-      config.value = { ...cfg, themePreset: normalizedPreset, themeMode: presetMeta.isDark ? 'dark' : 'light' }
+      config.value = {
+        ...config.value,
+        ...cfg,
+        themePreset: normalizedPreset,
+        themeMode: presetMeta.isDark ? 'dark' : 'light',
+        mirrorSource: !cfg.mirrorSource || cfg.mirrorSource === 'auto' ? 'bmclapi' : cfg.mirrorSource
+      }
       instances.value = insts
       accounts.value = accs
 
       if (accounts.value.length === 0) {
-        const defAcc = await bridge.call<AccountRecord>('accounts.addOffline', { username: 'BohemiaKnight' })
+        const defAcc = await bridge.call<AccountRecord>('accounts.addOffline', { username: 'EraPlayer' })
         accounts.value = [defAcc]
         config.value.activeAccountId = defAcc.id
         await saveConfig()
       }
 
       applyVisualTheme()
-      await refreshSkin()
+      await Promise.all([refreshSkin(), refreshCustomHero()])
       loadOfficialVersions()
     } catch (e: any) {
       showNotice(`初始化启动器数据失败：${e.message || '未知错误'}`, 'error')
@@ -318,6 +385,7 @@ export const useAppStore = defineStore('app', () => {
     activeInstance,
     activeAccount,
     activeSkinDataUrl,
+    customHeroDataUrl,
     taskProgress,
     launchProgress,
     launchLogs,
@@ -333,6 +401,7 @@ export const useAppStore = defineStore('app', () => {
     setThemePreset,
     openDownloadChannel,
     refreshSkin,
+    refreshCustomHero,
     analyzeInstanceCrash,
     showNotice,
     launchActiveInstance

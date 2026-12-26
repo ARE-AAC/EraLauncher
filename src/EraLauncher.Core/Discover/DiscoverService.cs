@@ -220,6 +220,11 @@ public sealed class DiscoverService
         ["512x+"] = "512x+"
     };
 
+    private static readonly HashSet<string> VisibleLoaders = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "neoforge", "forge", "fabric", "quilt", "iris", "optifine", "datapack"
+    };
+
     private static readonly HashSet<string> LoaderCategories = new(StringComparer.OrdinalIgnoreCase)
     {
         "neoforge", "forge", "fabric", "quilt", "iris", "optifine", "vanilla", "datapack",
@@ -236,13 +241,14 @@ public sealed class DiscoverService
         _http = http;
     }
 
-    public async Task<MinecraftVersionManifestResponse> GetMinecraftVersionManifestAsync(bool forceRefresh = false, CancellationToken ct = default)
+    public async Task<MinecraftVersionManifestResponse> GetMinecraftVersionManifestAsync(bool forceRefresh = false, bool preferOfficial = false, CancellationToken ct = default)
     {
         if (!forceRefresh && _cachedManifest is not null && DateTimeOffset.UtcNow - _manifestFetchedUtc < TimeSpan.FromMinutes(30))
             return _cachedManifest;
 
+        var urls = preferOfficial ? MojangManifestUrls.Reverse().ToArray() : MojangManifestUrls;
         Exception? lastErr = null;
-        foreach (var url in MojangManifestUrls)
+        foreach (var url in urls)
         {
             try
             {
@@ -349,7 +355,7 @@ public sealed class DiscoverService
                     ? ca.EnumerateArray().Select(x => x.GetString() ?? "").Where(x => x.Length > 0).ToList()
                     : new List<string>();
 
-                var loaders = allCats.Where(c => LoaderCategories.Contains(c)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                var loaders = allCats.Where(c => VisibleLoaders.Contains(c)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
                 var featureCats = allCats.Where(c => !LoaderCategories.Contains(c)).Take(5).ToList();
                 var zhCats = featureCats
                     .Select(c => CategoryToChinese.TryGetValue(c, out var zh) ? zh : c)

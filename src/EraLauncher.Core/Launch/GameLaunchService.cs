@@ -141,8 +141,10 @@ public sealed class GameLaunchService
         options ??= new LaunchOptions();
         progress?.Report(new LaunchProgress("检查 Java 环境", 5));
 
-        var cfg = _configStore is not null ? await _configStore.LoadAsync(ct) : null;
-        var javaPath = options.OverrideJavaPath ?? instance.JavaPath ?? cfg?.DefaultJavaPath;
+        var cfg = _configStore is not null ? await _configStore.LoadAsync(ct) : new LauncherConfig();
+        var javaPath = options.OverrideJavaPath
+            ?? instance.JavaPath
+            ?? (cfg.AutoSelectJava ? null : cfg.DefaultJavaPath);
 
         if (string.IsNullOrWhiteSpace(javaPath) || !File.Exists(javaPath))
         {
@@ -175,14 +177,22 @@ public sealed class GameLaunchService
         if (account.Type == AccountType.AuthlibInjector && !string.IsNullOrWhiteSpace(account.AuthlibServerUrl))
         {
             progress?.Report(new LaunchProgress("准备 Authlib-Injector 外置认证", 84));
-            var agentJar = await EnsureAuthlibInjectorJarAsync(ct);
+            var preferOfficial = string.Equals(cfg.MirrorSource, "official", StringComparison.OrdinalIgnoreCase);
+            var agentJar = await EnsureAuthlibInjectorJarAsync(preferOfficial, ct);
             extraJvm.Add(new MArgument($"-javaagent:{agentJar}={account.AuthlibServerUrl}"));
             extraJvm.Add(new MArgument("-Dauthlibinjector.side=client"));
         }
 
-        var jvmText = string.IsNullOrWhiteSpace(instance.JvmArgs)
-            ? "-XX:+UseG1GC -XX:+UseStringDeduplication -XX:MaxGCPauseMillis=60"
-            : instance.JvmArgs;
+        var defaultGcArgs = cfg.GcPreset?.ToLowerInvariant() switch
+        {
+            "zgc" => "-XX:+UseZGC -XX:+ZGenerational",
+            "shenandoah" => "-XX:+UseShenandoahGC",
+            "none" => "",
+            _ => "-XX:+UseG1GC -XX:+UseStringDeduplication -XX:MaxGCPauseMillis=60"
+        };
+        var jvmText = !string.IsNullOrWhiteSpace(instance.JvmArgs)
+            ? instance.JvmArgs
+            : string.Join(" ", new[] { defaultGcArgs, cfg.GlobalJvmArgs }.Where(s => !string.IsNullOrWhiteSpace(s)));
         foreach (var tok in TokenizeJvmArgs(jvmText))
         {
             extraJvm.Add(new MArgument(tok));
@@ -203,13 +213,23 @@ public sealed class GameLaunchService
             }
         }
 
+        var maxRamMb = options.OverrideMemoryMb
+            ?? (string.Equals(cfg.MemoryAllocationMode, "auto", StringComparison.OrdinalIgnoreCase)
+                ? ComputeSmartMemoryMb(instance.MemoryMb)
+                : (instance.MemoryMb > 0 ? instance.MemoryMb : cfg.DefaultMemoryMb));
+        var minRamMb = Math.Clamp(cfg.MinMemoryMb, 256, maxRamMb);
+
         var launchOption = new MLaunchOption
         {
             Session = session,
             JavaPath = javaPath,
-            MaximumRamMb = options.OverrideMemoryMb ?? instance.MemoryMb,
+            MaximumRamMb = maxRamMb,
+            MinimumRamMb = minRamMb,
+            ScreenWidth = Math.Clamp(cfg.GameWindowWidth, 640, 7680),
+            ScreenHeight = Math.Clamp(cfg.GameWindowHeight, 360, 4320),
+            FullScreen = cfg.StartFullscreen,
             GameLauncherName = "EraLauncher",
-            GameLauncherVersion = "0.1.0",
+            GameLauncherVersion = "0.3.5",
             ExtraJvmArguments = extraJvm,
             ExtraGameArguments = extraGame
         };
@@ -251,6 +271,18 @@ public sealed class GameLaunchService
             throw new InvalidOperationException("无法启动 Minecraft 进程。");
         }
 
+        try
+        {
+            process.PriorityClass = cfg.GameProcessPriority switch
+            {
+                "High" => ProcessPriorityClass.High,
+                "AboveNormal" => ProcessPriorityClass.AboveNormal,
+                "BelowNormal" => ProcessPriorityClass.BelowNormal,
+                _ => ProcessPriorityClass.Normal
+            };
+        }
+        catch { }
+
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
 
@@ -282,7 +314,24 @@ public sealed class GameLaunchService
         }
     }
 
-    private async Task<string> EnsureAuthlibInjectorJarAsync(CancellationToken ct)
+    private static int ComputeSmartMemoryMb(int instanceRecommendedMb)
+    {
+        try
+        {
+            var totalBytes = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes;
+            var totalMb = (int)(totalBytes / (1024 * 1024));
+            if (totalMb >= 4096)
+            {
+                var target = Math.Clamp((int)(totalMb * 0.42), 2048, 8192);
+                target = (target / 512) * 512;
+                return Math.Max(target, Math.Min(instanceRecommendedMb, totalMb - 2048));
+            }
+        }
+        catch { }
+        return instanceRecommendedMb > 0 ? instanceRecommendedMb : 4096;
+    }
+
+    private async Task<string> EnsureAuthlibInjectorJarAsync(bool preferOfficial, CancellationToken ct)
     {
         var dir = Path.Combine(_paths.RuntimeDir, "authlib");
         Directory.CreateDirectory(dir);
@@ -290,7 +339,8 @@ public sealed class GameLaunchService
         if (File.Exists(jarPath) && new FileInfo(jarPath).Length > 100_000)
             return jarPath;
 
-        foreach (var metaUrl in AuthlibMetadataEndpoints)
+        var endpoints = preferOfficial ? AuthlibMetadataEndpoints.Reverse().ToArray() : AuthlibMetadataEndpoints;
+        foreach (var metaUrl in endpoints)
         {
             try
             {

@@ -2,7 +2,7 @@
 import { onMounted, ref, computed } from 'vue'
 import {
   Play, FolderOpen, Share2, Download, User, ChevronRight, Globe,
-  Newspaper, ExternalLink, Plus, Layers, Terminal, AlertTriangle, PackagePlus, Sparkles
+  Newspaper, ExternalLink, Plus, Layers, Terminal, AlertTriangle, PackagePlus, Sparkles, Compass
 } from 'lucide-vue-next'
 import { useAppStore } from '../stores/appStore'
 import { bridge } from '../api/bridge'
@@ -12,6 +12,7 @@ import EraSelect, { type SelectOptionGroup } from '../components/EraSelect.vue'
 const emit = defineEmits<{ (e: 'open-accounts'): void; (e: 'open-import'): void; (e: 'open-export'): void }>()
 const store = useAppStore()
 const recentNews = ref<any[]>([])
+const failedImages = ref<Record<string, boolean>>({})
 const showLogs = ref(false)
 const tipIndex = ref(0)
 
@@ -24,9 +25,11 @@ const mascotWhispers = [
 
 const currentWhisper = computed(() => {
   if (store.isLaunching) return '正在为你点亮传送门，请稍等片刻...'
-  if (!store.activeInstance) return '先一键纳管《波西米亚纪年》或导入你的整合包吧！'
+  if (!store.activeInstance) return '可以导入已有整合包，或直接下载一个新版本开始游玩~'
   return mascotWhispers[tipIndex.value % mascotWhispers.length]
 })
+
+const heroDimAlpha = computed(() => Math.min(0.9, Math.max(0.2, (store.config.heroDimStrength ?? 55) / 100)))
 
 function nextWhisper() {
   tipIndex.value++
@@ -46,14 +49,18 @@ async function openInstanceFolder() {
   await bridge.call('instances.openFolder', { id: store.activeInstance.id }).catch(() => {})
 }
 
-async function quickAdoptBohemia() {
+async function pickFolderToAdopt() {
   try {
-    const inst = await bridge.call<any>('instances.adopt', { path: 'D:\\Games\\波西米亚纪年' })
+    const picked = await bridge.call<{ path: string | null }>('dialog.pickFolder', {
+      title: '选择已有的整合包或 .minecraft 根目录（零拷贝直接纳管）'
+    })
+    if (!picked.path) return
+    const inst = await bridge.call<any>('instances.adopt', { path: picked.path })
     await store.reloadInstances()
     await store.setActiveInstance(inst.id)
     store.showNotice(`已零拷贝纳管「${inst.name}」（${inst.modCount} 个 Mod）`, 'success')
-  } catch {
-    emit('open-import')
+  } catch (e: any) {
+    store.showNotice(e.message || '未能识别该目录，可尝试「导入」压缩包', 'error')
   }
 }
 
@@ -75,16 +82,19 @@ onMounted(async () => {
     <div class="max-w-[1220px] mx-auto space-y-5">
       <!-- ==================== FULL-BLEED SCENIC HERO STAGE ==================== -->
       <section class="relative rounded-[28px] overflow-hidden shadow-2xl border border-white/15 min-h-[416px] flex flex-col justify-between p-6 text-white">
-        <!-- Animated Scenic Twilight Backdrop -->
+        <!-- Animated Scenic Twilight Backdrop (Supports Custom User Hero Image!) -->
         <img
-          src="/brand/era-hero-bg.jpg"
+          :src="store.customHeroDataUrl || '/brand/era-hero-bg.jpg'"
           alt=""
-          class="absolute inset-0 w-full h-full object-cover animate-hero-breathe pointer-events-none select-none"
+          class="absolute inset-0 w-full h-full object-cover pointer-events-none select-none"
+          :class="store.config.enableAnimations ? 'animate-hero-breathe' : ''"
         />
-        <!-- Directional Velvety Vignette for Effortless Readability -->
+        <!-- Directional Velvety Vignette -->
         <div
           class="absolute inset-0 pointer-events-none"
-          style="background: linear-gradient(108deg, rgba(12, 15, 32, 0.84) 0%, rgba(22, 24, 52, 0.48) 50%, rgba(12, 15, 30, 0.62) 100%);"
+          :style="{
+            background: `linear-gradient(108deg, rgba(12, 15, 32, ${Math.min(0.92, heroDimAlpha + 0.28)}) 0%, rgba(22, 24, 52, ${heroDimAlpha * 0.85}) 50%, rgba(12, 15, 30, ${Math.min(0.85, heroDimAlpha + 0.08)}) 100%)`
+          }"
         />
         <div
           class="absolute inset-x-0 bottom-0 h-44 pointer-events-none"
@@ -113,6 +123,7 @@ onMounted(async () => {
 
             <!-- Interactive Original Mascot Companion Bubble -->
             <button
+              v-if="store.config.showMascotGuide"
               @click="nextWhisper"
               class="hidden md:flex items-center gap-2 pl-1.5 pr-4 py-1 rounded-full bg-white/12 hover:bg-white/20 backdrop-blur-xl border border-white/18 transition group"
               title="点我换一条小提示"
@@ -120,7 +131,8 @@ onMounted(async () => {
               <img
                 src="/brand/era-mascot.png"
                 alt="星光小猫向导"
-                class="w-9 h-9 -my-1.5 object-contain animate-mascot-float drop-shadow-md shrink-0"
+                class="w-9 h-9 -my-1.5 object-contain drop-shadow-md shrink-0"
+                :class="store.config.enableAnimations ? 'animate-mascot-float' : ''"
               />
               <span class="text-xs text-white/90 truncate max-w-[300px]">{{ currentWhisper }}</span>
             </button>
@@ -132,7 +144,7 @@ onMounted(async () => {
               <PackagePlus class="w-3.5 h-3.5" /> 导入
             </button>
             <button @click="emit('open-export')" :disabled="!store.activeInstance" class="h-8 px-3 rounded-full bg-white/12 hover:bg-white/22 backdrop-blur-md border border-white/18 text-[11px] font-medium flex items-center gap-1.5 transition disabled:opacity-40">
-              <Share2 class="w-3.5 h-3.5" /> 导出 PCL2
+              <Share2 class="w-3.5 h-3.5" /> 导出
             </button>
             <button @click="openInstanceFolder" :disabled="!store.activeInstance" class="h-8 px-3 rounded-full bg-white/12 hover:bg-white/22 backdrop-blur-md border border-white/18 text-[11px] font-medium flex items-center gap-1.5 transition disabled:opacity-40">
               <FolderOpen class="w-3.5 h-3.5" /> 目录
@@ -146,7 +158,7 @@ onMounted(async () => {
           </div>
         </div>
 
-        <!-- MAIN HERO BODY: LEFT STORY & LAUNCH DOCK + RIGHT 3D SKIN PEDESTAL -->
+        <!-- MAIN HERO BODY -->
         <div class="relative z-10 flex items-end justify-between gap-8 pt-6">
           <div class="flex-1 min-w-0 space-y-4">
             <div class="space-y-2.5">
@@ -165,7 +177,7 @@ onMounted(async () => {
               </h1>
 
               <p class="text-xs text-white/80 max-w-xl leading-relaxed">
-                {{ store.activeInstance?.theme?.tagline || '支持 100+ 官方版本与 Mod 自动补齐前置、陶瓦 P2P 免穿透联机、3D 实时换肤与全格式整合包导入导出。' }}
+                {{ store.activeInstance?.theme?.tagline || '支持 100+ 官方版本、国内高速镜像加速、Mod 自动补前置、陶瓦 P2P 联机与跨启动器通用整合包导入导出。' }}
               </p>
             </div>
 
@@ -211,14 +223,14 @@ onMounted(async () => {
               </template>
 
               <template v-else>
-                <button @click="quickAdoptBohemia" class="btn-primary h-11 px-6 text-xs flex items-center gap-2">
-                  <Sparkles class="w-4 h-4" /> 一键纳管《波西米亚纪年》
+                <button @click="emit('open-import')" class="btn-primary h-11 px-6 text-xs flex items-center gap-2">
+                  <Plus class="w-4 h-4" /> 导入 / 纳管整合包
                 </button>
                 <button @click="store.openDownloadChannel('vanilla')" class="h-11 px-5 rounded-full bg-white/15 hover:bg-white/25 backdrop-blur-md border border-white/20 text-xs font-semibold flex items-center gap-1.5 transition">
                   <Download class="w-4 h-4" /> 下载原版游戏
                 </button>
-                <button @click="emit('open-import')" class="h-11 px-5 rounded-full bg-white/12 hover:bg-white/22 backdrop-blur-md border border-white/18 text-xs font-medium flex items-center gap-1.5 transition">
-                  <Plus class="w-4 h-4" /> 导入整合包
+                <button @click="store.openDownloadChannel('modpack')" class="h-11 px-5 rounded-full bg-white/12 hover:bg-white/22 backdrop-blur-md border border-white/18 text-xs font-medium flex items-center gap-1.5 transition">
+                  <Compass class="w-4 h-4" /> 浏览在线整合包
                 </button>
               </template>
             </div>
@@ -274,7 +286,20 @@ onMounted(async () => {
               class="flex gap-3 p-2.5 rounded-2xl border cursor-pointer transition-all duration-200 hover:-translate-y-0.5 hover:border-[var(--border-strong)] items-center"
               style="background: var(--bg-subtle); border-color: var(--border-subtle);"
             >
-              <img v-if="item.imageUrl" :src="item.imageUrl" class="w-16 h-12 rounded-xl object-cover shrink-0 bg-black/15" />
+              <img
+                v-if="item.imageUrl && !failedImages[item.id]"
+                :src="item.imageUrl"
+                @error="failedImages[item.id] = true"
+                class="w-12 h-12 rounded-xl object-cover shrink-0 border"
+                style="border-color: var(--border-subtle); background: var(--bg-surface-solid);"
+              />
+              <div
+                v-else
+                class="w-12 h-12 rounded-xl shrink-0 flex items-center justify-center border"
+                style="background: var(--accent-soft); border-color: var(--border-subtle); color: var(--accent);"
+              >
+                <Newspaper class="w-4 h-4" />
+              </div>
               <div class="min-w-0 flex-1">
                 <div class="text-xs font-semibold line-clamp-2 leading-snug">{{ item.title }}</div>
                 <div class="text-[10.5px] flex items-center gap-1.5 mt-1" style="color: var(--text-muted);">
@@ -321,12 +346,15 @@ onMounted(async () => {
 
             <button
               v-else
-              @click="quickAdoptBohemia"
-              class="w-full p-4 rounded-2xl border border-dashed text-left transition hover:border-[var(--accent)]"
+              @click="pickFolderToAdopt"
+              class="w-full p-4 rounded-2xl border border-dashed text-left transition hover:border-[var(--accent)] flex items-center justify-between gap-3"
               style="background: var(--bg-subtle); border-color: var(--border-strong);"
             >
-              <div class="text-xs font-semibold">一键纳管《波西米亚纪年》</div>
-              <div class="text-[11px] mt-0.5" style="color: var(--text-muted);">零拷贝挂载本机目录，不重复占用硬盘空间</div>
+              <div>
+                <div class="text-xs font-semibold">选择本机已有整合包目录（零拷贝纳管）</div>
+                <div class="text-[11px] mt-0.5" style="color: var(--text-muted);">直接识别 PCL2 / HMCL / .minecraft 目录，不重复占硬盘</div>
+              </div>
+              <FolderOpen class="w-4 h-4 shrink-0" style="color: var(--accent);" />
             </button>
           </div>
 

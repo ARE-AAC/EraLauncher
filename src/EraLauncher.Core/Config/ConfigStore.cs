@@ -5,12 +5,44 @@ namespace EraLauncher.Core.Config;
 
 public sealed record LauncherConfig
 {
+    // Personalization & UI
     public string ThemeMode { get; init; } = "light";
     public string ThemePreset { get; init; } = "starlight"; // starlight | midnight | bohemia | meadow
+    public string? CustomHeroBackgroundPath { get; init; }
+    public int HeroDimStrength { get; init; } = 55; // 20..85
+    public bool ShowMascotGuide { get; init; } = true;
+    public bool EnableAnimations { get; init; } = true;
+
+    // Download & Mirrors (Defaults to domestic BMCLAPI mirror for China; switchable to official for overseas)
+    public string MirrorSource { get; init; } = "bmclapi"; // bmclapi | balanced | official
+    public int DownloadConcurrency { get; init; } = 16; // 4..64
+    public int DownloadTimeoutSec { get; init; } = 30;
+    public bool AutoInstallModDependencies { get; init; } = true;
+    public bool SkipExistingDependencies { get; init; } = true;
+    public string? ProxyUrl { get; init; }
+
+    // Game Launch & JVM (PCL-grade settings)
     public string? CustomDataDir { get; init; }
-    public string MirrorSource { get; init; } = "auto";
+    public bool AutoSelectJava { get; init; } = true;
     public string? DefaultJavaPath { get; init; }
+    public string MemoryAllocationMode { get; init; } = "auto"; // auto | manual
     public int DefaultMemoryMb { get; init; } = 5120;
+    public int MinMemoryMb { get; init; } = 1024;
+    public int GameWindowWidth { get; init; } = 1280;
+    public int GameWindowHeight { get; init; } = 720;
+    public bool StartFullscreen { get; init; } = false;
+    public string? CustomWindowTitle { get; init; }
+    public string VersionIsolationMode { get; init; } = "all"; // all | modded | none
+    public string LauncherActionAfterLaunch { get; init; } = "keep"; // keep | minimize | hide
+    public string GameProcessPriority { get; init; } = "Normal"; // High | AboveNormal | Normal | BelowNormal
+    public string GcPreset { get; init; } = "g1gc"; // g1gc | zgc | shenandoah | none
+    public string? GlobalJvmArgs { get; init; }
+    public bool SkipAssetVerification { get; init; } = false;
+
+    // Diagnostics, Multiplayer, Auth & Future M3
+    public bool AutoOpenCrashAnalyzer { get; init; } = true;
+    public bool RedactCrashReports { get; init; } = true;
+    public bool ShutdownTerracottaOnExit { get; init; } = true;
     public string? MicrosoftClientId { get; init; }
     public bool AutoTranslateShaders { get; init; } = true;
     public string TranslationEngine { get; init; } = "hy-mt1.5-1.8b";
@@ -51,7 +83,11 @@ public sealed class ConfigStore
             {
                 await using var stream = File.OpenRead(_paths.ConfigFile);
                 var cfg = await JsonSerializer.DeserializeAsync<LauncherConfig>(stream, JsonOptions, ct);
-                return cfg ?? new LauncherConfig();
+                if (cfg is null) return new LauncherConfig();
+                // Migrate legacy "auto" mirror value cleanly to domestic-first "bmclapi"
+                if (string.Equals(cfg.MirrorSource, "auto", StringComparison.OrdinalIgnoreCase))
+                    cfg = cfg with { MirrorSource = "bmclapi" };
+                return cfg;
             }
             catch (JsonException)
             {

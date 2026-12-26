@@ -15,7 +15,7 @@ const importWarnings = ref<string[]>([])
 const customName = ref('')
 const busy = ref(false)
 
-const exportFormat = ref('Pcl2LiteImport')
+const exportFormat = ref('UniversalOfflineZip')
 const exportName = ref(store.activeInstance?.name || '我的整合包')
 const exportVersion = ref('1.0.0')
 const exportAuthor = ref(store.activeAccount?.username || 'EraUser')
@@ -24,12 +24,36 @@ const includeVanillaBackup = ref(false)
 const exportResult = ref<any>(null)
 
 const exportFormats = [
-  { id: 'Pcl2LiteImport', title: 'PCL2 轻量导入包（推荐分享）', desc: '生成 mcbbs.packmeta + manifest.json，公共模组自动联网下载，拖进 PCL2 秒装' },
-  { id: 'Pcl2OfflineEulaSafe', title: 'PCL2 整合包离线包（EULA 合规）', desc: '完整打包 .minecraft/versions/<名>/ 与 PCL/Setup.ini，放入 PCL2 直接识别' },
-  { id: 'ModrinthMrpack', title: 'Modrinth 标准包 (.mrpack)', desc: '生成 modrinth.index.json，兼容 Modrinth App / Prism / HMCL' },
-  { id: 'McbbsHmclZip', title: 'MCBBS / HMCL 通用整合包 (.zip)', desc: '兼容 HMCL / BakaXL / PCL2 全家桶' },
-  { id: 'CurseForgeZip', title: 'CurseForge 整合包 (.zip)', desc: '标准 manifest.json + overrides 结构' },
-  { id: 'PrismMultiMcZip', title: 'Prism / MultiMC 实例包 (.zip)', desc: '生成 mmc-pack.json + instance.cfg 完整实例' }
+  {
+    id: 'UniversalOfflineZip',
+    title: '全能通用整合包 (.zip · 强烈推荐)',
+    desc: '单包同时内置 mcbbs.packmeta + manifest.json + 完整 Mod，拖进 PCL2 / HMCL / BakaXL / CurseForge / 纪元均可直接识别导入'
+  },
+  {
+    id: 'Pcl2LiteImport',
+    title: '全能轻量分享包 (.zip · 小体积)',
+    desc: '同时兼容 PCL2 / HMCL / BakaXL，公共模组自动反查在线下载链接，适合大包轻量分发'
+  },
+  {
+    id: 'ModrinthMrpack',
+    title: 'Modrinth 标准包 (.mrpack)',
+    desc: '生成 modrinth.index.json，原生兼容 Modrinth App / Prism / HMCL'
+  },
+  {
+    id: 'Pcl2OfflineEulaSafe',
+    title: 'PCL2 独立目录包 (.zip · EULA 合规)',
+    desc: '按 .minecraft/versions/<名>/ 与 PCL/Setup.ini 结构打包，放入 PCL2 目录直接可见'
+  },
+  {
+    id: 'PrismMultiMcZip',
+    title: 'Prism / MultiMC 实例包 (.zip)',
+    desc: '生成 mmc-pack.json + instance.cfg 完整实例'
+  },
+  {
+    id: 'CurseForgeZip',
+    title: 'CurseForge 标准包 (.zip)',
+    desc: '纯 manifest.json + overrides 结构'
+  }
 ]
 
 async function pickImportArchive() {
@@ -44,7 +68,7 @@ async function pickImportArchive() {
 
 async function pickExternalFolder() {
   const res = await bridge.call<{ path: string | null }>('dialog.pickFolder', {
-    title: '选择已有整合包或 .minecraft 根目录（如 D:\\Games\\波西米亚纪年）'
+    title: '选择已有整合包或 .minecraft 根目录'
   })
   if (!res.path) return
   busy.value = true
@@ -138,13 +162,13 @@ async function runExport() {
 </script>
 
 <template>
-  <div class="fixed inset-0 z-50 bg-black/45 backdrop-blur-[2px] flex items-center justify-center p-6" @click="emit('close')">
+  <div class="fixed inset-0 z-50 bg-black/45 backdrop-blur-sm flex items-center justify-center p-6" @click="emit('close')">
     <div class="popover-panel w-full max-w-2xl max-h-[86vh] flex flex-col overflow-hidden" @click.stop>
       <div class="px-5 py-3.5 border-b flex items-center justify-between" style="border-color: var(--border-subtle);">
         <div class="flex gap-1.5">
           <button
             @click="activeTab = 'import'"
-            class="px-3 py-1.5 rounded-md text-xs font-medium flex items-center gap-1.5 transition"
+            class="px-3.5 py-1.5 rounded-full text-xs font-medium flex items-center gap-1.5 transition"
             :style="activeTab === 'import'
               ? { background: 'var(--bg-active)', color: 'var(--accent)', fontWeight: 600 }
               : { color: 'var(--text-secondary)' }"
@@ -153,12 +177,12 @@ async function runExport() {
           </button>
           <button
             @click="activeTab = 'export'"
-            class="px-3 py-1.5 rounded-md text-xs font-medium flex items-center gap-1.5 transition"
+            class="px-3.5 py-1.5 rounded-full text-xs font-medium flex items-center gap-1.5 transition"
             :style="activeTab === 'export'
               ? { background: 'var(--bg-active)', color: 'var(--accent)', fontWeight: 600 }
               : { color: 'var(--text-secondary)' }"
           >
-            <Download class="w-3.5 h-3.5" /> 反向导出（含 PCL2）
+            <Download class="w-3.5 h-3.5" /> 导出整合包
           </button>
         </div>
         <button @click="emit('close')" class="btn-ghost p-1.5">
@@ -171,7 +195,7 @@ async function runExport() {
           <div class="grid grid-cols-2 gap-3">
             <button
               @click="pickImportArchive"
-              class="p-4 rounded-lg border border-dashed text-left transition hover:border-[var(--accent)]"
+              class="p-4 rounded-2xl border border-dashed text-left transition hover:border-[var(--accent)]"
               style="background: var(--bg-subtle); border-color: var(--border-strong);"
             >
               <Upload class="w-5 h-5 mb-2" style="color: var(--accent);" />
@@ -181,22 +205,22 @@ async function runExport() {
 
             <button
               @click="pickExternalFolder"
-              class="p-4 rounded-lg border border-dashed text-left transition hover:border-[var(--accent)]"
+              class="p-4 rounded-2xl border border-dashed text-left transition hover:border-[var(--accent)]"
               style="background: var(--bg-subtle); border-color: var(--border-strong);"
             >
               <FolderOpen class="w-5 h-5 mb-2" style="color: var(--accent);" />
               <div class="text-xs font-semibold">一键零拷贝纳管本机目录</div>
-              <div class="text-[11px] mt-1" style="color: var(--text-muted);">直接挂载已有整合包目录（例如 D:\Games\波西米亚纪年），不重复占硬盘</div>
+              <div class="text-[11px] mt-1" style="color: var(--text-muted);">直接挂载已有整合包或 .minecraft 目录，不重复占硬盘</div>
             </button>
           </div>
 
-          <div v-if="inspected" class="p-4 rounded-lg border space-y-3" style="background: var(--bg-subtle); border-color: var(--border-subtle);">
+          <div v-if="inspected" class="p-4 rounded-2xl border space-y-3" style="background: var(--bg-subtle); border-color: var(--border-subtle);">
             <div class="flex items-center justify-between">
               <span class="tag-badge font-mono">{{ inspected.format }}</span>
               <span class="text-xs" style="color: var(--text-muted);">MC {{ inspected.mcVersion }} · {{ inspected.loaderType }} {{ inspected.loaderVersion || '' }}</span>
             </div>
 
-            <div v-if="inspected.warnings?.length" class="p-3 rounded-lg border text-xs space-y-1" style="background: rgba(245,158,11,0.08); border-color: rgba(245,158,11,0.3); color: #b45309;">
+            <div v-if="inspected.warnings?.length" class="p-3 rounded-xl border text-xs space-y-1" style="background: rgba(245,158,11,0.08); border-color: rgba(245,158,11,0.3); color: #b45309;">
               <div v-for="(w, i) in inspected.warnings" :key="i" class="flex items-start gap-1.5">
                 <AlertTriangle class="w-4 h-4 shrink-0 mt-0.5" />
                 <span>{{ w }}</span>
@@ -205,7 +229,7 @@ async function runExport() {
 
             <div class="space-y-1">
               <label class="text-xs" style="color: var(--text-muted);">实例名称</label>
-              <input v-model="customName" class="field-control w-full px-3 text-xs" />
+              <input v-model="customName" class="field-control w-full px-3.5 text-xs" />
             </div>
 
             <div class="text-xs flex gap-4" style="color: var(--text-muted);">
@@ -214,7 +238,7 @@ async function runExport() {
               <span>推荐内存：{{ inspected.recommendedMemoryMb }} MB</span>
             </div>
 
-            <div v-if="importWarnings.length" class="p-3 rounded-lg border text-xs space-y-1" style="background: rgba(245,158,11,0.08); border-color: rgba(245,158,11,0.3); color: #b45309;">
+            <div v-if="importWarnings.length" class="p-3 rounded-xl border text-xs space-y-1" style="background: rgba(245,158,11,0.08); border-color: rgba(245,158,11,0.3); color: #b45309;">
               <div class="font-semibold">导入完成，但有以下提示：</div>
               <div v-for="(w, i) in importWarnings" :key="i">· {{ w }}</div>
               <button @click="emit('close')" class="btn-secondary mt-2 px-3 py-1 text-xs">我已知晓并关闭</button>
@@ -224,7 +248,7 @@ async function runExport() {
               v-if="inspected.format !== 'ServerPackUnsupported' && inspected.format !== 'Unknown' && importWarnings.length === 0"
               @click="runImport"
               :disabled="busy"
-              class="btn-primary w-full py-2 text-xs"
+              class="btn-primary w-full py-2.5 text-xs"
             >
               {{ busy ? '正在导入...' : '确认导入为新实例' }}
             </button>
@@ -235,22 +259,22 @@ async function runExport() {
           <div class="grid grid-cols-2 gap-3">
             <div class="space-y-1">
               <label class="text-xs" style="color: var(--text-muted);">导出名称</label>
-              <input v-model="exportName" class="field-control w-full px-3 text-xs" />
+              <input v-model="exportName" class="field-control w-full px-3.5 text-xs" />
             </div>
             <div class="space-y-1">
               <label class="text-xs" style="color: var(--text-muted);">版本号</label>
-              <input v-model="exportVersion" class="field-control w-full px-3 text-xs" />
+              <input v-model="exportVersion" class="field-control w-full px-3.5 text-xs" />
             </div>
           </div>
 
           <div class="space-y-2">
-            <label class="text-xs" style="color: var(--text-muted);">目标启动器格式</label>
-            <div class="grid grid-cols-2 gap-2">
+            <label class="text-xs" style="color: var(--text-muted);">选择导出格式（默认「全能通用整合包」可同时被 PCL2 / HMCL / BakaXL / CurseForge 直接识别）</label>
+            <div class="grid grid-cols-2 gap-2.5">
               <button
                 v-for="fmt in exportFormats"
                 :key="fmt.id"
                 @click="exportFormat = fmt.id"
-                class="p-3 rounded-lg border text-left transition"
+                class="p-3.5 rounded-2xl border text-left transition"
                 :style="exportFormat === fmt.id
                   ? { borderColor: 'var(--accent)', background: 'var(--bg-active)' }
                   : { borderColor: 'var(--border-subtle)', background: 'var(--bg-subtle)' }"
@@ -261,9 +285,9 @@ async function runExport() {
             </div>
           </div>
 
-          <div class="p-3 rounded-lg border text-xs flex items-center gap-2" style="background: rgba(16,185,129,0.08); border-color: rgba(16,185,129,0.28); color: #059669;">
+          <div class="p-3 rounded-2xl border text-xs flex items-center gap-2" style="background: rgba(16,185,129,0.08); border-color: rgba(16,185,129,0.28); color: #059669;">
             <ShieldCheck class="w-4 h-4 shrink-0" />
-            <span>已默认开启隐私清洗：自动剔除账号缓存、Essential 凭据、日志、截图、本地存档与 DistantHorizons 数据库。</span>
+            <span>已自动开启隐私清洗：默认剔除账号缓存、Essential 凭据、日志、截图、本地存档与 DistantHorizons 数据库。</span>
           </div>
 
           <div class="flex flex-col gap-2 text-xs">
@@ -277,15 +301,15 @@ async function runExport() {
             </label>
           </div>
 
-          <div v-if="exportResult" class="p-3 rounded-lg border text-xs space-y-1" style="background: var(--bg-subtle); border-color: var(--border-subtle);">
+          <div v-if="exportResult" class="p-3.5 rounded-2xl border text-xs space-y-1" style="background: var(--bg-subtle); border-color: var(--border-subtle);">
             <div class="font-semibold text-emerald-600">导出成功</div>
             <div class="font-mono break-all">{{ exportResult.outputZipPath }}</div>
             <div style="color: var(--text-muted);">
-              文件数：{{ exportResult.includedOverrideFiles }} | 匹配在线模组：{{ exportResult.matchedRemoteMods }} | 自动清洗隐私文件：{{ exportResult.strippedPrivateFiles }} | 包体：{{ (exportResult.outputSizeBytes / 1048576).toFixed(2) }} MB
+              文件数：{{ exportResult.includedOverrideFiles }} | 匹配在线模组：{{ exportResult.matchedRemoteMods }} | 清洗隐私文件：{{ exportResult.strippedPrivateFiles }} | 包体：{{ (exportResult.outputSizeBytes / 1048576).toFixed(2) }} MB
             </div>
           </div>
 
-          <button @click="runExport" :disabled="busy" class="btn-primary w-full py-2 text-xs">
+          <button @click="runExport" :disabled="busy" class="btn-primary w-full py-2.5 text-xs">
             {{ busy ? '正在打包导出...' : '选择保存路径并导出' }}
           </button>
         </template>

@@ -281,6 +281,14 @@ body {
   animation: hero-breathe 26s ease-in-out infinite;
 }
 
+html.reduce-motion *,
+html.reduce-motion *::before,
+html.reduce-motion *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+}
+
 /* Vue Page Transition */
 .page-glide-enter-active,
 .page-glide-leave-active {

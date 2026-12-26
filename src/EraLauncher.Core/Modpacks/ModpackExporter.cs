@@ -100,6 +100,13 @@ public sealed class ModpackExporter
             {
                 switch (options.TargetFormat)
                 {
+                    case ExportTargetFormat.UniversalOfflineZip:
+                        // Universal cross-launcher format: mcbbs.packmeta + manifest.json + overrides/ (all mods bundled locally)
+                        // Recognized natively by PCL2, HMCL, BakaXL, CurseForge, Prism & Era Launcher!
+                        WriteMcbbsAndCfManifests(zip, instance, options, packName, new Dictionary<string, RemoteModMatch>(), fullToRelative);
+                        (overrideCount, matchedMods, bundledMods) = WriteFilesIntoPrefix(zip, includedFiles, "overrides/", remoteMatches, skipMatchedMods: false, progress, ct);
+                        break;
+
                     case ExportTargetFormat.Pcl2LiteImport:
                     case ExportTargetFormat.McbbsHmclZip:
                         WriteMcbbsAndCfManifests(zip, instance, options, packName, remoteMatches, fullToRelative);

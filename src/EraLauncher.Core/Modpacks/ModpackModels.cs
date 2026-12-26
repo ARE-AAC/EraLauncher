@@ -18,6 +18,7 @@ public enum ModpackFormat
 [JsonConverter(typeof(JsonStringEnumConverter))]
 public enum ExportTargetFormat
 {
+    UniversalOfflineZip,
     Pcl2LiteImport,
     Pcl2OfflineEulaSafe,
     ModrinthMrpack,
