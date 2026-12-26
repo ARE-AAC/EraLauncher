@@ -35,6 +35,9 @@ public sealed record EraInstance
     public int MemoryMb { get; init; } = 5120;
     public string? JvmArgs { get; init; }
     public string? JavaPath { get; init; }
+    public string? PackId { get; init; }
+    public string? PackVersion { get; init; }
+    public string? DlcCatalogUrl { get; init; }
     public string? UpdateManifestUrl { get; init; }
     public EraThemeConfig? Theme { get; init; }
     public DateTimeOffset CreatedUtc { get; init; } = DateTimeOffset.UtcNow;

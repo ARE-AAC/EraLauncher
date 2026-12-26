@@ -3,6 +3,7 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using EraLauncher.Core.Config;
+using EraLauncher.Core.PackUpdates;
 
 namespace EraLauncher.Core.Instances;
 
@@ -157,6 +158,33 @@ public sealed class InstanceManager
         list[idx] = updated;
         await SaveRegistryRawAsync(list, ct);
         return EnrichCountsAndTheme(updated);
+    }
+
+    internal async Task<EraInstance> SetPackAsync(string id, PackMetadata meta, CancellationToken ct)
+    {
+        await _ioLock.WaitAsync(ct);
+        try
+        {
+            var list = JsonSerializer.Deserialize<List<EraInstance>>(await File.ReadAllTextAsync(RegistryFile, ct), JsonOptions)
+                ?? throw new InvalidDataException("实例注册表为空。");
+            var index = list.FindIndex(x => x.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
+            if (index < 0) throw new KeyNotFoundException("实例不存在。");
+            var old = list[index];
+            var item = old with { UpdateManifestUrl = meta.Source, PackId = meta.PackId, PackVersion = meta.Version,
+                DlcCatalogUrl = meta.Catalog, McVersion = meta.Mc, LoaderType = meta.Loader,
+                LoaderVersion = meta.LoaderVersion, VersionId = meta.VersionId };
+            list[index] = item;
+            var path = PackIo.At(_paths.InstancesDir, PackIo.Segment(old.Id) + "/era.instance.json");
+            if (!old.IsExternalManaged) LocalFiles.Write(path, JsonSerializer.Serialize(item, JsonOptions));
+            try { LocalFiles.Write(RegistryFile, JsonSerializer.Serialize(list, JsonOptions)); }
+            catch
+            {
+                if (!old.IsExternalManaged) LocalFiles.Write(path, JsonSerializer.Serialize(old, JsonOptions));
+                throw;
+            }
+            return EnrichCountsAndTheme(item);
+        }
+        finally { _ioLock.Release(); }
     }
 
     public async Task MarkPlayedAsync(string instanceId, CancellationToken ct = default)
@@ -480,6 +508,8 @@ public sealed class InstanceManager
         var dlcRoot = Path.Combine(Path.GetDirectoryName(inst.GameDir) ?? inst.GameDir, "dlc_store");
         var dlcCount = Directory.Exists(dlcRoot) ? Directory.GetDirectories(dlcRoot).Length : 0;
 
+        var store = Path.Combine(inst.GameDir, ".era-dlc", "store");
+        if (Directory.Exists(store)) dlcCount += Directory.GetDirectories(store).Length;
         var diskTheme = ReadThemeFile(inst.GameDir);
         return inst with
         {

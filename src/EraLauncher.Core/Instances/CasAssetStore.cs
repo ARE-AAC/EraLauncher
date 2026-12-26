@@ -120,7 +120,7 @@ public sealed class CasAssetStore
         return Convert.ToHexString(hash).ToLowerInvariant();
     }
 
-    private static bool CreateHardLinkNative(string newLinkPath, string existingFilePath)
+    internal static bool CreateHardLinkNative(string newLinkPath, string existingFilePath)
     {
         if (!OperatingSystem.IsWindows())
             return false;

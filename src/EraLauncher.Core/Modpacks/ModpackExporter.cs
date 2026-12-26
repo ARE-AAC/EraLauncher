@@ -19,7 +19,7 @@ public sealed class ModpackExporter
     {
         "logs", "crash-reports", "screenshots", "essential", "downloads", ".cache", "cache",
         "Distant_Horizons_server_data", "distant_horizons_server_data", "journeymap", "xaero",
-        "replay_recordings", "PCL"
+        "replay_recordings", "PCL", ".era-dlc", ".era-pack", ".era-backups"
     };
 
     private static readonly string[] AlwaysExcludedFilePatterns =
@@ -165,7 +165,7 @@ public sealed class ModpackExporter
         };
     }
 
-    private static bool ShouldExclude(string relPath, bool includeSaves)
+    internal static bool ShouldExclude(string relPath, bool includeSaves)
     {
         var parts = relPath.Split('/', StringSplitOptions.RemoveEmptyEntries);
         if (parts.Length == 0) return true;

@@ -683,9 +683,9 @@ onMounted(() => {
             <p class="text-[11px] leading-relaxed" style="color: var(--text-muted);"><button @click="sec = 'language'" class="btn-secondary px-3 py-1">管理离线模型与社区词库</button></p>
           </div>
           <div class="surface-card p-5 space-y-1.5">
-            <span class="tag-badge font-mono" style="color: var(--accent); background: var(--bg-active);">Milestone 4 规划</span>
+            <span class="tag-badge font-mono" style="color: var(--accent); background: var(--bg-active);">Milestone 4 · 实例库</span>
             <div class="font-bold text-xs pt-1">官方 DLC 分级中心（含存档保险库）与增量更新</div>
-            <p class="text-[11px] leading-relaxed" style="color: var(--text-muted);">硬链接独立挂载 DLC，Tier 3 重型拓展关闭自动隔离存档保护本体。</p>
+            <p class="text-[11px] leading-relaxed" style="color: var(--text-muted);">在「实例」中订阅整合包并管理 DLC；停用三级拓展时隔离已绑定的世界。</p>
           </div>
         </div>
       </template>

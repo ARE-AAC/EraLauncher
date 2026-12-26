@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { onMounted, ref, computed } from 'vue'
+import PackPlanModal from '../components/PackPlanModal.vue'
+import { checkPack, type UpdatePlan } from '../api/packs'
+import { onMounted, ref, computed, watch } from 'vue'
 import {
   Play, FolderOpen, Share2, Download, User, ChevronRight, Globe,
   Newspaper, ExternalLink, Plus, Layers, Terminal, AlertTriangle, PackagePlus, Sparkles, Compass
@@ -11,6 +13,31 @@ import EraSelect, { type SelectOptionGroup } from '../components/EraSelect.vue'
 
 const emit = defineEmits<{ (e: 'open-accounts'): void; (e: 'open-import'): void; (e: 'open-export'): void }>()
 const store = useAppStore()
+const packPlan = ref<UpdatePlan>()
+const updateHint = ref<{currentVersion:string; version:string; hasUpdate:boolean}>()
+const checkingPack = ref(false)
+async function previewPack() {
+  const id = store.activeInstance?.id
+  if (!id) return
+  checkingPack.value = true
+  try {
+    const data = await checkPack(id)
+    if (store.activeInstance?.id === id) packPlan.value = data
+  } catch (e:any) { store.showNotice(e.message, 'error') }
+  finally { checkingPack.value = false }
+}
+watch(() => [store.activeInstance?.id, store.activeInstance?.updateManifestUrl, store.activeInstance?.packVersion], async (_, __, cleanup) => {
+  packPlan.value = undefined
+  updateHint.value = undefined
+  const instance = store.activeInstance
+  if (!instance?.updateManifestUrl) return
+  let stale = false
+  cleanup(() => { stale = true })
+  try {
+    const result = await bridge.call('packUpdate.check', { instanceId:instance.id, summaryOnly:true })
+    if (!stale && result.hasUpdate) updateHint.value = result
+  } catch { /* Manual checks in the instance panel show network errors. */ }
+}, { immediate: true })
 const recentNews = ref<any[]>([])
 const failedImages = ref<Record<string, boolean>>({})
 const showLogs = ref(false)
@@ -121,9 +148,14 @@ onMounted(async () => {
               <ChevronRight class="w-3.5 h-3.5 text-white/60" />
             </button>
 
+            <button v-if="updateHint" :disabled="checkingPack" @click="previewPack"
+              class="rounded-full bg-indigo-400/25 border border-indigo-100/40 backdrop-blur-xl shadow-[0_0_22px_#a5b4fc55] px-4 py-2 text-xs font-semibold truncate hover:bg-indigo-400/40">
+              {{ checkingPack ? '正在计算差量…' : '整合包可更新 v'+updateHint.currentVersion+' → v'+updateHint.version }}
+            </button>
+            <PackPlanModal v-if="packPlan" :plan="packPlan" @close="packPlan = undefined" @updated="updateHint = undefined" />
             <!-- Interactive Original Mascot Companion Bubble -->
             <button
-              v-if="store.config.showMascotGuide"
+              v-if="store.config.showMascotGuide && !updateHint"
               @click="nextWhisper"
               class="hidden md:flex items-center gap-2 pl-1.5 pr-4 py-1 rounded-full bg-white/12 hover:bg-white/20 backdrop-blur-xl border border-white/18 transition group"
               title="点我换一条小提示"

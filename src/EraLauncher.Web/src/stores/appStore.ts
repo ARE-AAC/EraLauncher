@@ -32,6 +32,10 @@ export interface EraInstance {
   shaderCount: number
   resourcePackCount: number
   dlcCount: number
+  updateManifestUrl?: string | null
+  packId?: string | null
+  packVersion?: string | null
+  dlcCatalogUrl?: string | null
 }
 
 export interface AccountRecord {
@@ -159,7 +163,7 @@ export const useAppStore = defineStore('app', () => {
     translationEngine: 'hy-mt1.5-1.8b',
     customNewsRssUrls: []
   })
-  const appInfo = ref({ name: 'Era Launcher', displayName: '纪元启动器', version: '0.4.0', isPortable: false, dataRoot: '' })
+  const appInfo = ref({ name: 'Era Launcher', displayName: '纪元启动器', version: '0.5.0', isPortable: false, dataRoot: '' })
   const updateInfo = ref<any | null>(null)
   const checkingUpdate = ref(false)
   const applyingUpdate = ref(false)
@@ -169,6 +173,7 @@ export const useAppStore = defineStore('app', () => {
   const activeSkinDataUrl = ref<string | null>(null)
   const customHeroDataUrl = ref<string | null>(null)
   const localizationProgress = ref<TaskToast | null>(null)
+  const packProgress = ref<TaskToast | null>(null)
   const shaderTarget = ref('')
   const taskProgress = ref<TaskToast | null>(null)
   const launchProgress = ref<{ stage: string; percent: number; detail?: string } | null>(null)
@@ -308,6 +313,10 @@ export const useAppStore = defineStore('app', () => {
     }
 
     bridge.on('task.progress', (tp) => {
+      if (tp.job === 'pack') {
+        packProgress.value = tp.percent >= 100 ? null : tp
+        return
+      }
       if (tp.job === 'i18n') {
         localizationProgress.value = tp.percent >= 100 ? null : tp
         return
@@ -440,6 +449,7 @@ export const useAppStore = defineStore('app', () => {
     taskProgress,
     localizationProgress,
     shaderTarget,
+    packProgress,
     launchProgress,
     launchLogs,
     isLaunching,

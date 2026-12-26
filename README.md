@@ -2,6 +2,23 @@
 
 **100% MIT 开源的现代轻量 Minecraft Java 启动器**（Windows 10/11 x64），面向所有玩家与整合包创作者打造。
 
+## M4 · v0.5.0
+
+**实例 → 整合包更新**：填入 `owner/repo` 或 HTTPS 清单地址。选择「安装为新实例」，或对当前实例「绑定并预览」。只订阅信任的作者；SHA-256 用来核对下载内容与清单是否一致。先退出游戏再更新，预览后源或本地状态变化须重新核对。解除订阅不会删除文件，换整合包请使用新实例。
+
+- 仅修改上次已登记且哈希仍一致的受管文件。首次遇到的现有同名文件即使内容一致也保留为玩家文件，不会自动接管。预设文件只在首次同步且不存在时写入。备份按版本列出，回滚时若文件被手动修改则中止。
+- **实例 → DLC 拓展中心**：同步目录并启用拓展。Tier 2 切换前备份受影响目录。Tier 3 需手动选择关联世界，创建新世界后记得返回绑定；关闭会要求核对清单，只有已绑定的世界会被移入保险库。恢复时同名世界不会被覆盖。修改过的挂载文件会阻止卸载。
+- **实例 → 创作者发包** 与命令行共用同一引擎。脚本需要 .NET 8 SDK，在项目根目录运行：
+
+```powershell
+.\scripts\era-pack.ps1 -InputDir .\my-pack -OutputDir .\out -PackId sample -Name Sample -Version 1.0.0 -McVersion 1.21.1 -LoaderType Fabric -LoaderVersion 0.16.10 -BaseUrl https://github.com/owner/repo/releases/download/v1.0.0/ -Changelog "首发" -DlcCatalogUrl https://github.com/owner/repo/releases/latest/download/dlc-catalog.json
+.\scripts\era-pack.ps1 -Mode dlc -InputDir .\my-addon -OutputDir .\out -PackId sample -Name Art -DlcId art -Version 1.0.0 -Tier 1 -BaseUrl https://github.com/owner/repo/releases/download/v1.0.0/
+```
+
+输入为游戏目录或包含 `.minecraft` 的实例目录；DLC 目录中的相对路径就是挂载路径。用 `-Previous` 指定旧的 `pack-manifest.json` 生成差量，或指定旧的 `dlc-catalog.json` 合并目录。可加 `-Modrinth` 开启公开模组哈希反查。默认配置目录和 options.txt 使用 seed-only；服务器列表、存档、账户、日志、地图、隔离仓及已挂载 DLC 等不参与发布。请在发布前人工检查自定义脚本和配置是否含私人信息。
+
+将各个 **upload 目录内的文件逐项上传** 到对应 GitHub Release，不是只上传 upload-full.zip 或 upload-delta.zip。下载前缀需使用固定 tag；未改动文件沿用此前的 URL，所以要保留旧 Release。若用 releases/latest 订阅，最新 Release 需同时提供当前清单和关联目录。diff-report.json 只用于本机复核。工具本身不会执行上传。
+
 ## M3 · v0.4.0
 
 - **光影**：选择 ZIP 或目录，修改预设、开关和滑块后点「保存」。只有显式启用才写入实例的 `config/iris.properties`。恢复默认会删除所选包的外部覆盖文件；修改前先退出游戏以免冲突。

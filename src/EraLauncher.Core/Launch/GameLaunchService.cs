@@ -123,6 +123,11 @@ public sealed class GameLaunchService
         return resolvedVersionId;
     }
 
+    public bool IsRunning(string instanceId)
+    {
+        lock (_procLock) return _runningProcesses.TryGetValue(instanceId, out var p) && !p.HasExited;
+    }
+
     public async Task<LaunchedGameHandle> LaunchAsync(
         EraInstance instance,
         AccountRecord account,

@@ -39,7 +39,7 @@ internal static class LocalFiles
         return Encoding.UTF8.GetString(bytes).TrimStart('\uFEFF');
     }
 
-    public static void Replace(string path, Action<Stream> write)
+    public static void Replace(string path, Action<Stream> write, bool overwrite = true)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var tmp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
@@ -50,7 +50,7 @@ internal static class LocalFiles
                 write(output);
                 output.Flush(true);
             }
-            File.Move(tmp, path, true);
+            File.Move(tmp, path, overwrite);
         }
         finally { File.Delete(tmp); }
     }

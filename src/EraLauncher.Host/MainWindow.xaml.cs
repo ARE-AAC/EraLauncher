@@ -114,6 +114,7 @@ public partial class MainWindow : Window
         Closed += (_, _) =>
         {
             _dispatcher.CancelLocalization();
+            _dispatcher.CancelPackTask();
             _ = _terracotta.ShutdownAsync();
             _terracotta.Dispose();
             _apiHttp.Dispose();

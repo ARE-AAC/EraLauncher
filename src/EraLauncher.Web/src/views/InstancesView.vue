@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import PackUpdatesPanel from '../components/PackUpdatesPanel.vue'
+import DlcPanel from '../components/DlcPanel.vue'
+import CreatorPanel from '../components/CreatorPanel.vue'
 import ModLocalization from '../components/ModLocalization.vue'
 import { ref } from 'vue'
 import { Plus, FolderOpen, Trash2, Play, Share2, AlertTriangle, Layers } from 'lucide-vue-next'
@@ -10,6 +13,8 @@ import EraVersionPicker from '../components/EraVersionPicker.vue'
 const emit = defineEmits<{ (e: 'open-import'): void; (e: 'open-export'): void }>()
 const store = useAppStore()
 
+const sections = ['我的实例', '整合包更新', 'DLC 拓展中心', '创作者发包']
+const section = ref(0)
 const showCreate = ref(false)
 const newName = ref('')
 const newMcVersion = ref('1.21.1')
@@ -58,6 +63,20 @@ async function removeInstance(id: string, isExternal: boolean) {
 <template>
   <div class="h-full overflow-y-auto px-6 pb-6 pt-1">
     <div class="max-w-[1220px] mx-auto space-y-5">
+      <div class="flex items-center justify-between flex-wrap gap-3">
+        <nav class="inline-flex items-center gap-1 p-1.5 rounded-full border backdrop-blur-xl shadow-sm" style="background:var(--bg-surface); border-color:var(--border-subtle)">
+          <button v-for="(item, index) in sections" :key="item" class="h-8 px-4 rounded-full text-xs font-medium transition hover:bg-[var(--bg-hover)]"
+            :style="section === index ? { background:'var(--bg-active)', color:'var(--accent)', fontWeight:600 } : {color:'var(--text-secondary)'}"
+            :aria-pressed="section === index" @click="section = index">{{ item }}</button>
+        </nav>
+        <EraSelect v-if="section && store.activeInstance" :model-value="store.activeInstance.id" width-class="w-60" pill
+          :groups="[{ options:store.instances.map(i => ({ value:i.id, label:i.name + ' · ' + i.mcVersion })) }]"
+          @update:model-value="store.setActiveInstance"/>
+      </div>
+      <PackUpdatesPanel v-if="section === 1" :key="'pack'+store.activeInstance?.id"/>
+      <DlcPanel v-else-if="section === 2" :key="'dlc'+store.activeInstance?.id"/>
+      <CreatorPanel v-else-if="section === 3" :key="'create'+store.activeInstance?.id"/>
+      <template v-else>
       <div class="flex items-center justify-between">
         <div>
           <h2 class="text-lg font-bold flex items-center gap-2">
@@ -142,6 +161,7 @@ async function removeInstance(id: string, isExternal: boolean) {
           </div>
         </div>
       </div>
+      </template>
     </div>
   </div>
 </template>

@@ -1,4 +1,4 @@
-param([string]$Zip = (Join-Path $PSScriptRoot '..\publish\EraLauncher-M3-Lite-win-x64.zip'))
+param([string]$Zip = (Join-Path $PSScriptRoot '..\publish\EraLauncher-M4-Lite-win-x64.zip'))
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $zipFile = (Resolve-Path -LiteralPath $Zip).Path

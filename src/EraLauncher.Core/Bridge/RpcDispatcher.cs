@@ -116,6 +116,24 @@ public sealed partial class RpcDispatcher
     {
         switch (method)
         {
+            case "packUpdate.bind":
+            case "packUpdate.unbind":
+            case "packUpdate.check":
+            case "packUpdate.apply":
+            case "packUpdate.installFromManifest":
+            case "packUpdate.listBackups":
+            case "packUpdate.rollback":
+            case "packUpdate.cancel":
+            case "dlc.list":
+            case "dlc.syncCatalog":
+            case "dlc.enable":
+            case "dlc.disable":
+            case "dlc.bindSave":
+            case "dlc.listVault":
+            case "packPublish.buildManifest":
+            case "packPublish.buildDlc":
+                return await ExecutePackAsync(method, p, ct);
+
             case "shaders.list":
             case "shaders.inspect":
             case "shaders.saveConfig":
@@ -377,6 +395,7 @@ public sealed partial class RpcDispatcher
 
             case "launch.start":
             {
+                if (_packJob != null) throw new InvalidOperationException("请等待整合包任务完成再启动游戏。");
                 var instId = GetStr(p, "instanceId") ?? "";
                 var accId = GetStr(p, "accountId") ?? "";
                 var inst = await _instances.GetAsync(instId, ct) ?? throw new KeyNotFoundException("未找到选中的游戏实例。");
