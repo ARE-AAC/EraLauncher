@@ -10,3 +10,5 @@ publish/
 *.log
 data/
 runtime/
+pack-staging/
+pack-releases/

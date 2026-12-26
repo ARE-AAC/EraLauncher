@@ -5,6 +5,7 @@ import { bridge } from '../api/bridge'
 import { useAppStore, type EraInstance } from '../stores/appStore'
 import { checkPack, type UpdatePlan, type Backup } from '../api/packs'
 import PackPlanModal from './PackPlanModal.vue'
+import FeaturedPacksStrip from './FeaturedPacksStrip.vue'
 
 const store = useAppStore()
 const instance = computed(() => store.activeInstance)
@@ -53,6 +54,7 @@ async function run(action: 'bind' | 'unbind' | 'check' | 'installFromManifest' |
         <button v-if="instance?.updateManifestUrl" class="btn-ghost px-3 py-2 ml-auto" :disabled="disabled" @click="run('unbind')">解除订阅</button>
       </div>
       <input v-model="source" class="field-control px-4 w-full" placeholder="GitHub 仓库 owner/repo 或 pack-manifest.json 的 HTTPS 地址" />
+      <FeaturedPacksStrip mode="chips" @pick="source = $event" />
       <div class="flex items-center flex-wrap gap-2">
         <span class="flex-1" style="color:var(--text-muted)">新建独立实例，或为当前实例绑定后先预览差量。</span>
         <button class="btn-secondary px-4 py-2" :disabled="disabled || !instance || !source.trim()" @click="run('bind')">绑定并预览</button>

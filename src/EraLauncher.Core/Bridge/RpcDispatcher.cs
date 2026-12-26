@@ -124,6 +124,7 @@ public sealed partial class RpcDispatcher
             case "packUpdate.listBackups":
             case "packUpdate.rollback":
             case "packUpdate.cancel":
+            case "packUpdate.featured":
             case "dlc.list":
             case "dlc.syncCatalog":
             case "dlc.enable":

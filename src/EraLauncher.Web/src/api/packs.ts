@@ -29,6 +29,34 @@ export interface PublishReport {
   directory: string; manifest: string; bundle: string; sha256: string; added: string[]; updated: string[]
   removed: string[]; privateSkipped: number; publicHits: number; uploadFiles: number
 }
+export interface FeaturedPack {
+  id: string
+  name: string
+  subtitle: string
+  description: string
+  author: string
+  version: string
+  mcVersion: string
+  loaderType: string
+  loaderVersion?: string | null
+  modCount: number
+  recommendedMemoryGb: number
+  source: string
+  homepageUrl?: string | null
+  coverImageUrl?: string | null
+  badge?: string | null
+  tags?: string[] | null
+}
+export interface FeaturedPackCatalog {
+  schemaVersion: number
+  updatedAt: string
+  packs: FeaturedPack[]
+}
+export async function fetchFeaturedPacks(forceRefresh = false): Promise<FeaturedPack[]> {
+  if (!bridge.isHostAvailable) return []
+  const res = await bridge.call<FeaturedPackCatalog>('packUpdate.featured', { forceRefresh })
+  return res?.packs || []
+}
 export async function checkPack(instanceId: string) {
   const plan = await bridge.call<UpdatePlan>('packUpdate.check', { instanceId })
   return { ...plan, instanceId }

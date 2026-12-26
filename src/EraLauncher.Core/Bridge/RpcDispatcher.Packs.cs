@@ -22,6 +22,8 @@ public sealed partial class RpcDispatcher
     private async Task<object> ExecutePackAsync(string method, JsonElement p, CancellationToken ct)
     {
         if (method == "packUpdate.cancel") return new { cancelled = CancelPackTask() };
+        if (method == "packUpdate.featured")
+            return await new FeaturedPackCatalogService(_paths, _config, _downloadHttp).GetAsync(GetBool(p, "forceRefresh") == true, ct);
         var service = new ModpackUpdateService(_paths, _config, _instances, _downloadHttp);
         var dlc = new DlcManagerService(_paths, _config, _instances, _downloadHttp);
         string Required(string key) => GetStr(p, key) ?? throw new ArgumentException("缺少参数：" + key);

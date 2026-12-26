@@ -83,6 +83,7 @@ export interface LauncherConfig {
   shutdownTerracottaOnExit: boolean
   autoCheckUpdates: boolean
   updateRepository: string
+  featuredPacksUrl?: string | null
   microsoftClientId?: string | null
   autoTranslateShaders: boolean
   translationEngine: string
@@ -159,11 +160,12 @@ export const useAppStore = defineStore('app', () => {
     shutdownTerracottaOnExit: true,
     autoCheckUpdates: true,
     updateRepository: 'ARE-AAC/EraLauncher',
+    featuredPacksUrl: 'https://raw.githubusercontent.com/ARE-AAC/EraLauncher/main/catalog/featured-packs.json',
     autoTranslateShaders: true,
     translationEngine: 'hy-mt1.5-1.8b',
     customNewsRssUrls: []
   })
-  const appInfo = ref({ name: 'Era Launcher', displayName: '纪元启动器', version: '0.5.0', isPortable: false, dataRoot: '' })
+  const appInfo = ref({ name: 'Era Launcher', displayName: '纪元启动器', version: '0.5.1', isPortable: false, dataRoot: '' })
   const updateInfo = ref<any | null>(null)
   const checkingUpdate = ref(false)
   const applyingUpdate = ref(false)

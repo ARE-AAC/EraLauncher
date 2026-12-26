@@ -4,10 +4,10 @@ $webDir = Join-Path $root "src\EraLauncher.Web"
 $hostProj = Join-Path $root "src\EraLauncher.Host\EraLauncher.Host.csproj"
 $outRoot = Join-Path $root "publish"
 
-$version = "0.5.0"
+$version = "0.5.1"
 $tag = "v$version"
 $repo = "ARE-AAC/EraLauncher"
-$label = "M4"
+$label = "M4.1"
 
 Write-Host "[1/5] Building Vue 3 frontend..."
 Push-Location $webDir
@@ -56,7 +56,7 @@ $manifestObj = [ordered]@{
     tag = $tag
     publishedAt = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
     releaseUrl = "https://github.com/$repo/releases/tag/$tag"
-    notes = "纪元启动器 v$version ($label)`n- 整合包增量订阅、校验与回滚`n- 免费 DLC 分级挂载与世界保险库`n- 创作者混合清单发包与 era-pack 命令行工具"
+    notes = "纪元启动器 v$version ($label)`n- 新增「纪元精选」云端整合包一键订阅专区（资源→整合包 & 实例→整合包更新）`n- 整合包增量订阅、校验、配置保护与回滚`n- 免费 DLC 分级挂载与世界保险库"
     lite = [ordered]@{
         url = "https://github.com/$repo/releases/download/$tag/$liteZipName"
         sha256 = $liteHash

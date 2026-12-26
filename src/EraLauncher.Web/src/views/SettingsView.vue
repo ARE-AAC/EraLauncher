@@ -466,6 +466,11 @@ onMounted(() => {
             <label class="text-xs font-medium" style="color: var(--text-muted);">自定义网络代理（可选，留空自动跟随系统代理）</label>
             <input v-model="store.config.proxyUrl" placeholder="例如：http://127.0.0.1:7890 或 socks5://127.0.0.1:7891" class="field-control w-full px-3.5 text-xs font-mono" />
           </div>
+
+          <div class="space-y-1.5">
+            <label class="text-xs font-medium" style="color: var(--text-muted);">精选整合包云端目录地址（留空可隐藏「纪元精选」推荐专区）</label>
+            <input v-model="store.config.featuredPacksUrl" placeholder="https://raw.githubusercontent.com/ARE-AAC/EraLauncher/main/catalog/featured-packs.json" class="field-control w-full px-3.5 text-xs font-mono" />
+          </div>
         </div>
       </template>
 

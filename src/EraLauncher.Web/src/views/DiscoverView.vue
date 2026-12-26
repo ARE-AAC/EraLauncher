@@ -10,6 +10,7 @@ import { bridge } from '../api/bridge'
 import { useAppStore, type DownloadChannel } from '../stores/appStore'
 import EraSelect, { type SelectOptionGroup } from '../components/EraSelect.vue'
 import EraVersionPicker from '../components/EraVersionPicker.vue'
+import FeaturedPacksStrip from '../components/FeaturedPacksStrip.vue'
 
 const emit = defineEmits<{ (e: 'open-import'): void }>()
 const store = useAppStore()
@@ -577,6 +578,9 @@ onMounted(() => runSearch(true))
 
       <!-- ==================== CHANNEL 3: COMMUNITY RESOURCES ==================== -->
       <template v-else>
+        <!-- Cloud-Driven Featured Modpacks Spotlight (Modpack Channel Only) -->
+        <FeaturedPacksStrip v-if="channel === 'modpack'" mode="spotlight" />
+
         <!-- Soft Rounded Filter Capsule -->
         <div class="surface-card p-4 space-y-3">
           <div class="grid grid-cols-12 gap-2.5 items-center">

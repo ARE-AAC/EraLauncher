@@ -45,6 +45,7 @@ public sealed record LauncherConfig
     public bool ShutdownTerracottaOnExit { get; init; } = true;
     public bool AutoCheckUpdates { get; init; } = true;
     public string UpdateRepository { get; init; } = "ARE-AAC/EraLauncher";
+    public string? FeaturedPacksUrl { get; init; } = "https://raw.githubusercontent.com/ARE-AAC/EraLauncher/main/catalog/featured-packs.json";
     public string? MicrosoftClientId { get; init; }
     public bool AutoTranslateShaders { get; init; } = true;
     public string? TranslationModelPath { get; init; }
