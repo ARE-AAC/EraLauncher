@@ -3,19 +3,20 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
         Title="纪元启动器 · Era Launcher"
-        Width="1260" Height="780"
-        MinWidth="1040" MinHeight="660"
+        Icon="Assets/app.ico"
+        Width="1280" Height="800"
+        MinWidth="1060" MinHeight="680"
         WindowStartupLocation="CenterScreen"
-        Background="#0D0F14"
+        Background="#F3F4FA"
         ResizeMode="CanResize">
     <WindowChrome.WindowChrome>
         <WindowChrome CaptionHeight="0"
-                      CornerRadius="12"
+                      CornerRadius="16"
                       GlassFrameThickness="-1"
                       ResizeBorderThickness="6"
                       UseAeroCaptionButtons="False" />
     </WindowChrome.WindowChrome>
-    <Grid Background="#0D0F14">
-        <wv2:WebView2 x:Name="WebView" DefaultBackgroundColor="#0D0F14" />
+    <Grid Background="#F3F4FA">
+        <wv2:WebView2 x:Name="WebView" DefaultBackgroundColor="#F3F4FA" />
     </Grid>
 </Window>

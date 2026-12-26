@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { Plus, FolderOpen, Trash2, Play, Share2, AlertTriangle } from 'lucide-vue-next'
+import { Plus, FolderOpen, Trash2, Play, Share2, AlertTriangle, Layers } from 'lucide-vue-next'
 import { useAppStore } from '../stores/appStore'
 import { bridge } from '../api/bridge'
 import EraSelect, { type SelectOptionGroup } from '../components/EraSelect.vue'
@@ -55,85 +55,86 @@ async function removeInstance(id: string, isExternal: boolean) {
 </script>
 
 <template>
-  <div class="h-full overflow-y-auto p-6">
-    <div class="max-w-5xl mx-auto space-y-5">
+  <div class="h-full overflow-y-auto px-6 pb-6 pt-1">
+    <div class="max-w-[1220px] mx-auto space-y-5">
       <div class="flex items-center justify-between">
         <div>
-          <h2 class="text-lg font-semibold">实例与整合包库</h2>
-          <p class="text-xs mt-0.5" style="color: var(--text-muted);">支持零拷贝纳管已有目录，以及跨启动器全格式双向导入导出</p>
+          <h2 class="text-lg font-bold flex items-center gap-2">
+            <Layers class="w-4 h-4" style="color: var(--accent);" />
+            <span>实例与整合包库</span>
+          </h2>
+          <p class="text-xs mt-0.5" style="color: var(--text-muted);">零拷贝纳管本机整合包目录，或一键双向导入 / 导出 PCL2、Modrinth、CurseForge 与 HMCL 格式</p>
         </div>
         <div class="flex gap-2">
-          <button @click="emit('open-import')" class="btn-secondary px-3.5 py-1.5 text-xs flex items-center gap-1.5">
+          <button @click="emit('open-import')" class="btn-secondary px-4 py-2 text-xs flex items-center gap-1.5">
             <FolderOpen class="w-3.5 h-3.5" /> 导入 / 纳管
           </button>
-          <button @click="showCreate = !showCreate" class="btn-primary px-3.5 py-1.5 text-xs flex items-center gap-1.5">
+          <button @click="showCreate = !showCreate" class="btn-primary px-4 py-2 text-xs flex items-center gap-1.5">
             <Plus class="w-3.5 h-3.5" /> 新建实例
           </button>
         </div>
       </div>
 
-      <div v-if="showCreate" class="surface-card p-4 grid grid-cols-12 gap-3 items-end">
-        <div class="col-span-3 space-y-1">
+      <div v-if="showCreate" class="surface-card p-5 grid grid-cols-12 gap-3 items-end">
+        <div class="col-span-3 space-y-1.5">
           <label class="text-[11px]" style="color: var(--text-muted);">实例名称</label>
-          <input v-model="newName" placeholder="例如：中世纪工坊测试" class="field-control w-full px-3 text-xs" />
+          <input v-model="newName" placeholder="例如：中世纪工坊测试" class="field-control w-full px-3.5 text-xs" />
         </div>
-        <div class="col-span-3 space-y-1">
+        <div class="col-span-3 space-y-1.5">
           <label class="text-[11px]" style="color: var(--text-muted);">Minecraft 版本</label>
           <EraVersionPicker v-model="newMcVersion" :versions="store.officialReleaseVersions" @commit="newLoaderVersion = ''" />
         </div>
-        <div class="col-span-2 space-y-1">
+        <div class="col-span-2 space-y-1.5">
           <label class="text-[11px]" style="color: var(--text-muted);">加载器</label>
           <EraSelect :model-value="newLoader" :groups="loaderGroups" @update:model-value="newLoader = $event as any; newLoaderVersion = ''" />
         </div>
-        <div class="col-span-2 space-y-1">
+        <div class="col-span-2 space-y-1.5">
           <label class="text-[11px]" style="color: var(--text-muted);">加载器版本（留空自动）</label>
-          <input v-model="newLoaderVersion" :disabled="newLoader === 'Vanilla'" placeholder="自动选最新" class="field-control w-full px-2.5 text-xs disabled:opacity-45" />
+          <input v-model="newLoaderVersion" :disabled="newLoader === 'Vanilla'" placeholder="自动选最新" class="field-control w-full px-3 text-xs disabled:opacity-45" />
         </div>
         <div class="col-span-2">
-          <button @click="createInstance" class="btn-primary w-full h-[34px] text-xs">确认创建</button>
+          <button @click="createInstance" class="btn-primary w-full h-[38px] text-xs">确认创建</button>
         </div>
       </div>
 
-      <div class="grid grid-cols-3 gap-3.5">
+      <div v-if="store.instances.length === 0" class="surface-card p-12 text-center space-y-4">
+        <img src="/brand/era-mascot.png" alt="" class="w-24 h-24 mx-auto object-contain animate-mascot-float" />
+        <div class="space-y-1">
+          <div class="font-bold text-base">实例库里还没有世界哦</div>
+          <div class="text-xs" style="color: var(--text-muted);">点击右上角「导入 / 纳管」可直接挂载你的《波西米亚纪年》，或前往「资源」下载新版本</div>
+        </div>
+      </div>
+
+      <div v-else class="grid grid-cols-3 gap-4">
         <div
           v-for="inst in store.instances"
           :key="inst.id"
           @click="store.setActiveInstance(inst.id)"
-          class="surface-card p-4 cursor-pointer transition flex flex-col justify-between gap-3.5"
-          :style="store.activeInstance?.id === inst.id ? { borderColor: 'var(--accent)' } : {}"
+          class="surface-card surface-card-lift p-5 cursor-pointer flex flex-col justify-between gap-4"
+          :style="store.activeInstance?.id === inst.id ? { borderColor: 'var(--accent)', boxShadow: '0 0 0 2px var(--accent-soft)' } : {}"
         >
           <div>
             <div class="flex items-center justify-between gap-2">
-              <span class="font-semibold text-sm truncate">{{ inst.name }}</span>
-              <span class="tag-badge shrink-0">{{ inst.loaderType }}</span>
+              <span class="font-bold text-sm truncate">{{ inst.name }}</span>
+              <span class="tag-badge shrink-0" style="color: var(--accent); background: var(--bg-active);">{{ inst.loaderType }}</span>
             </div>
-            <div class="text-xs mt-1" style="color: var(--text-secondary);">MC {{ inst.mcVersion }} · {{ inst.modCount }} Mod · {{ inst.shaderCount }} 光影</div>
-            <div class="text-[11px] mt-1.5 truncate font-mono" style="color: var(--text-muted);" :title="inst.gameDir">{{ inst.gameDir }}</div>
+            <div class="text-xs mt-1.5" style="color: var(--text-secondary);">MC {{ inst.mcVersion }} · {{ inst.modCount }} Mod · {{ inst.shaderCount }} 光影</div>
+            <div class="text-[11px] mt-2 truncate font-mono" style="color: var(--text-muted);" :title="inst.gameDir">{{ inst.gameDir }}</div>
           </div>
 
-          <div class="flex items-center justify-between pt-2.5 border-t" style="border-color: var(--border-subtle);">
+          <div class="flex items-center justify-between pt-3 border-t" style="border-color: var(--border-subtle);">
             <div class="flex gap-1.5">
-              <button
-                @click.stop="store.setActiveInstance(inst.id); store.nav = 'play'"
-                class="btn-secondary px-2.5 py-1 text-[11px] flex items-center gap-1"
-              >
-                <Play class="w-3 h-3" /> 选择
+              <button @click.stop="store.setActiveInstance(inst.id); store.nav = 'play'" class="btn-primary px-3 py-1.5 text-[11px] flex items-center gap-1">
+                <Play class="w-3 h-3 fill-current" /> 选定
               </button>
-              <button
-                @click.stop="store.setActiveInstance(inst.id); emit('open-export')"
-                class="btn-secondary px-2 py-1 text-[11px] flex items-center gap-1"
-              >
+              <button @click.stop="store.setActiveInstance(inst.id); emit('open-export')" class="btn-secondary px-2.5 py-1.5 text-[11px] flex items-center gap-1">
                 <Share2 class="w-3 h-3" /> 导出
               </button>
-              <button
-                @click.stop="store.analyzeInstanceCrash(inst.id)"
-                class="btn-secondary px-2 py-1 text-[11px] flex items-center gap-1"
-                title="分析该实例崩溃日志"
-              >
+              <button @click.stop="store.analyzeInstanceCrash(inst.id)" class="btn-secondary px-2.5 py-1.5 text-[11px] flex items-center gap-1" title="崩溃分析">
                 <AlertTriangle class="w-3 h-3" />
               </button>
             </div>
-            <button @click.stop="removeInstance(inst.id, inst.isExternalManaged)" class="btn-ghost p-1.5 text-rose-500" title="移除实例">
+            <button @click.stop="removeInstance(inst.id, inst.isExternalManaged)" class="btn-ghost p-2 text-rose-500" title="移除实例">
               <Trash2 class="w-3.5 h-3.5" />
             </button>
           </div>

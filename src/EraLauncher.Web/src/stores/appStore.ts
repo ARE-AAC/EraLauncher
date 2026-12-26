@@ -2,10 +2,9 @@ import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { bridge } from '../api/bridge'
 
-export type MainTab = 'play' | 'download' | 'multiplayer' | 'more' | 'settings'
+export type MainTab = 'play' | 'download' | 'multiplayer' | 'instances' | 'news' | 'settings'
 export type DownloadChannel = 'vanilla' | 'mod' | 'modpack' | 'datapack' | 'resourcepack' | 'shader' | 'skin'
-export type MoreSubTab = 'news' | 'instances' | 'shaders' | 'dlc'
-export type ThemePresetId = 'paper' | 'graphite' | 'bohemia' | 'sage'
+export type ThemePresetId = 'starlight' | 'midnight' | 'bohemia' | 'meadow'
 
 export interface EraThemeConfig {
   backgroundImage?: string
@@ -68,43 +67,44 @@ export interface TaskToast {
 }
 
 export const THEME_PRESETS: { id: ThemePresetId; name: string; desc: string; bg: string; color: string; isDark: boolean }[] = [
-  { id: 'paper', name: '纯净纸白', desc: '极简高对比浅色', bg: '#f6f7f9', color: '#2563eb', isDark: false },
-  { id: 'graphite', name: '石墨深空', desc: '低疲劳专业深色', bg: '#0f1115', color: '#10b981', isDark: true },
-  { id: 'bohemia', name: '波西米亚墨金', desc: '中世纪羊皮暗金', bg: '#12110f', color: '#c99a49', isDark: true },
-  { id: 'sage', name: '青岚素白', desc: '柔和护眼青灰', bg: '#f4f7f5', color: '#0d9466', isDark: false }
+  { id: 'starlight', name: '星光晨露', desc: '柔雾紫韵 · 浅色通透', bg: '#f3f4fa', color: '#6366f1', isDark: false },
+  { id: 'midnight', name: '星夜极光', desc: '深空星云 · 沉浸暗夜', bg: '#0c0f1a', color: '#818cf8', isDark: true },
+  { id: 'bohemia', name: '波西米亚琥珀', desc: '暮色烛火 · 典雅暖金', bg: '#13100d', color: '#dba64b', isDark: true },
+  { id: 'meadow', name: '林间微风', desc: '青岚晨雾 · 清新护眼', bg: '#f1f7f4', color: '#10b981', isDark: false }
 ]
 
 function normalizeThemePreset(raw?: string): ThemePresetId {
   switch (raw) {
-    case 'paper':
-    case 'graphite':
+    case 'starlight':
+    case 'midnight':
     case 'bohemia':
-    case 'sage':
+    case 'meadow':
       return raw
+    case 'graphite':
     case 'aurora':
-      return 'graphite'
+      return 'midnight'
+    case 'sage':
     case 'forest':
-      return 'sage'
+      return 'meadow'
     default:
-      return 'paper'
+      return 'starlight'
   }
 }
 
 export const useAppStore = defineStore('app', () => {
   const nav = ref<MainTab>('play')
   const downloadChannel = ref<DownloadChannel>('mod')
-  const moreSubTab = ref<MoreSubTab>('news')
 
   const config = ref<LauncherConfig>({
     themeMode: 'light',
-    themePreset: 'paper',
+    themePreset: 'starlight',
     mirrorSource: 'auto',
     defaultMemoryMb: 5120,
     autoTranslateShaders: true,
     translationEngine: 'hy-mt1.5-1.8b',
     customNewsRssUrls: []
   })
-  const appInfo = ref({ name: 'Era Launcher', displayName: '纪元启动器', version: '0.3.0-m2', isPortable: false, dataRoot: '' })
+  const appInfo = ref({ name: 'Era Launcher', displayName: '纪元启动器', version: '0.3.5-m2.5', isPortable: false, dataRoot: '' })
   const instances = ref<EraInstance[]>([])
   const accounts = ref<AccountRecord[]>([])
   const officialReleaseVersions = ref<string[]>([])
@@ -136,8 +136,11 @@ export const useAppStore = defineStore('app', () => {
   function applyVisualTheme() {
     const html = document.documentElement
     const preset = normalizeThemePreset(config.value.themePreset)
-    html.classList.remove('theme-paper', 'theme-graphite', 'theme-bohemia', 'theme-sage', 'theme-ocean', 'theme-aurora', 'theme-forest', 'theme-sakura', 'light')
-    if (preset !== 'paper') {
+    html.classList.remove(
+      'theme-starlight', 'theme-midnight', 'theme-bohemia', 'theme-meadow',
+      'theme-paper', 'theme-graphite', 'theme-sage', 'theme-ocean', 'theme-aurora', 'theme-forest', 'theme-sakura', 'light'
+    )
+    if (preset !== 'starlight') {
       html.classList.add(`theme-${preset}`)
     }
     const meta = THEME_PRESETS.find((p) => p.id === preset) ?? THEME_PRESETS[0]
@@ -149,11 +152,6 @@ export const useAppStore = defineStore('app', () => {
   function openDownloadChannel(channel: DownloadChannel) {
     downloadChannel.value = channel
     nav.value = 'download'
-  }
-
-  function openMoreTab(sub: MoreSubTab) {
-    moreSubTab.value = sub
-    nav.value = 'more'
   }
 
   async function setThemePreset(preset: ThemePresetId) {
@@ -222,7 +220,7 @@ export const useAppStore = defineStore('app', () => {
     })
     bridge.on('launch.crashed', (report) => {
       activeCrashReport.value = report
-      showNotice(`检测到「${report.instanceName || '游戏'}」异常退出，已自动生成崩溃诊断`, 'error')
+      showNotice(`检测到「${report.instanceName || '游戏'}」异常退出，已自动打开崩溃诊断`, 'error')
     })
 
     try {
@@ -249,7 +247,6 @@ export const useAppStore = defineStore('app', () => {
 
       applyVisualTheme()
       await refreshSkin()
-      // Non-blocking background sync of all 100+ official Minecraft versions for pickers
       loadOfficialVersions()
     } catch (e: any) {
       showNotice(`初始化启动器数据失败：${e.message || '未知错误'}`, 'error')
@@ -288,11 +285,11 @@ export const useAppStore = defineStore('app', () => {
 
   async function launchActiveInstance() {
     if (!activeInstance.value) {
-      showNotice('请先在左侧或下载页创建/纳管一个整合包实例。', 'error')
+      showNotice('请先创建或纳管一个游戏实例再启动', 'error')
       return
     }
     if (!activeAccount.value) {
-      showNotice('请先添加一个玩家账号。', 'error')
+      showNotice('请先添加一个玩家账号', 'error')
       return
     }
     isLaunching.value = true
@@ -302,7 +299,7 @@ export const useAppStore = defineStore('app', () => {
         instanceId: activeInstance.value.id,
         accountId: activeAccount.value.id
       })
-      showNotice(`已启动「${activeInstance.value.name}」`, 'success')
+      showNotice(`正在唤醒「${activeInstance.value.name}」`, 'success')
     } catch (e: any) {
       showNotice(e.message || '启动失败', 'error')
     } finally {
@@ -313,7 +310,6 @@ export const useAppStore = defineStore('app', () => {
   return {
     nav,
     downloadChannel,
-    moreSubTab,
     config,
     appInfo,
     instances,
@@ -336,7 +332,6 @@ export const useAppStore = defineStore('app', () => {
     setActiveAccount,
     setThemePreset,
     openDownloadChannel,
-    openMoreTab,
     refreshSkin,
     analyzeInstanceCrash,
     showNotice,

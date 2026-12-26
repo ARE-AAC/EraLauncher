@@ -118,7 +118,7 @@ public sealed class RpcDispatcher
                 {
                     name = "Era Launcher",
                     displayName = "纪元启动器",
-                    version = "0.3.0-m2",
+                    version = "0.3.5-m2.5",
                     isPortable = _paths.IsPortable,
                     dataRoot = _paths.DataRoot
                 };

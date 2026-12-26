@@ -2,7 +2,7 @@
 import { onMounted, ref, computed } from 'vue'
 import {
   Play, FolderOpen, Share2, Download, User, ChevronRight, Globe,
-  Newspaper, ExternalLink, Plus, Layers, Terminal, AlertTriangle, PackagePlus
+  Newspaper, ExternalLink, Plus, Layers, Terminal, AlertTriangle, PackagePlus, Sparkles
 } from 'lucide-vue-next'
 import { useAppStore } from '../stores/appStore'
 import { bridge } from '../api/bridge'
@@ -13,12 +13,30 @@ const emit = defineEmits<{ (e: 'open-accounts'): void; (e: 'open-import'): void;
 const store = useAppStore()
 const recentNews = ref<any[]>([])
 const showLogs = ref(false)
+const tipIndex = ref(0)
+
+const mascotWhispers = [
+  '星光罗盘就绪，今天想去哪片大陆冒险？',
+  '加 Mod 时我会自动帮你把前置模组都补齐哦~',
+  '想和朋友联机？点上方「联机」用陶瓦一键开房！',
+  '游戏不小心闪退了？点右上角「崩溃诊断」立刻定位元凶。'
+]
+
+const currentWhisper = computed(() => {
+  if (store.isLaunching) return '正在为你点亮传送门，请稍等片刻...'
+  if (!store.activeInstance) return '先一键纳管《波西米亚纪年》或导入你的整合包吧！'
+  return mascotWhispers[tipIndex.value % mascotWhispers.length]
+})
+
+function nextWhisper() {
+  tipIndex.value++
+}
 
 const instanceSelectGroups = computed<SelectOptionGroup[]>(() => [
   {
     options: store.instances.map((i) => ({
       value: i.id,
-      label: `${i.name} (${i.mcVersion} · ${i.loaderType})`
+      label: `${i.name} · ${i.mcVersion} (${i.loaderType})`
     }))
   }
 ])
@@ -53,265 +71,216 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="h-full w-full flex overflow-hidden">
-    <!-- LEFT CONTROL COLUMN (288px — Clean Native Sidebar) -->
-    <aside
-      class="w-[288px] shrink-0 p-4 flex flex-col justify-between gap-3 overflow-y-auto border-r"
-      style="background: var(--bg-surface); border-color: var(--border-subtle);"
-    >
-      <div class="space-y-3">
-        <!-- Account Selector -->
-        <button
-          @click="emit('open-accounts')"
-          class="w-full rounded-lg border px-3 py-2 flex items-center justify-between text-left transition"
-          style="background: var(--bg-subtle); border-color: var(--border-subtle);"
-        >
-          <div class="flex items-center gap-2.5 min-w-0">
-            <div
-              class="w-8 h-8 rounded-md flex items-center justify-center shrink-0"
-              style="background: var(--accent-soft); color: var(--accent);"
+  <div class="h-full w-full overflow-y-auto px-6 pb-6 pt-1">
+    <div class="max-w-[1220px] mx-auto space-y-5">
+      <!-- ==================== FULL-BLEED SCENIC HERO STAGE ==================== -->
+      <section class="relative rounded-[28px] overflow-hidden shadow-2xl border border-white/15 min-h-[416px] flex flex-col justify-between p-6 text-white">
+        <!-- Animated Scenic Twilight Backdrop -->
+        <img
+          src="/brand/era-hero-bg.jpg"
+          alt=""
+          class="absolute inset-0 w-full h-full object-cover animate-hero-breathe pointer-events-none select-none"
+        />
+        <!-- Directional Velvety Vignette for Effortless Readability -->
+        <div
+          class="absolute inset-0 pointer-events-none"
+          style="background: linear-gradient(108deg, rgba(12, 15, 32, 0.84) 0%, rgba(22, 24, 52, 0.48) 50%, rgba(12, 15, 30, 0.62) 100%);"
+        />
+        <div
+          class="absolute inset-x-0 bottom-0 h-44 pointer-events-none"
+          style="background: linear-gradient(180deg, transparent 0%, rgba(10, 12, 26, 0.78) 100%);"
+        />
+
+        <!-- TOP FLOATING BAR INSIDE HERO -->
+        <div class="relative z-10 flex items-center justify-between gap-4">
+          <div class="flex items-center gap-3 min-w-0">
+            <!-- Account Capsule -->
+            <button
+              @click="emit('open-accounts')"
+              class="h-10 pl-1.5 pr-3.5 rounded-full bg-white/14 hover:bg-white/22 backdrop-blur-xl border border-white/20 flex items-center gap-2.5 transition"
             >
-              <User class="w-4 h-4" />
-            </div>
-            <div class="min-w-0">
-              <div class="text-xs font-semibold truncate">{{ store.activeAccount?.username || '点击登录账号' }}</div>
-              <div class="text-[11px]" style="color: var(--text-muted);">
-                {{ store.activeAccount?.type === 'Microsoft' ? '微软正版' : store.activeAccount?.type === 'AuthlibInjector' ? '外置皮肤站' : '离线模式' }}
+              <div class="w-7 h-7 rounded-full bg-indigo-400/35 border border-white/30 flex items-center justify-center shrink-0">
+                <User class="w-3.5 h-3.5 text-white" />
               </div>
-            </div>
+              <div class="text-left leading-tight">
+                <div class="text-xs font-semibold">{{ store.activeAccount?.username || '点击登录' }}</div>
+                <div class="text-[10px] text-white/70">
+                  {{ store.activeAccount?.type === 'Microsoft' ? '微软正版' : store.activeAccount?.type === 'AuthlibInjector' ? '外置皮肤站' : '离线模式' }}
+                </div>
+              </div>
+              <ChevronRight class="w-3.5 h-3.5 text-white/60" />
+            </button>
+
+            <!-- Interactive Original Mascot Companion Bubble -->
+            <button
+              @click="nextWhisper"
+              class="hidden md:flex items-center gap-2 pl-1.5 pr-4 py-1 rounded-full bg-white/12 hover:bg-white/20 backdrop-blur-xl border border-white/18 transition group"
+              title="点我换一条小提示"
+            >
+              <img
+                src="/brand/era-mascot.png"
+                alt="星光小猫向导"
+                class="w-9 h-9 -my-1.5 object-contain animate-mascot-float drop-shadow-md shrink-0"
+              />
+              <span class="text-xs text-white/90 truncate max-w-[300px]">{{ currentWhisper }}</span>
+            </button>
           </div>
-          <ChevronRight class="w-4 h-4 opacity-50 shrink-0" />
-        </button>
 
-        <!-- 3D Skin Stage -->
-        <SkinViewer3D />
-      </div>
-
-      <!-- Bottom Instance Selector & Launch CTA -->
-      <div class="space-y-2.5 pt-3 border-t" style="border-color: var(--border-subtle);">
-        <div class="space-y-1.5">
-          <div class="flex items-center justify-between text-[11px] px-0.5" style="color: var(--text-muted);">
-            <span>当前游戏实例</span>
-            <button @click="store.openMoreTab('instances')" class="hover:underline font-medium" style="color: var(--accent);">管理全部</button>
+          <!-- Compact Hero Action Pills -->
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button @click="emit('open-import')" class="h-8 px-3 rounded-full bg-white/12 hover:bg-white/22 backdrop-blur-md border border-white/18 text-[11px] font-medium flex items-center gap-1.5 transition">
+              <PackagePlus class="w-3.5 h-3.5" /> 导入
+            </button>
+            <button @click="emit('open-export')" :disabled="!store.activeInstance" class="h-8 px-3 rounded-full bg-white/12 hover:bg-white/22 backdrop-blur-md border border-white/18 text-[11px] font-medium flex items-center gap-1.5 transition disabled:opacity-40">
+              <Share2 class="w-3.5 h-3.5" /> 导出 PCL2
+            </button>
+            <button @click="openInstanceFolder" :disabled="!store.activeInstance" class="h-8 px-3 rounded-full bg-white/12 hover:bg-white/22 backdrop-blur-md border border-white/18 text-[11px] font-medium flex items-center gap-1.5 transition disabled:opacity-40">
+              <FolderOpen class="w-3.5 h-3.5" /> 目录
+            </button>
+            <button @click="store.analyzeInstanceCrash()" :disabled="!store.activeInstance" class="h-8 px-3 rounded-full bg-white/12 hover:bg-white/22 backdrop-blur-md border border-white/18 text-[11px] font-medium flex items-center gap-1.5 transition disabled:opacity-40">
+              <AlertTriangle class="w-3.5 h-3.5 text-amber-300" /> 崩溃诊断
+            </button>
+            <button @click="showLogs = !showLogs" class="h-8 px-3 rounded-full bg-white/12 hover:bg-white/22 backdrop-blur-md border border-white/18 text-[11px] font-medium flex items-center gap-1.5 transition">
+              <Terminal class="w-3.5 h-3.5" /> {{ store.launchLogs.length }}
+            </button>
           </div>
-
-          <EraSelect
-            v-if="store.instances.length > 0 && store.activeInstance"
-            :model-value="store.activeInstance.id"
-            :groups="instanceSelectGroups"
-            @update:model-value="store.setActiveInstance($event)"
-          />
-
-          <button
-            v-else
-            @click="emit('open-import')"
-            class="field-control w-full px-3 text-xs text-left flex items-center justify-between"
-            style="color: var(--text-muted);"
-          >
-            <span>暂未选择版本，点击导入或下载</span>
-            <Plus class="w-3.5 h-3.5" />
-          </button>
         </div>
 
-        <div v-if="store.launchProgress" class="px-0.5">
-          <div class="flex justify-between text-[11px] font-medium">
-            <span class="truncate">{{ store.launchProgress.stage }}</span>
-            <span class="font-mono">{{ Math.round(store.launchProgress.percent) }}%</span>
-          </div>
-          <div class="h-1.5 rounded-full overflow-hidden mt-1" style="background: var(--bg-subtle);">
-            <div class="h-full rounded-full transition-all" :style="{ width: `${store.launchProgress.percent}%`, background: 'var(--accent)' }" />
-          </div>
-        </div>
-
-        <button
-          @click="store.launchActiveInstance"
-          :disabled="store.isLaunching || !store.activeInstance"
-          class="btn-primary w-full h-10 text-[13px] flex items-center justify-center gap-2"
-        >
-          <Play class="w-4 h-4 fill-current" />
-          <span>{{ store.isLaunching ? '正在启动游戏...' : '启动游戏' }}</span>
-        </button>
-
-        <div class="grid grid-cols-2 gap-1.5">
-          <button @click="emit('open-import')" class="btn-secondary py-1.5 text-[11px] flex items-center justify-center gap-1">
-            <PackagePlus class="w-3 h-3" /> 导入整合包
-          </button>
-          <button @click="emit('open-export')" :disabled="!store.activeInstance" class="btn-secondary py-1.5 text-[11px] flex items-center justify-center gap-1">
-            <Share2 class="w-3 h-3" /> 导出 PCL2
-          </button>
-          <button @click="openInstanceFolder" :disabled="!store.activeInstance" class="btn-secondary py-1.5 text-[11px] flex items-center justify-center gap-1">
-            <FolderOpen class="w-3 h-3" /> 游戏目录
-          </button>
-          <button @click="store.analyzeInstanceCrash()" :disabled="!store.activeInstance" class="btn-secondary py-1.5 text-[11px] flex items-center justify-center gap-1">
-            <AlertTriangle class="w-3 h-3" /> 崩溃分析
-          </button>
-        </div>
-      </div>
-    </aside>
-
-    <!-- RIGHT WORKSPACE -->
-    <section class="flex-1 overflow-y-auto p-6">
-      <div class="max-w-5xl mx-auto space-y-4">
-        <!-- Restrained Instance Overview Surface Card -->
-        <div class="surface-card p-5 space-y-4">
-          <div class="flex items-start justify-between gap-6">
-            <div class="space-y-1.5 min-w-0">
+        <!-- MAIN HERO BODY: LEFT STORY & LAUNCH DOCK + RIGHT 3D SKIN PEDESTAL -->
+        <div class="relative z-10 flex items-end justify-between gap-8 pt-6">
+          <div class="flex-1 min-w-0 space-y-4">
+            <div class="space-y-2.5">
               <div class="flex items-center gap-2 flex-wrap">
-                <span
-                  class="px-2 py-0.5 rounded text-[11px] font-semibold"
-                  style="background: var(--accent-soft); color: var(--accent);"
-                >
+                <span class="px-3 py-1 rounded-full bg-indigo-400/28 border border-indigo-200/35 backdrop-blur-md text-[11px] font-semibold">
                   <template v-if="store.activeInstance">MC {{ store.activeInstance.mcVersion }} · {{ store.activeInstance.loaderType }} {{ store.activeInstance.loaderVersion || '' }}</template>
-                  <template v-else>就绪 · 尚未添加实例</template>
+                  <template v-else>现代轻量 · 全生态互通启动器</template>
                 </span>
-                <span v-if="store.activeInstance?.isExternalManaged" class="tag-badge">零拷贝外部纳管</span>
+                <span v-if="store.activeInstance" class="px-2.5 py-1 rounded-full bg-white/12 border border-white/15 backdrop-blur-md text-[11px] text-white/85">
+                  {{ store.activeInstance.modCount }} Mod · {{ store.activeInstance.shaderCount }} 光影 · {{ (store.activeInstance.memoryMb / 1024).toFixed(1) }}G 内存
+                </span>
               </div>
 
-              <h1 class="text-xl font-bold tracking-tight truncate">
-                {{ store.activeInstance ? store.activeInstance.name : '欢迎使用纪元启动器' }}
+              <h1 class="text-[32px] font-extrabold tracking-tight leading-tight drop-shadow-sm truncate">
+                {{ store.activeInstance ? store.activeInstance.name : '开启你的方块纪元' }}
               </h1>
 
-              <p class="text-xs leading-relaxed max-w-2xl" style="color: var(--text-secondary);">
-                {{ store.activeInstance?.theme?.tagline || '支持原版、Mod、整合包、光影与 3D 皮肤一站式下载，兼容 PCL2 / Modrinth / CurseForge / HMCL 全格式导入与反向导出。' }}
+              <p class="text-xs text-white/80 max-w-xl leading-relaxed">
+                {{ store.activeInstance?.theme?.tagline || '支持 100+ 官方版本与 Mod 自动补齐前置、陶瓦 P2P 免穿透联机、3D 实时换肤与全格式整合包导入导出。' }}
               </p>
             </div>
 
-            <!-- Compact Stats Grid -->
-            <div v-if="store.activeInstance" class="grid grid-cols-4 gap-2 shrink-0">
-              <div class="px-3 py-2 rounded-lg border text-center min-w-[68px]" style="background: var(--bg-subtle); border-color: var(--border-subtle);">
-                <div class="text-base font-bold leading-tight">{{ store.activeInstance.modCount }}</div>
-                <div class="text-[10.5px] mt-0.5" style="color: var(--text-muted);">Mod</div>
+            <!-- Launch Progress Shimmer -->
+            <div v-if="store.launchProgress" class="max-w-lg bg-slate-950/55 backdrop-blur-md border border-white/15 rounded-2xl px-4 py-2.5">
+              <div class="flex justify-between text-[11px] font-semibold">
+                <span class="truncate">{{ store.launchProgress.stage }}</span>
+                <span class="font-mono text-indigo-300">{{ Math.round(store.launchProgress.percent) }}%</span>
               </div>
-              <div class="px-3 py-2 rounded-lg border text-center min-w-[68px]" style="background: var(--bg-subtle); border-color: var(--border-subtle);">
-                <div class="text-base font-bold leading-tight">{{ store.activeInstance.shaderCount }}</div>
-                <div class="text-[10.5px] mt-0.5" style="color: var(--text-muted);">光影</div>
+              <div class="h-1.5 rounded-full overflow-hidden mt-1.5 bg-white/15">
+                <div class="h-full rounded-full transition-all duration-300 bg-gradient-to-r from-indigo-400 via-violet-400 to-amber-300" :style="{ width: `${store.launchProgress.percent}%` }" />
               </div>
-              <div class="px-3 py-2 rounded-lg border text-center min-w-[68px]" style="background: var(--bg-subtle); border-color: var(--border-subtle);">
-                <div class="text-base font-bold leading-tight">{{ store.activeInstance.resourcePackCount }}</div>
-                <div class="text-[10.5px] mt-0.5" style="color: var(--text-muted);">资源包</div>
-              </div>
-              <div class="px-3 py-2 rounded-lg border text-center min-w-[68px]" style="background: var(--bg-subtle); border-color: var(--border-subtle);">
-                <div class="text-base font-bold leading-tight">{{ (store.activeInstance.memoryMb / 1024).toFixed(1) }}G</div>
-                <div class="text-[10.5px] mt-0.5" style="color: var(--text-muted);">内存</div>
-              </div>
+            </div>
+
+            <!-- Integrated Floating Launch Dock -->
+            <div class="flex items-center flex-wrap gap-3 pt-1">
+              <template v-if="store.instances.length > 0 && store.activeInstance">
+                <div class="w-[270px]">
+                  <EraSelect
+                    :model-value="store.activeInstance.id"
+                    :groups="instanceSelectGroups"
+                    pill
+                    dark-glass
+                    @update:model-value="store.setActiveInstance($event)"
+                  />
+                </div>
+
+                <button
+                  @click="store.launchActiveInstance"
+                  :disabled="store.isLaunching"
+                  class="btn-primary h-11 px-8 text-sm flex items-center gap-2"
+                >
+                  <Play class="w-4 h-4 fill-current" />
+                  <span>{{ store.isLaunching ? '正在启动...' : '启动游戏' }}</span>
+                </button>
+
+                <button
+                  @click="store.openDownloadChannel('mod')"
+                  class="h-11 px-4 rounded-full bg-white/14 hover:bg-white/24 backdrop-blur-md border border-white/20 text-xs font-semibold flex items-center gap-1.5 transition"
+                >
+                  <Download class="w-3.5 h-3.5" /> 添加 Mod
+                </button>
+              </template>
+
+              <template v-else>
+                <button @click="quickAdoptBohemia" class="btn-primary h-11 px-6 text-xs flex items-center gap-2">
+                  <Sparkles class="w-4 h-4" /> 一键纳管《波西米亚纪年》
+                </button>
+                <button @click="store.openDownloadChannel('vanilla')" class="h-11 px-5 rounded-full bg-white/15 hover:bg-white/25 backdrop-blur-md border border-white/20 text-xs font-semibold flex items-center gap-1.5 transition">
+                  <Download class="w-4 h-4" /> 下载原版游戏
+                </button>
+                <button @click="emit('open-import')" class="h-11 px-5 rounded-full bg-white/12 hover:bg-white/22 backdrop-blur-md border border-white/18 text-xs font-medium flex items-center gap-1.5 transition">
+                  <Plus class="w-4 h-4" /> 导入整合包
+                </button>
+              </template>
             </div>
           </div>
 
-          <div class="flex items-center flex-wrap gap-2 pt-3 border-t" style="border-color: var(--border-subtle);">
-            <template v-if="!store.activeInstance">
-              <button @click="quickAdoptBohemia" class="btn-primary px-4 py-1.5 text-xs flex items-center gap-1.5">
-                <FolderOpen class="w-3.5 h-3.5" /> 一键纳管《波西米亚纪年》
-              </button>
-              <button @click="store.openDownloadChannel('vanilla')" class="btn-secondary px-3.5 py-1.5 text-xs flex items-center gap-1.5">
-                <Download class="w-3.5 h-3.5" /> 下载原版游戏
-              </button>
-              <button @click="emit('open-import')" class="btn-secondary px-3.5 py-1.5 text-xs">
-                导入其他整合包
-              </button>
-            </template>
-            <template v-else>
-              <button @click="store.openDownloadChannel('mod')" class="btn-primary px-3.5 py-1.5 text-xs flex items-center gap-1.5">
-                <Download class="w-3.5 h-3.5" /> 添加 Mod（自动补前置）
-              </button>
-              <button @click="store.openDownloadChannel('shader')" class="btn-secondary px-3 py-1.5 text-xs">
-                下载光影包
-              </button>
-              <button @click="emit('open-export')" class="btn-secondary px-3 py-1.5 text-xs flex items-center gap-1.5">
-                <Share2 class="w-3.5 h-3.5" /> 导出整合包
-              </button>
-              <button @click="store.analyzeInstanceCrash()" class="btn-secondary px-3 py-1.5 text-xs flex items-center gap-1.5">
-                <AlertTriangle class="w-3.5 h-3.5" /> 崩溃诊断 / 导出错误报告
-              </button>
-              <button @click="showLogs = !showLogs" class="btn-ghost px-2.5 py-1.5 text-xs flex items-center gap-1 ml-auto">
-                <Terminal class="w-3.5 h-3.5" /> 控制台 ({{ store.launchLogs.length }})
-              </button>
-            </template>
-          </div>
-        </div>
-
-        <!-- Optional Live Console -->
-        <div v-if="showLogs" class="surface-card p-3.5 space-y-2">
-          <div class="flex items-center justify-between text-xs">
-            <span class="font-semibold">实时运行输出</span>
-            <button @click="store.analyzeInstanceCrash()" class="text-[11px] hover:underline" style="color: var(--accent);">
-              打开 PCL 崩溃日志分析器
-            </button>
-          </div>
-          <div
-            class="rounded-md p-2.5 max-h-40 overflow-y-auto font-mono text-[11px] space-y-0.5 border"
-            style="background: var(--bg-subtle); border-color: var(--border-subtle); color: var(--text-secondary);"
-          >
-            <div v-if="store.launchLogs.length === 0" style="color: var(--text-muted);">尚未产生运行日志。</div>
-            <div v-for="(line, i) in store.launchLogs.slice(-60)" :key="i" class="truncate">{{ line }}</div>
+          <!-- Right Floating 3D Skin Pedestal -->
+          <div class="w-[228px] shrink-0">
+            <SkinViewer3D hero-glass />
           </div>
         </div>
+      </section>
 
-        <!-- 4 Live Utility Shortcuts -->
-        <div class="grid grid-cols-4 gap-3">
-          <button @click="store.openDownloadChannel('mod')" class="surface-card p-4 text-left transition hover:border-[var(--border-strong)]">
-            <div class="w-8 h-8 rounded-md flex items-center justify-center mb-2.5" style="background: var(--accent-soft); color: var(--accent);">
-              <Download class="w-4 h-4" />
-            </div>
-            <div class="font-semibold text-xs">全资源下载中心</div>
-            <div class="text-[11px] mt-0.5" style="color: var(--text-muted);">原版 / Mod / 整合包 / 皮肤</div>
-          </button>
-
-          <button @click="store.nav = 'multiplayer'" class="surface-card p-4 text-left transition hover:border-[var(--border-strong)]">
-            <div class="w-8 h-8 rounded-md flex items-center justify-center mb-2.5 bg-emerald-500/12 text-emerald-600">
-              <Globe class="w-4 h-4" />
-            </div>
-            <div class="font-semibold text-xs">陶瓦 P2P 联机</div>
-            <div class="text-[11px] mt-0.5" style="color: var(--text-muted);">一键开房加房 · 跨启动器互通</div>
-          </button>
-
-          <button @click="store.openMoreTab('instances')" class="surface-card p-4 text-left transition hover:border-[var(--border-strong)]">
-            <div class="w-8 h-8 rounded-md flex items-center justify-center mb-2.5 bg-amber-500/12 text-amber-600">
-              <Layers class="w-4 h-4" />
-            </div>
-            <div class="font-semibold text-xs">实例与导入导出</div>
-            <div class="text-[11px] mt-0.5" style="color: var(--text-muted);">支持 PCL2 / MR / CF / HMCL</div>
-          </button>
-
-          <button @click="store.analyzeInstanceCrash()" class="surface-card p-4 text-left transition hover:border-[var(--border-strong)]">
-            <div class="w-8 h-8 rounded-md flex items-center justify-center mb-2.5 bg-rose-500/12 text-rose-600">
-              <AlertTriangle class="w-4 h-4" />
-            </div>
-            <div class="font-semibold text-xs">崩溃日志诊断</div>
-            <div class="text-[11px] mt-0.5" style="color: var(--text-muted);">定位冲突模组 · 导出脱敏报告</div>
+      <!-- Optional Live Console -->
+      <div v-if="showLogs" class="surface-card p-4 space-y-2.5">
+        <div class="flex items-center justify-between text-xs">
+          <span class="font-semibold">实时运行输出</span>
+          <button @click="store.analyzeInstanceCrash()" class="text-xs font-medium hover:underline" style="color: var(--accent);">
+            打开崩溃诊断与报告导出
           </button>
         </div>
+        <div
+          class="rounded-2xl p-3 max-h-40 overflow-y-auto font-mono text-[11px] space-y-0.5 border"
+          style="background: var(--bg-subtle); border-color: var(--border-subtle); color: var(--text-secondary);"
+        >
+          <div v-if="store.launchLogs.length === 0" style="color: var(--text-muted);">尚未产生运行日志。</div>
+          <div v-for="(line, i) in store.launchLogs.slice(-60)" :key="i" class="truncate">{{ line }}</div>
+        </div>
+      </div>
 
-        <!-- Community News Strip -->
-        <div class="surface-card p-4 space-y-3">
+      <!-- ==================== BREATHABLE ASYMMETRIC BENTO ROW ==================== -->
+      <div class="grid grid-cols-12 gap-5">
+        <!-- Left (7 cols): Community News Magazine Feed -->
+        <div class="col-span-7 surface-card p-5 space-y-3.5">
           <div class="flex items-center justify-between">
-            <div class="font-semibold text-xs flex items-center gap-1.5">
-              <Newspaper class="w-3.5 h-3.5" style="color: var(--accent);" />
-              <span>Minecraft 社区动态</span>
+            <div class="font-semibold text-sm flex items-center gap-2">
+              <Newspaper class="w-4 h-4" style="color: var(--accent);" />
+              <span>Minecraft 社区精选</span>
             </div>
-            <button @click="store.openMoreTab('news')" class="text-[11px] font-medium hover:underline" style="color: var(--accent);">
-              全部资讯
+            <button @click="store.nav = 'news'" class="text-xs font-medium hover:underline" style="color: var(--accent);">
+              更多动态 →
             </button>
           </div>
 
-          <div v-if="recentNews.length === 0" class="text-xs py-3 text-center" style="color: var(--text-muted);">
-            正在同步 Mojang 官方新闻与 Modrinth 更新...
+          <div v-if="recentNews.length === 0" class="text-xs py-8 text-center" style="color: var(--text-muted);">
+            正在同步 Mojang 官方新闻与 Modrinth 热门更新...
           </div>
 
-          <div v-else class="grid grid-cols-2 gap-2.5">
+          <div v-else class="grid grid-cols-2 gap-3">
             <div
               v-for="item in recentNews"
               :key="item.id"
               @click="openUrl(item.url)"
-              class="flex gap-3 p-2.5 rounded-lg border cursor-pointer transition items-center"
+              class="flex gap-3 p-2.5 rounded-2xl border cursor-pointer transition-all duration-200 hover:-translate-y-0.5 hover:border-[var(--border-strong)] items-center"
               style="background: var(--bg-subtle); border-color: var(--border-subtle);"
             >
-              <img v-if="item.imageUrl" :src="item.imageUrl" class="w-14 h-10 rounded object-cover shrink-0 bg-black/15" />
+              <img v-if="item.imageUrl" :src="item.imageUrl" class="w-16 h-12 rounded-xl object-cover shrink-0 bg-black/15" />
               <div class="min-w-0 flex-1">
-                <div class="text-xs font-medium truncate">{{ item.title }}</div>
-                <div class="text-[10.5px] flex items-center gap-1.5 mt-0.5" style="color: var(--text-muted);">
-                  <span>{{ item.sourceName }}</span>
+                <div class="text-xs font-semibold line-clamp-2 leading-snug">{{ item.title }}</div>
+                <div class="text-[10.5px] flex items-center gap-1.5 mt-1" style="color: var(--text-muted);">
+                  <span class="truncate">{{ item.sourceName }}</span>
                   <span>·</span>
-                  <span>{{ item.publishedUtc?.slice(0, 10) }}</span>
+                  <span class="shrink-0">{{ item.publishedUtc?.slice(5, 10) }}</span>
                 </div>
               </div>
               <ExternalLink class="w-3.5 h-3.5 opacity-45 shrink-0" />
@@ -319,34 +288,80 @@ onMounted(async () => {
           </div>
         </div>
 
-        <!-- Quick Instance Switcher -->
-        <div v-if="store.instances.length > 0" class="surface-card p-4 space-y-3">
-          <div class="flex items-center justify-between">
-            <div class="font-semibold text-xs flex items-center gap-1.5">
-              <Layers class="w-3.5 h-3.5" style="color: var(--accent);" />
-              <span>我的实例（{{ store.instances.length }}）</span>
+        <!-- Right (5 cols): My Instances & Express Portals -->
+        <div class="col-span-5 surface-card p-5 flex flex-col justify-between gap-4">
+          <div class="space-y-3">
+            <div class="flex items-center justify-between">
+              <div class="font-semibold text-sm flex items-center gap-2">
+                <Layers class="w-4 h-4" style="color: var(--accent);" />
+                <span>我的世界实例</span>
+              </div>
+              <button @click="store.nav = 'instances'" class="text-xs font-medium hover:underline" style="color: var(--accent);">
+                全部 ({{ store.instances.length }})
+              </button>
             </div>
-            <div class="flex gap-1.5">
-              <button @click="quickAdoptBohemia" class="btn-secondary px-2.5 py-1 text-[11px]">纳管波西米亚</button>
-              <button @click="emit('open-import')" class="btn-secondary px-2.5 py-1 text-[11px]">导入整合包</button>
+
+            <div v-if="store.instances.length > 0" class="space-y-2">
+              <button
+                v-for="inst in store.instances.slice(0, 3)"
+                :key="inst.id"
+                @click="store.setActiveInstance(inst.id)"
+                class="w-full px-3.5 py-2.5 rounded-2xl border text-left flex items-center justify-between transition"
+                :style="store.activeInstance?.id === inst.id
+                  ? { borderColor: 'var(--accent)', background: 'var(--bg-active)' }
+                  : { borderColor: 'var(--border-subtle)', background: 'var(--bg-subtle)' }"
+              >
+                <div class="min-w-0">
+                  <div class="font-semibold text-xs truncate">{{ inst.name }}</div>
+                  <div class="text-[11px] mt-0.5" style="color: var(--text-muted);">{{ inst.mcVersion }} · {{ inst.loaderType }} · {{ inst.modCount }} Mod</div>
+                </div>
+                <span v-if="store.activeInstance?.id === inst.id" class="w-2 h-2 rounded-full shrink-0" style="background: var(--accent);" />
+              </button>
             </div>
-          </div>
-          <div class="grid grid-cols-3 gap-2.5">
-            <div
-              v-for="inst in store.instances.slice(0, 6)"
-              :key="inst.id"
-              @click="store.setActiveInstance(inst.id)"
-              class="p-3 rounded-lg border cursor-pointer transition"
-              :style="store.activeInstance?.id === inst.id
-                ? { borderColor: 'var(--accent)', background: 'var(--bg-active)' }
-                : { borderColor: 'var(--border-subtle)', background: 'var(--bg-subtle)' }"
+
+            <button
+              v-else
+              @click="quickAdoptBohemia"
+              class="w-full p-4 rounded-2xl border border-dashed text-left transition hover:border-[var(--accent)]"
+              style="background: var(--bg-subtle); border-color: var(--border-strong);"
             >
-              <div class="font-semibold text-xs truncate">{{ inst.name }}</div>
-              <div class="text-[11px] mt-0.5" style="color: var(--text-muted);">{{ inst.mcVersion }} · {{ inst.loaderType }} · {{ inst.modCount }} Mod</div>
-            </div>
+              <div class="text-xs font-semibold">一键纳管《波西米亚纪年》</div>
+              <div class="text-[11px] mt-0.5" style="color: var(--text-muted);">零拷贝挂载本机目录，不重复占用硬盘空间</div>
+            </button>
+          </div>
+
+          <!-- Two Fluid Express Action Capsules -->
+          <div class="grid grid-cols-2 gap-2.5 pt-1">
+            <button
+              @click="store.nav = 'multiplayer'"
+              class="p-3 rounded-2xl border text-left flex items-center gap-2.5 transition hover:-translate-y-0.5 hover:border-[var(--border-strong)]"
+              style="background: var(--bg-subtle); border-color: var(--border-subtle);"
+            >
+              <div class="w-8 h-8 rounded-full bg-emerald-500/15 text-emerald-500 flex items-center justify-center shrink-0">
+                <Globe class="w-4 h-4" />
+              </div>
+              <div class="min-w-0">
+                <div class="text-xs font-semibold truncate">陶瓦联机</div>
+                <div class="text-[10.5px] truncate" style="color: var(--text-muted);">P2P 开房入房</div>
+              </div>
+            </button>
+
+            <button
+              @click="store.openDownloadChannel('skin')"
+              class="p-3 rounded-2xl border text-left flex items-center gap-2.5 transition hover:-translate-y-0.5 hover:border-[var(--border-strong)]"
+              style="background: var(--bg-subtle); border-color: var(--border-subtle);"
+            >
+              <div class="w-8 h-8 rounded-full flex items-center justify-center shrink-0" style="background: var(--accent-soft); color: var(--accent);">
+                <Sparkles class="w-4 h-4" />
+              </div>
+              <div class="min-w-0">
+                <div class="text-xs font-semibold truncate">3D 皮肤库</div>
+                <div class="text-[10.5px] truncate" style="color: var(--text-muted);">LittleSkin 海量</div>
+              </div>
+            </button>
           </div>
         </div>
       </div>
-    </section>
+    </div>
   </div>
 </template>

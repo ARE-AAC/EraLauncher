@@ -12,6 +12,8 @@ const props = defineProps<{
   groups: SelectOptionGroup[]
   placeholder?: string
   widthClass?: string
+  pill?: boolean
+  darkGlass?: boolean
 }>()
 
 const emit = defineEmits<{ (e: 'update:modelValue', v: string): void }>()
@@ -46,20 +48,24 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDocClick))
     <button
       type="button"
       @click="open = !open"
-      class="field-control w-full px-2.5 flex items-center justify-between gap-2 text-left"
+      class="w-full px-3.5 flex items-center justify-between gap-2 text-left transition"
+      :class="[
+        darkGlass ? 'h-10 text-xs font-medium border border-white/20 bg-white/12 hover:bg-white/18 text-white backdrop-blur-md' : 'field-control',
+        pill ? '!rounded-full' : ''
+      ]"
     >
       <span class="truncate">{{ currentLabel }}</span>
-      <ChevronDown class="w-3.5 h-3.5 shrink-0 opacity-60 transition-transform" :class="open ? 'rotate-180' : ''" />
+      <ChevronDown class="w-3.5 h-3.5 shrink-0 opacity-70 transition-transform duration-200" :class="open ? 'rotate-180' : ''" />
     </button>
 
     <div
       v-if="open"
-      class="popover-panel absolute left-0 right-0 top-[38px] z-50 max-h-72 overflow-y-auto p-1"
+      class="popover-panel absolute left-0 right-0 top-[44px] z-50 max-h-72 overflow-y-auto p-1.5 min-w-[200px]"
     >
       <template v-for="(grp, gi) in groups" :key="gi">
         <div
           v-if="grp.group"
-          class="px-2.5 pt-2 pb-1 text-[10.5px] font-semibold tracking-wide"
+          class="px-3 pt-2 pb-1 text-[10.5px] font-semibold tracking-wide"
           style="color: var(--text-muted);"
         >
           {{ grp.group }}
@@ -69,7 +75,7 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDocClick))
           :key="opt.value"
           type="button"
           @click="pick(opt.value)"
-          class="w-full px-2.5 py-1.5 rounded-md text-xs flex items-center justify-between gap-2 text-left transition hover:bg-[var(--bg-hover)]"
+          class="w-full px-3 py-2 rounded-xl text-xs flex items-center justify-between gap-2 text-left transition hover:bg-[var(--bg-hover)]"
           :style="opt.value === modelValue
             ? { background: 'var(--bg-active)', color: 'var(--accent)', fontWeight: 600 }
             : { color: 'var(--text-primary)' }"

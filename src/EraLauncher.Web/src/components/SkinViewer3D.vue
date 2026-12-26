@@ -5,6 +5,7 @@ import { Upload, Footprints, Pause, Search, Shirt } from 'lucide-vue-next'
 import { useAppStore } from '../stores/appStore'
 import { bridge } from '../api/bridge'
 
+const props = defineProps<{ heroGlass?: boolean }>()
 const store = useAppStore()
 const canvasRef = ref<HTMLCanvasElement | null>(null)
 const isWalking = ref(false)
@@ -29,12 +30,12 @@ function buildDefaultKnightSkinDataUrl(): string {
   ctx.fillStyle = '#1e293b'
   ctx.fillRect(9, 11, 2, 1)
   ctx.fillRect(13, 11, 2, 1)
-  ctx.fillStyle = '#1d4ed8'
+  ctx.fillStyle = '#4f46e5'
   ctx.fillRect(20, 20, 8, 12)
   ctx.fillStyle = '#fbbf24'
   ctx.fillRect(23, 22, 2, 6)
   ctx.fillRect(22, 24, 4, 2)
-  ctx.fillStyle = '#3b82f6'
+  ctx.fillStyle = '#6366f1'
   ctx.fillRect(44, 20, 4, 12)
   ctx.fillRect(36, 52, 4, 12)
   ctx.fillStyle = '#1e293b'
@@ -122,8 +123,8 @@ onMounted(() => {
   armModel.value = store.activeAccount?.skinModel === 'slim' ? 'slim' : 'classic'
   viewer = new skinview3d.SkinViewer({
     canvas: canvasRef.value,
-    width: 210,
-    height: 224,
+    width: 196,
+    height: 220,
     skin: store.activeSkinDataUrl || buildDefaultKnightSkinDataUrl()
   })
   viewer.fov = 44
@@ -145,16 +146,19 @@ watch(() => store.activeAccount?.skinModel, (m) => {
 </script>
 
 <template>
-  <div class="w-full flex flex-col">
-    <div
-      class="relative w-full flex justify-center cursor-grab active:cursor-grabbing rounded-lg border py-1"
-      style="background: var(--bg-subtle); border-color: var(--border-subtle);"
-    >
+  <div
+    class="w-full flex flex-col p-3 transition"
+    :class="props.heroGlass
+      ? 'rounded-[22px] bg-slate-950/38 backdrop-blur-xl border border-white/18 text-white shadow-2xl'
+      : 'surface-card'"
+  >
+    <div class="relative w-full flex justify-center cursor-grab active:cursor-grabbing rounded-2xl overflow-hidden">
       <canvas ref="canvasRef" />
-      <div class="absolute top-2 right-2 flex flex-col gap-1">
+      <div class="absolute top-1 right-1 flex flex-col gap-1.5">
         <button
           @click="toggleAnimation"
-          class="btn-secondary w-7 h-7 flex items-center justify-center"
+          class="w-7 h-7 rounded-full flex items-center justify-center transition backdrop-blur-md"
+          :class="props.heroGlass ? 'bg-white/14 hover:bg-white/25 text-white border border-white/15' : 'btn-secondary'"
           :title="isWalking ? '切换待机动作' : '切换行走动作'"
         >
           <Pause v-if="isWalking" class="w-3.5 h-3.5" />
@@ -162,36 +166,53 @@ watch(() => store.activeAccount?.skinModel, (m) => {
         </button>
         <button
           @click="toggleArmModel"
-          class="btn-secondary px-1.5 h-7 text-[10px] font-medium"
+          class="px-2 h-7 rounded-full text-[10px] font-semibold transition backdrop-blur-md"
+          :class="props.heroGlass ? 'bg-white/14 hover:bg-white/25 text-white border border-white/15' : 'btn-secondary'"
           title="切换 Steve 粗臂 / Alex 细臂"
         >
           {{ armModel === 'slim' ? '细臂' : '粗臂' }}
         </button>
       </div>
-      <div class="absolute bottom-1.5 text-[10px] pointer-events-none" style="color: var(--text-muted);">拖拽旋转预览</div>
+      <div
+        class="absolute bottom-1 text-[10px] pointer-events-none"
+        :class="props.heroGlass ? 'text-white/60' : ''"
+        :style="!props.heroGlass ? { color: 'var(--text-muted)' } : {}"
+      >
+        拖拽 360° 旋转角色
+      </div>
     </div>
 
     <div v-if="showQuickSearch" class="w-full flex gap-1.5 mt-2">
       <input
         v-model="lookupName"
         @keyup.enter="fetchOnlineSkin"
-        placeholder="输入正版玩家 ID..."
-        class="field-control flex-1 min-w-0 px-2.5 text-xs"
+        placeholder="输入正版 ID..."
+        class="flex-1 min-w-0 h-8 rounded-full px-3 text-xs outline-none"
+        :class="props.heroGlass ? 'bg-white/15 border border-white/20 text-white placeholder:text-white/55' : 'field-control'"
       />
-      <button @click="fetchOnlineSkin" :disabled="busy" class="btn-primary px-3 text-xs shrink-0">套用</button>
+      <button @click="fetchOnlineSkin" :disabled="busy" class="btn-primary px-3 h-8 text-[11px] shrink-0">套用</button>
     </div>
 
-    <div class="w-full grid grid-cols-3 gap-1.5 mt-2">
-      <button @click="importLocalPng" :disabled="busy" class="btn-secondary py-1.5 text-[11px] flex items-center justify-center gap-1">
+    <div class="w-full grid grid-cols-3 gap-1.5 mt-2.5">
+      <button
+        @click="importLocalPng"
+        :disabled="busy"
+        class="py-1.5 rounded-full text-[11px] font-medium flex items-center justify-center gap-1 transition"
+        :class="props.heroGlass ? 'bg-white/12 hover:bg-white/22 text-white border border-white/15' : 'btn-secondary'"
+      >
         <Upload class="w-3 h-3" /> 本地
       </button>
-      <button @click="showQuickSearch = !showQuickSearch" class="btn-secondary py-1.5 text-[11px] flex items-center justify-center gap-1">
+      <button
+        @click="showQuickSearch = !showQuickSearch"
+        class="py-1.5 rounded-full text-[11px] font-medium flex items-center justify-center gap-1 transition"
+        :class="props.heroGlass ? 'bg-white/12 hover:bg-white/22 text-white border border-white/15' : 'btn-secondary'"
+      >
         <Search class="w-3 h-3" /> 查 ID
       </button>
       <button
         @click="store.openDownloadChannel('skin')"
-        class="py-1.5 rounded-[7px] text-[11px] font-semibold flex items-center justify-center gap-1 border transition"
-        style="background: var(--bg-active); border-color: transparent; color: var(--accent);"
+        class="py-1.5 rounded-full text-[11px] font-semibold flex items-center justify-center gap-1 transition"
+        :class="props.heroGlass ? 'bg-indigo-400/30 hover:bg-indigo-400/45 text-white border border-indigo-200/35' : 'btn-primary'"
       >
         <Shirt class="w-3 h-3" /> 皮肤库
       </button>

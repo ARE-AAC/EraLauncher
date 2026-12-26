@@ -54,15 +54,22 @@ onMounted(() => loadNews(false))
 </script>
 
 <template>
-  <div class="h-full overflow-y-auto p-6">
-    <div class="max-w-5xl mx-auto space-y-4">
-      <div class="flex items-center justify-between gap-4">
-        <div>
-          <h2 class="text-lg font-semibold flex items-center gap-2">
-            <Newspaper class="w-4 h-4" style="color: var(--accent);" />
-            <span>MC 社区资讯中心</span>
-          </h2>
-          <p class="text-xs mt-0.5" style="color: var(--text-muted);">聚合 Mojang 官方动态、Modrinth 热门更新与自定义 HTTPS RSS</p>
+  <div class="h-full overflow-y-auto px-6 pb-6 pt-1">
+    <div class="max-w-[1220px] mx-auto space-y-5">
+      <div class="flex items-center justify-between gap-4 flex-wrap">
+        <div
+          class="inline-flex items-center gap-1 p-1.5 rounded-full border backdrop-blur-xl shadow-sm"
+          style="background: var(--bg-surface); border-color: var(--border-subtle);"
+        >
+          <button
+            v-for="t in tabs"
+            :key="t.id"
+            @click="category = t.id; loadNews(false)"
+            class="h-8 px-4 rounded-full text-xs font-medium transition hover:bg-[var(--bg-hover)]"
+            :style="category === t.id
+              ? { background: 'var(--bg-active)', color: 'var(--accent)', fontWeight: 600 }
+              : { color: 'var(--text-secondary)' }"
+          >{{ t.label }}</button>
         </div>
 
         <div class="flex items-center gap-2">
@@ -70,30 +77,18 @@ onMounted(() => loadNews(false))
             v-model="newRssUrl"
             @keyup.enter="addRss"
             placeholder="添加自定义 RSS (https://...)"
-            class="field-control w-56 px-3 text-xs"
+            class="field-control w-56 px-3.5 text-xs"
           />
-          <button @click="addRss" class="btn-secondary h-[34px] px-3 text-xs flex items-center gap-1">
+          <button @click="addRss" class="btn-secondary h-[38px] px-4 text-xs flex items-center gap-1">
             <Plus class="w-3.5 h-3.5" /> 订阅
           </button>
-          <button @click="loadNews(true)" :disabled="loading" class="btn-secondary h-[34px] px-3 text-xs flex items-center gap-1.5">
+          <button @click="loadNews(true)" :disabled="loading" class="btn-secondary h-[38px] px-4 text-xs flex items-center gap-1.5">
             <RefreshCw class="w-3.5 h-3.5" :class="loading ? 'animate-spin' : ''" /> 刷新
           </button>
         </div>
       </div>
 
-      <div class="flex gap-1.5">
-        <button
-          v-for="t in tabs"
-          :key="t.id"
-          @click="category = t.id; loadNews(false)"
-          class="px-3 py-1.5 rounded-md text-xs font-medium border transition"
-          :style="category === t.id
-            ? { background: 'var(--bg-active)', borderColor: 'var(--accent)', color: 'var(--accent)', fontWeight: 600 }
-            : { background: 'var(--bg-surface)', borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }"
-        >{{ t.label }}</button>
-      </div>
-
-      <div v-if="warnings.length" class="p-3 rounded-lg border text-xs" style="background: rgba(245,158,11,0.08); border-color: rgba(245,158,11,0.3); color: #b45309;">
+      <div v-if="warnings.length" class="p-3.5 rounded-2xl border text-xs" style="background: rgba(245,158,11,0.09); border-color: rgba(245,158,11,0.3); color: #b45309;">
         {{ warnings.join('；') }}
       </div>
 
@@ -101,18 +96,21 @@ onMounted(() => loadNews(false))
       <div
         v-if="headline"
         @click="openArticle(headline.url)"
-        class="surface-card overflow-hidden grid grid-cols-5 cursor-pointer transition hover:border-[var(--border-strong)]"
+        class="surface-card surface-card-lift overflow-hidden grid grid-cols-5 cursor-pointer"
       >
-        <div class="col-span-2 h-48" style="background: var(--bg-subtle);">
+        <div class="col-span-2 h-56" style="background: var(--bg-subtle);">
           <img v-if="headline.imageUrl" :src="headline.imageUrl" class="w-full h-full object-cover" />
         </div>
-        <div class="col-span-3 p-5 flex flex-col justify-between">
+        <div class="col-span-3 p-6 flex flex-col justify-between">
           <div>
-            <div class="text-[11px] font-semibold" style="color: var(--accent);">{{ headline.sourceName }} · {{ headline.publishedUtc?.slice(0, 10) }}</div>
-            <h3 class="text-base font-semibold mt-1.5">{{ headline.title }}</h3>
-            <p class="text-xs mt-2 leading-relaxed line-clamp-3" style="color: var(--text-secondary);">{{ headline.summary }}</p>
+            <div class="text-xs font-semibold flex items-center gap-1.5" style="color: var(--accent);">
+              <Newspaper class="w-3.5 h-3.5" />
+              <span>{{ headline.sourceName }} · {{ headline.publishedUtc?.slice(0, 10) }}</span>
+            </div>
+            <h3 class="text-xl font-bold mt-2 leading-snug">{{ headline.title }}</h3>
+            <p class="text-xs mt-2.5 leading-relaxed line-clamp-3" style="color: var(--text-secondary);">{{ headline.summary }}</p>
           </div>
-          <div class="text-xs flex items-center gap-1 mt-3 font-medium" style="color: var(--accent);">
+          <div class="text-xs flex items-center gap-1 mt-4 font-semibold" style="color: var(--accent);">
             <span>阅读原文</span>
             <ExternalLink class="w-3.5 h-3.5" />
           </div>
@@ -120,23 +118,23 @@ onMounted(() => loadNews(false))
       </div>
 
       <!-- Magazine Cards -->
-      <div class="grid grid-cols-3 gap-3.5">
+      <div class="grid grid-cols-3 gap-4">
         <div
           v-for="item in restItems"
           :key="item.id"
           @click="openArticle(item.url)"
-          class="surface-card overflow-hidden cursor-pointer transition hover:border-[var(--border-strong)] flex flex-col"
+          class="surface-card surface-card-lift overflow-hidden cursor-pointer flex flex-col"
         >
-          <div v-if="item.imageUrl" class="h-32 overflow-hidden" style="background: var(--bg-subtle);">
+          <div v-if="item.imageUrl" class="h-36 overflow-hidden" style="background: var(--bg-subtle);">
             <img :src="item.imageUrl" class="w-full h-full object-cover" />
           </div>
-          <div class="p-4 flex-1 flex flex-col justify-between gap-2">
+          <div class="p-4 flex-1 flex flex-col justify-between gap-2.5">
             <div>
               <div class="text-[10.5px]" style="color: var(--text-muted);">{{ item.sourceName }} · {{ item.publishedUtc?.slice(0, 10) }}</div>
-              <div class="font-semibold text-xs mt-1 line-clamp-2">{{ item.title }}</div>
-              <p class="text-[11.5px] mt-1.5 line-clamp-2" style="color: var(--text-secondary);">{{ item.summary }}</p>
+              <div class="font-bold text-sm mt-1 line-clamp-2 leading-snug">{{ item.title }}</div>
+              <p class="text-xs mt-1.5 line-clamp-2" style="color: var(--text-secondary);">{{ item.summary }}</p>
             </div>
-            <div class="text-[11px] flex items-center gap-1 pt-2 font-medium" style="color: var(--accent);">
+            <div class="text-[11px] flex items-center gap-1 pt-2 font-semibold" style="color: var(--accent);">
               <span>前往查看</span>
               <ExternalLink class="w-3 h-3" />
             </div>

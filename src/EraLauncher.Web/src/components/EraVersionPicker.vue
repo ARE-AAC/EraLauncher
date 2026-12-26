@@ -50,35 +50,35 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDocClick))
 
 <template>
   <div ref="rootRef" class="relative w-full">
-    <div class="field-control w-full px-2.5 flex items-center gap-1.5">
+    <div class="field-control w-full px-3.5 flex items-center gap-1.5">
       <input
         :value="modelValue"
         @focus="open = true"
         @input="emit('update:modelValue', ($event.target as HTMLInputElement).value); open = true"
         @keyup.enter="open = false; emit('commit')"
-        :placeholder="placeholder || '全部版本（支持输入或下拉选全部正式版）'"
+        :placeholder="placeholder || '全部版本（支持输入或下拉选 100+ 正式版）'"
         class="flex-1 min-w-0 bg-transparent text-xs outline-none"
         style="color: var(--text-primary);"
       />
-      <button v-if="modelValue" type="button" @click="clearVal" class="p-0.5 rounded hover:bg-black/10 opacity-60">
+      <button v-if="modelValue" type="button" @click="clearVal" class="p-1 rounded-full hover:bg-[var(--bg-hover)] opacity-60">
         <X class="w-3 h-3" />
       </button>
       <button type="button" @click="open = !open" class="p-0.5 opacity-60">
-        <ChevronDown class="w-3.5 h-3.5 transition-transform" :class="open ? 'rotate-180' : ''" />
+        <ChevronDown class="w-3.5 h-3.5 transition-transform duration-200" :class="open ? 'rotate-180' : ''" />
       </button>
     </div>
 
     <div
       v-if="open"
-      class="popover-panel absolute left-0 right-0 top-[38px] z-50 p-2 space-y-2"
+      class="popover-panel absolute left-0 right-0 top-[44px] z-50 p-3 space-y-2.5"
     >
       <div>
-        <div class="text-[10.5px] font-semibold px-1 pb-1" style="color: var(--text-muted);">常用热门版本</div>
-        <div class="flex flex-wrap gap-1">
+        <div class="text-[10.5px] font-semibold px-1 pb-1.5" style="color: var(--text-muted);">常用热门版本</div>
+        <div class="flex flex-wrap gap-1.5">
           <button
             type="button"
             @click="pick('')"
-            class="px-2 py-0.5 rounded text-[11px] font-medium border transition"
+            class="px-2.5 py-1 rounded-full text-[11px] font-medium border transition"
             :style="!modelValue
               ? { background: 'var(--bg-active)', borderColor: 'var(--accent)', color: 'var(--accent)' }
               : { background: 'var(--bg-subtle)', borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }"
@@ -88,7 +88,7 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDocClick))
             :key="qv"
             type="button"
             @click="pick(qv)"
-            class="px-2 py-0.5 rounded text-[11px] font-medium border transition"
+            class="px-2.5 py-1 rounded-full text-[11px] font-medium border transition"
             :style="modelValue === qv
               ? { background: 'var(--bg-active)', borderColor: 'var(--accent)', color: 'var(--accent)' }
               : { background: 'var(--bg-subtle)', borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }"
@@ -96,8 +96,8 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDocClick))
         </div>
       </div>
 
-      <div class="border-t pt-1.5" style="border-color: var(--border-subtle);">
-        <div class="text-[10.5px] font-semibold px-1 pb-1" style="color: var(--text-muted);">
+      <div class="border-t pt-2" style="border-color: var(--border-subtle);">
+        <div class="text-[10.5px] font-semibold px-1 pb-1.5" style="color: var(--text-muted);">
           全部官方正式版（共 {{ filteredVersions.length }} 个）
         </div>
         <div class="max-h-52 overflow-y-auto grid grid-cols-3 gap-1 pr-0.5">
@@ -106,7 +106,7 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDocClick))
             :key="v"
             type="button"
             @click="pick(v)"
-            class="px-2 py-1 rounded text-xs flex items-center justify-between transition hover:bg-[var(--bg-hover)]"
+            class="px-2.5 py-1.5 rounded-xl text-xs flex items-center justify-between transition hover:bg-[var(--bg-hover)]"
             :style="modelValue === v
               ? { background: 'var(--bg-active)', color: 'var(--accent)', fontWeight: 600 }
               : { color: 'var(--text-primary)' }"

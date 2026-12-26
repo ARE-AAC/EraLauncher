@@ -62,7 +62,7 @@ public sealed class AppPathsTests : IDisposable
 
         var initial = await store.LoadAsync();
         Assert.Equal("light", initial.ThemeMode);
-        Assert.Equal("paper", initial.ThemePreset);
+        Assert.Equal("starlight", initial.ThemePreset);
         Assert.True(initial.AutoTranslateShaders);
 
         var updated = initial with
