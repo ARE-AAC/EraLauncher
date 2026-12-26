@@ -17,12 +17,12 @@ public abstract class PackFixture : IDisposable
         public readonly Dictionary<string, byte[]> Data = new();
         public readonly List<string> Calls = [];
         public Action<string>? Trigger;
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var url = request.RequestUri!.AbsoluteUri;
             Calls.Add(url);
             Trigger?.Invoke(url);
-            ct.ThrowIfCancellationRequested();
+            cancellationToken.ThrowIfCancellationRequested();
             return Task.FromResult(Data.TryGetValue(url, out var bytes)
                 ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) }
                 : new HttpResponseMessage(HttpStatusCode.NotFound));
@@ -104,6 +104,7 @@ public abstract class PackFixture : IDisposable
     }
     public void Dispose()
     {
+        GC.SuppressFinalize(this);
         Client.Dispose();
         Directory.Delete(Root, true);
     }

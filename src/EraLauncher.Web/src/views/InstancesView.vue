@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { errorMessage } from '../api/bridge'
+import { instancesApi } from '../api/instances'
 import PackUpdatesPanel from '../components/PackUpdatesPanel.vue'
 import DlcPanel from '../components/DlcPanel.vue'
 import CreatorPanel from '../components/CreatorPanel.vue'
@@ -6,7 +8,6 @@ import ModLocalization from '../components/ModLocalization.vue'
 import { ref } from 'vue'
 import { Plus, FolderOpen, Trash2, Play, Share2, AlertTriangle, Layers } from 'lucide-vue-next'
 import { useAppStore } from '../stores/appStore'
-import { bridge } from '../api/bridge'
 import EraSelect, { type SelectOptionGroup } from '../components/EraSelect.vue'
 import EraVersionPicker from '../components/EraVersionPicker.vue'
 
@@ -36,7 +37,7 @@ const loaderGroups: SelectOptionGroup[] = [
 async function createInstance() {
   if (!newName.value.trim()) return
   try {
-    const inst = await bridge.call<any>('instances.create', {
+    const inst = await instancesApi.create({
       name: newName.value.trim(),
       mcVersion: newMcVersion.value.trim(),
       loaderType: newLoader.value,
@@ -48,13 +49,13 @@ async function createInstance() {
     showCreate.value = false
     newName.value = ''
     store.showNotice(`已创建实例「${inst.name}」`, 'success')
-  } catch (e: any) {
-    store.showNotice(e.message || '创建失败', 'error')
+  } catch (e) {
+    store.showNotice(errorMessage(e) || '创建失败', 'error')
   }
 }
 
 async function removeInstance(id: string, isExternal: boolean) {
-  await bridge.call('instances.delete', { id, deleteDiskFiles: false })
+  await instancesApi.delete({ id, deleteDiskFiles: false })
   await store.reloadInstances()
   store.showNotice(isExternal ? '已取消纳管（未删除磁盘原目录）' : '已移除实例索引', 'info')
 }
@@ -107,7 +108,7 @@ async function removeInstance(id: string, isExternal: boolean) {
         </div>
         <div class="col-span-2 space-y-1.5">
           <label class="text-[11px]" style="color: var(--text-muted);">加载器</label>
-          <EraSelect :model-value="newLoader" :groups="loaderGroups" @update:model-value="newLoader = $event as any; newLoaderVersion = ''" />
+          <EraSelect :model-value="newLoader" :groups="loaderGroups" @update:model-value="newLoader = $event as typeof newLoader; newLoaderVersion = ''" />
         </div>
         <div class="col-span-2 space-y-1.5">
           <label class="text-[11px]" style="color: var(--text-muted);">加载器版本（留空自动）</label>

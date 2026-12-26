@@ -88,7 +88,7 @@ public sealed class PackPublisherService(IModHashLookup? lookup = null)
         var matches = r.Modrinth && lookup != null
             ? await lookup.ResolveBatchAsync(files.Where(x => x.Key.StartsWith("mods/", StringComparison.OrdinalIgnoreCase)
                 && x.Key.EndsWith(".jar", StringComparison.OrdinalIgnoreCase)).Select(x => x.Value), ct)
-            : new Dictionary<string, RemoteModMatch>();
+            : null;
         var stage = output + "." + Guid.NewGuid().ToString("N") + ".tmp";
         var entries = new List<PackFile>();
         var added = new List<string>();
@@ -107,7 +107,7 @@ public sealed class PackPublisherService(IModHashLookup? lookup = null)
                 var mode = Personal(path) ? "seed-only" : "managed";
                 string url;
                 string[]? mirrors = null;
-                if (matches.TryGetValue(file, out var match) && new Uri(Https(match.DownloadUrl)).Host == "cdn.modrinth.com")
+                if (matches != null && matches.TryGetValue(file, out var match) && new Uri(Https(match.DownloadUrl)).Host == "cdn.modrinth.com")
                 {
                     url = match.DownloadUrl;
                     hits++;
@@ -142,6 +142,7 @@ public sealed class PackPublisherService(IModHashLookup? lookup = null)
         finally { if (Directory.Exists(stage)) Directory.Delete(stage, true); }
     }
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1822", Justification = "Preserve the existing public API for callers.")]
     public PublishReport BuildDlc(PublishRequest r, Action<PackProgress>? progress = null, CancellationToken ct = default)
     {
         var (source, output, prefix) = Prepare(r, true);

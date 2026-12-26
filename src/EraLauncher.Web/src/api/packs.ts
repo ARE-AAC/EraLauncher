@@ -1,64 +1,42 @@
-import { bridge } from './bridge'
+import type { FeaturedPack } from './packTypes'
+import { bridge, endpoint } from './bridge'
 
-export interface UpdatePlan {
-  instanceId: string
-  name: string
-  currentVersion?: string
-  version: string
-  mcVersion: string
-  loaderType: string
-  loaderVersion?: string
-  changelog: string
-  hasUpdate: boolean
-  toAdd: string[]
-  toUpdate: string[]
-  toRemove: string[]
-  skippedUserModified: string[]
-  downloadBytes: number
-  savedBytes: number
-  fingerprint: string
+export const packUpdateApi = {
+  cancel: endpoint('packUpdate.cancel'),
+  check: endpoint('packUpdate.check'),
+  apply: endpoint('packUpdate.apply'),
+  featured: endpoint('packUpdate.featured'),
+  bind: endpoint('packUpdate.bind'),
+  unbind: endpoint('packUpdate.unbind'),
+  rollback: endpoint('packUpdate.rollback'),
+  installFromManifest: endpoint('packUpdate.installFromManifest'),
+  listBackups: endpoint('packUpdate.listBackups'),
 }
-export interface Backup { id: string; version: string; targetVersion: string; createdAt: string }
-export interface DlcItem {
-  id: string; name: string; summary: string; tier: number; version: string
-  sizeBytes: number; tags?: string[]; requiresPackMinVersion?: string; conflictsWith?: string[]
+
+export const packPublishApi = {
+  buildManifest: endpoint('packPublish.buildManifest'),
+  buildDlc: endpoint('packPublish.buildDlc'),
 }
-export interface DlcEntry { item: DlcItem; enabled: boolean; worlds: string[]; mounts: {path:string; mode:number}[] }
-export interface DlcOverview { catalog: DlcItem[]; installed: DlcEntry[]; worlds: string[]; vault: string[] }
-export interface PublishReport {
-  directory: string; manifest: string; bundle: string; sha256: string; added: string[]; updated: string[]
-  removed: string[]; privateSkipped: number; publicHits: number; uploadFiles: number
+
+export const dlcApi = {
+  list: endpoint('dlc.list'),
+  syncCatalog: endpoint('dlc.syncCatalog'),
+  bindSave: endpoint('dlc.bindSave'),
+  enable: endpoint('dlc.enable'),
+  disable: endpoint('dlc.disable'),
+  listVault: endpoint('dlc.listVault'),
 }
-export interface FeaturedPack {
-  id: string
-  name: string
-  subtitle: string
-  description: string
-  author: string
-  version: string
-  mcVersion: string
-  loaderType: string
-  loaderVersion?: string | null
-  modCount: number
-  recommendedMemoryGb: number
-  source: string
-  homepageUrl?: string | null
-  coverImageUrl?: string | null
-  badge?: string | null
-  tags?: string[] | null
-}
-export interface FeaturedPackCatalog {
-  schemaVersion: number
-  updatedAt: string
-  packs: FeaturedPack[]
-}
+
+export type * from './packTypes'
+
 export async function fetchFeaturedPacks(forceRefresh = false): Promise<FeaturedPack[]> {
   if (!bridge.isHostAvailable) return []
-  const res = await bridge.call<FeaturedPackCatalog>('packUpdate.featured', { forceRefresh })
+  const res = await packUpdateApi.featured({ forceRefresh })
   return res?.packs || []
 }
 export async function checkPack(instanceId: string) {
-  const plan = await bridge.call<UpdatePlan>('packUpdate.check', { instanceId })
+  const plan = await packUpdateApi.check({ instanceId })
+  if (!('fingerprint' in plan)) throw new Error('未收到完整差量计划')
   return { ...plan, instanceId }
 }
 export function bytes(value: number) {

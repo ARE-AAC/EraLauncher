@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { errorMessage } from '../api/bridge'
+import { dialogApi } from '../api/app'
+import { skinsApi } from '../api/accounts'
 import { onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import * as skinview3d from 'skinview3d'
 import { Upload, Footprints, Pause, Search, Shirt } from 'lucide-vue-next'
@@ -56,7 +59,7 @@ function applyTexture() {
 async function toggleArmModel() {
   armModel.value = armModel.value === 'classic' ? 'slim' : 'classic'
   if (store.activeAccount && bridge.isHostAvailable) {
-    await bridge.call('skins.setModel', { accountId: store.activeAccount.id, model: armModel.value }).catch(() => {})
+    await skinsApi.setModel({ accountId: store.activeAccount.id, model: armModel.value }).catch(() => {})
     await store.reloadAccounts()
   }
 }
@@ -71,13 +74,13 @@ function toggleAnimation() {
 async function importLocalPng() {
   if (!store.activeAccount) return
   try {
-    const picked = await bridge.call<{ path: string | null }>('dialog.pickFile', {
+    const picked = await dialogApi.pickFile({
       title: '选择 Minecraft 皮肤图片 (PNG)',
       filter: 'PNG 皮肤图片|*.png'
     })
     if (!picked.path) return
     busy.value = true
-    const res = await bridge.call<any>('skins.importLocal', {
+    const res = await skinsApi.importLocal({
       accountId: store.activeAccount.id,
       pngPath: picked.path,
       model: armModel.value
@@ -88,8 +91,8 @@ async function importLocalPng() {
     }
     store.activeSkinDataUrl = res.dataUrl
     store.showNotice('已应用本地皮肤', 'success')
-  } catch (e: any) {
-    store.showNotice(e.message || '换肤失败', 'error')
+  } catch (e) {
+    store.showNotice(errorMessage(e) || '换肤失败', 'error')
   } finally {
     busy.value = false
   }
@@ -99,7 +102,7 @@ async function fetchOnlineSkin() {
   if (!store.activeAccount || !lookupName.value.trim()) return
   busy.value = true
   try {
-    const res = await bridge.call<any>('skins.fetchByName', {
+    const res = await skinsApi.fetchByName({
       accountId: store.activeAccount.id,
       username: lookupName.value.trim()
     })
@@ -111,8 +114,8 @@ async function fetchOnlineSkin() {
     store.activeSkinDataUrl = res.dataUrl
     showQuickSearch.value = false
     store.showNotice(`已套用「${lookupName.value.trim()}」的皮肤`, 'success')
-  } catch (e: any) {
-    store.showNotice(e.message || '获取在线皮肤失败', 'error')
+  } catch (e) {
+    store.showNotice(errorMessage(e) || '获取在线皮肤失败', 'error')
   } finally {
     busy.value = false
   }

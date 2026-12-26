@@ -1,9 +1,10 @@
-﻿using System.IO;
+using System.IO;
 using System.Threading;
 using System.Windows;
 
 namespace EraLauncher.Host;
 
+[System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1001", Justification = "WPF releases the mutex in OnExit.")]
 public partial class App : Application
 {
     private Mutex? _singleInstanceMutex;

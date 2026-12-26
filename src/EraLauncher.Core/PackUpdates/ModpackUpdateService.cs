@@ -12,7 +12,7 @@ public sealed class ModpackUpdateService(AppPaths paths, ConfigStore config, Ins
     private static string Book(string game) => At(game, ".era-pack/ledger.json");
     private static string Pending(string game) => At(game, ".era-pack/pending.json");
     private static string Backup(string game, string id) => At(game, ".era-backups/" + Segment(id));
-    private static string Stamp(string version) => Token(version) + "-" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fffffff");
+    private static string Stamp(string version) => Token(version) + "-" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fffffff", System.Globalization.CultureInfo.InvariantCulture);
     private async Task<EraInstance> Get(string id, CancellationToken ct)
     {
         var inst = await instances.GetAsync(id, ct) ?? throw new KeyNotFoundException("实例不存在。");
@@ -52,7 +52,7 @@ public sealed class ModpackUpdateService(AppPaths paths, ConfigStore config, Ins
         return m with { Files = files.ToArray() };
     }
 
-    private async Task<T> Locked<T>(Func<Task<T>> action, CancellationToken ct)
+    private static async Task<T> Locked<T>(Func<Task<T>> action, CancellationToken ct)
     {
         await Gate.WaitAsync(ct);
         try { return await action(); }

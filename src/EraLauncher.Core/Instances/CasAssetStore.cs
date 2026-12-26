@@ -61,7 +61,9 @@ public sealed class CasAssetStore
 
     public async Task<string> PutBytesAsync(byte[] data, CancellationToken ct = default)
     {
+#pragma warning disable CA5350 // Existing Mojang/Modrinth checksum or cache identifier; not a trust boundary
         var sha1 = Convert.ToHexString(SHA1.HashData(data)).ToLowerInvariant();
+#pragma warning restore CA5350
         var objPath = GetObjectPath(sha1);
         Directory.CreateDirectory(Path.GetDirectoryName(objPath)!);
 
@@ -116,7 +118,9 @@ public sealed class CasAssetStore
     public static async Task<string> ComputeSha1Async(string filePath, CancellationToken ct = default)
     {
         await using var stream = File.OpenRead(filePath);
+#pragma warning disable CA5350 // Existing Mojang/Modrinth checksum or cache identifier; not a trust boundary
         var hash = await SHA1.HashDataAsync(stream, ct);
+#pragma warning restore CA5350
         return Convert.ToHexString(hash).ToLowerInvariant();
     }
 

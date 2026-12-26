@@ -1,14 +1,16 @@
 <script setup lang="ts">
+import type { ServerStatus } from '../api/contracts'
+import { errorMessage } from '../api/bridge'
+import { appApi } from '../api/app'
+import { launchApi } from '../api/instances'
+import { terracottaApi } from '../api/multiplayer'
 import { ref, onMounted, onBeforeUnmount, computed } from 'vue'
-import {
-  Globe, Download, Radio, LogIn, Copy, Check, RefreshCw, Play,
-  Users, RotateCcw, AlertCircle, ExternalLink, Power
-} from 'lucide-vue-next'
+import { Download, Radio, LogIn, Copy, Check, RefreshCw, Play, Users, RotateCcw, AlertCircle, ExternalLink, Power } from 'lucide-vue-next'
 import { bridge } from '../api/bridge'
 import { useAppStore } from '../stores/appStore'
 
 const store = useAppStore()
-const status = ref<any>({
+const status = ref<ServerStatus>({
   binaryInstalled: false,
   daemonRunning: false,
   state: 'stopped',
@@ -40,16 +42,16 @@ const stateLabel = computed(() => {
 
 async function refreshStatus() {
   if (!bridge.isHostAvailable) return
-  try { status.value = await bridge.call('terracotta.status') } catch {}
+  try { status.value = await terracottaApi.status() } catch {}
 }
 
 async function installCore() {
   busy.value = true
   try {
-    status.value = await bridge.call('terracotta.install')
+    status.value = await terracottaApi.install()
     store.showNotice('陶瓦联机核心 v0.4.2 下载安装完成', 'success')
-  } catch (e: any) {
-    store.showNotice(e.message || '下载陶瓦核心失败', 'error')
+  } catch (e) {
+    store.showNotice(errorMessage(e) || '下载陶瓦核心失败', 'error')
   } finally {
     busy.value = false
     store.taskProgress = null
@@ -59,12 +61,12 @@ async function installCore() {
 async function createHostRoom() {
   busy.value = true
   try {
-    status.value = await bridge.call('terracotta.host', {
+    status.value = await terracottaApi.host({
       playerName: store.activeAccount?.username || 'EraPlayer'
     })
     store.showNotice('已进入开房扫描模式，请在游戏存档内点击「对局域网开放」', 'info')
-  } catch (e: any) {
-    store.showNotice(e.message || '创建房间失败', 'error')
+  } catch (e) {
+    store.showNotice(errorMessage(e) || '创建房间失败', 'error')
   } finally {
     busy.value = false
   }
@@ -78,12 +80,12 @@ async function joinFriendRoom() {
   }
   busy.value = true
   try {
-    status.value = await bridge.call('terracotta.join', {
+    status.value = await terracottaApi.join({
       roomCode: code,
       playerName: store.activeAccount?.username || 'EraPlayer'
     })
-  } catch (e: any) {
-    store.showNotice(e.message || '加入房间失败', 'error')
+  } catch (e) {
+    store.showNotice(errorMessage(e) || '加入房间失败', 'error')
   } finally {
     busy.value = false
   }
@@ -91,11 +93,11 @@ async function joinFriendRoom() {
 
 async function leaveRoom() {
   busy.value = true
-  try { status.value = await bridge.call('terracotta.idle') } finally { busy.value = false }
+  try { status.value = await terracottaApi.idle() } finally { busy.value = false }
 }
 
 async function shutdownCore() {
-  await bridge.call('terracotta.shutdown').catch(() => {})
+  await terracottaApi.shutdown().catch(() => {})
   await refreshStatus()
 }
 
@@ -114,19 +116,19 @@ async function launchDirectToRoom() {
     return
   }
   try {
-    await bridge.call('launch.start', {
+    await launchApi.start({
       instanceId: store.activeInstance.id,
       accountId: store.activeAccount.id,
       server: status.value.guestJoinUrl
     })
     store.showNotice(`正在启动游戏并直连房间 ${status.value.guestJoinUrl}`, 'success')
-  } catch (e: any) {
-    store.showNotice(e.message || '启动直连失败', 'error')
+  } catch (e) {
+    store.showNotice(errorMessage(e) || '启动直连失败', 'error')
   }
 }
 
 async function openRepo() {
-  await bridge.call('app.openExternalUrl', { url: 'https://github.com/burningtnt/Terracotta' }).catch(() => {})
+  await appApi.openExternalUrl({ url: 'https://github.com/burningtnt/Terracotta' }).catch(() => {})
 }
 
 onMounted(async () => {

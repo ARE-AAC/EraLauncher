@@ -58,7 +58,7 @@ public sealed class RpcTests : PackFixture
         await Call("dlc.enable", new { instanceId, dlcId });
         Put(game, "saves/test/level.dat", "data");
         await Call("dlc.bindSave", new { instanceId, dlcId, world = "test" });
-        await Call("dlc.disable", new { instanceId, dlcId, worlds = new[] {"test"} });
+        await Call("dlc.disable", new { instanceId, dlcId, worlds = new List<string> {"test"} });
         Assert.Equal("world/test", (await Call("dlc.listVault", new { instanceId }))[0].GetString());
 
         var publish = new { input = game, output = Path.Combine(Root,"publication"), baseUrl = "https://fixtures.test/",

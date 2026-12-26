@@ -31,12 +31,7 @@ public sealed record NewsFeedResponse
 
 public sealed class NewsService
 {
-    private static readonly JsonSerializerOptions JsonOptions = new()
-    {
-        WriteIndented = true,
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
-    };
+    private static readonly JsonSerializerOptions JsonOptions = EraJson.File;
 
     private static readonly TimeSpan CacheTtl = TimeSpan.FromMinutes(30);
 
@@ -262,7 +257,9 @@ public sealed class NewsService
 
                 batch.Add(new NewsItem
                 {
+#pragma warning disable CA5350 // Existing Mojang/Modrinth checksum or cache identifier; not a trust boundary
                     Id = "rss-" + Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(Encoding.UTF8.GetBytes(link + title)))[..12],
+#pragma warning restore CA5350
                     Title = title,
                     Summary = desc,
                     Category = "rss",

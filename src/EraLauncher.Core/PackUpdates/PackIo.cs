@@ -13,8 +13,7 @@ internal static class PackIo
     // The ledger and DLC mounts share a namespace. Their commits must never overlap.
     internal static readonly SemaphoreSlim Gate = new(1, 1);
     internal static readonly StringComparer Names = StringComparer.OrdinalIgnoreCase;
-    internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
-        { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+    internal static readonly JsonSerializerOptions Json = EraJson.File;
     internal static string Encode<T>(T value) => JsonSerializer.Serialize(value, Json);
     internal static T Decode<T>(string text) => JsonSerializer.Deserialize<T>(text, Json)
         ?? throw new InvalidDataException("清单内容为空。");
@@ -94,13 +93,7 @@ internal static class PackIo
         }
     }
 
-    internal static string Https(string url)
-    {
-        if (string.IsNullOrWhiteSpace(url) || !Uri.TryCreate(url, UriKind.Absolute, out var uri) ||
-            uri.Scheme != Uri.UriSchemeHttps || string.IsNullOrWhiteSpace(uri.Host) || uri.UserInfo.Length > 0)
-            throw new InvalidDataException("下载地址必须为 HTTPS，且不得包含账户信息。");
-        return uri.AbsoluteUri;
-    }
+    internal static string Https(string url) => MirrorPolicy.Https(url);
 
     internal static string Source(string raw)
     {
@@ -127,65 +120,11 @@ internal sealed class PackTransport(AppPaths paths, ConfigStore config, HttpClie
         return File.Exists(path) && new FileInfo(path).Length == size && PackIo.Hash(path) == digest ? path : null;
     }
 
-    private async Task<T> Fetch<T>(string url, string[]? mirrors, Func<HttpResponseMessage, CancellationToken, Task<T>> read,
-        CancellationToken ct)
+    internal async Task<T> Document<T>(string url, Func<T, T> validate, CancellationToken ct)
     {
         var cfg = await config.LoadAsync(ct);
-        var primary = PackIo.Https(url);
-        var candidates = new List<string>();
-        if (cfg.MirrorSource != "official")
-        {
-            if (new Uri(primary).Host is "github.com" or "raw.githubusercontent.com")
-                candidates.Add("https://gh-proxy.com/" + primary);
-            candidates.AddRange((mirrors ?? []).Select(PackIo.Https));
-        }
-        candidates.Add(primary);
-        Exception? last = null;
-        foreach (var candidate in candidates.Distinct())
-        {
-            ct.ThrowIfCancellationRequested();
-            try
-            {
-                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                timeout.CancelAfter(TimeSpan.FromSeconds(Math.Clamp(cfg.DownloadTimeoutSec, 5, 300)));
-                using var request = new HttpRequestMessage(HttpMethod.Get, candidate);
-                request.Headers.UserAgent.ParseAdd("EraLauncher/0.5");
-                using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
-                response.EnsureSuccessStatusCode();
-                PackIo.Https(response.RequestMessage?.RequestUri?.AbsoluteUri ?? candidate);
-                timeout.CancelAfter(Timeout.Infinite);
-                return await read(response, ct);
-            }
-            catch (Exception ex) when (!ct.IsCancellationRequested && ex is HttpRequestException or IOException
-                or InvalidDataException or JsonException or OperationCanceledException) { last = ex; }
-        }
-        throw new InvalidDataException("下载或校验失败：" + last?.Message, last);
-    }
-
-    internal Task<T> Document<T>(string url, Func<T, T> validate, CancellationToken ct) =>
-        Fetch(url, null, async (r, token) =>
-        {
-            using var bytes = new MemoryStream();
-            await Transfer(r, bytes, 16 << 20, null, token);
-            bytes.Position = 0;
-            return validate(JsonSerializer.Deserialize<T>(bytes, PackIo.Json) ?? throw new InvalidDataException("清单为空。"));
-        }, ct);
-
-    private static async Task Transfer(HttpResponseMessage response, Stream output, long limit, Action<long>? progress, CancellationToken ct)
-    {
-        if (response.Content.Headers.ContentLength > limit) throw new InvalidDataException("下载文件超出声明大小。");
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        timeout.CancelAfter(TimeSpan.FromSeconds(90));
-        await using var input = await response.Content.ReadAsStreamAsync(timeout.Token);
-        var buffer = new byte[131072];
-        long size = 0;
-        while (await input.ReadAsync(buffer, timeout.Token) is int n && n > 0)
-        {
-            if ((size += n) > limit) throw new InvalidDataException("下载文件超出声明大小。");
-            timeout.CancelAfter(TimeSpan.FromSeconds(90));
-            await output.WriteAsync(buffer.AsMemory(0, n), ct);
-            progress?.Invoke(size);
-        }
+        return await new ResilientDownloadClient(http, cfg.DownloadTimeoutSec).DocumentAsync(
+            MirrorPolicy.Sources(url, cfg.MirrorSource), text => validate(EraJson.Read<T>(text)), ct);
     }
 
     internal async Task<string> Acquire(PackFile file, string temp, Action<long>? progress, CancellationToken ct)
@@ -194,14 +133,10 @@ internal sealed class PackTransport(AppPaths paths, ConfigStore config, HttpClie
         if (Cached(hash, file.SizeBytes) is { } cached) return cached;
         Directory.CreateDirectory(temp);
         var dest = PackIo.At(temp, hash);
-        await Fetch(file.Url, file.MirrorUrls, async (response, token) =>
-        {
-            await using (var stream = new FileStream(dest, FileMode.Create, FileAccess.Write, FileShare.None, 131072, true))
-                await Transfer(response, stream, file.SizeBytes, progress, token);
-            if (new FileInfo(dest).Length != file.SizeBytes || PackIo.Hash(dest) != hash)
-                throw new InvalidDataException("文件大小或 SHA-256 不匹配：" + file.Path);
-            return true;
-        }, ct);
+        var cfg = await config.LoadAsync(ct);
+        var urls = MirrorPolicy.Sources(file.Url, cfg.MirrorSource, file.MirrorUrls);
+        await new ResilientDownloadClient(http, cfg.DownloadTimeoutSec).DownloadAsync(
+            urls.Select(url => ("整合包", url)).ToArray(), hash, dest, file.SizeBytes, 1, (_, _) => { }, ct, file.SizeBytes, progress);
         var sha1 = await _cas.PutFileAsync(dest, ct);
         var path = _cas.GetObjectPath(sha1);
         if (PackIo.Hash(path) != hash) return dest;

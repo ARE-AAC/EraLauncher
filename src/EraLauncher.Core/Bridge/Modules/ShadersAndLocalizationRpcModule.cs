@@ -1,12 +1,24 @@
+using System.Diagnostics;
 using System.Text.Json;
-using EraLauncher.Core.Instances;
+using EraLauncher.Core.Composition;
 using EraLauncher.Core.Localization;
 using EraLauncher.Core.Shaders;
 
-namespace EraLauncher.Core.Bridge;
+namespace EraLauncher.Core.Bridge.Modules;
 
-public sealed partial class RpcDispatcher
+internal sealed class ShadersAndLocalizationRpcModule : RpcModule
 {
+    internal ShadersAndLocalizationRpcModule(EraServices services) : base(services)
+    {
+        RegisterGroup(ExecuteShaderAsync,
+            "shaders.list", "shaders.inspect", "shaders.saveConfig",
+            "shaders.resetConfig", "shaders.setActive");
+        RegisterGroup(ExecuteLocalizationAsync,
+            "i18n.status", "i18n.cancel", "i18n.downloadModel",
+            "i18n.syncCommunity", "i18n.scanInstanceMods", "i18n.translateMod",
+            "i18n.translateInstanceMods", "i18n.translateShader");
+    }
+
     private readonly object _jobLock = new();
     private CancellationTokenSource? _job;
 
@@ -19,14 +31,11 @@ public sealed partial class RpcDispatcher
         }
     }
 
-    private async Task<EraInstance> InstanceAsync(JsonElement p, CancellationToken ct)
-        => await _instances.GetAsync(GetStr(p, "instanceId") ?? "", ct)
-            ?? throw new KeyNotFoundException("请先选择游戏实例。");
 
     private async Task<object> ExecuteShaderAsync(string method, JsonElement p, CancellationToken ct)
     {
         var game = (await InstanceAsync(p, ct)).GameDir;
-        var service = new ShaderConfigService(_paths);
+        var service = Services.Shaders;
         string name = GetStr(p, "name") ?? "";
         string? revision = GetStr(p, "revision");
         return method switch
@@ -46,8 +55,8 @@ public sealed partial class RpcDispatcher
     {
         if (method == "i18n.cancel")
             return new { cancelled = CancelLocalization() };
-        var cfg = await _config.LoadAsync(ct);
-        var manager = new ModelManager(_paths, _downloadHttp);
+        var cfg = await Services.Config.LoadAsync(ct);
+        var manager = Services.Models;
         var status = manager.Status(cfg);
         if (method == "i18n.status") return status;
         using var job = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -57,7 +66,7 @@ public sealed partial class RpcDispatcher
             _job = job;
         }
         void Progress(string stage, int percent, string? detail = null, TranslationProgress? counts = null)
-            => NotificationEmitted?.Invoke("task.progress", new { job = "i18n", stage, percent, detail, counts });
+            => Services.Emit("task.progress", new { job = "i18n", stage, percent, detail, counts });
         void Update(TranslationProgress t) => Progress("本地离线汉化", t.Processed * 99 / Math.Max(1, t.Total),
             $"Tier 1 命中 {t.Tier1} · Tier 2 已译 {t.Tier2} · 缓存 {t.Cached} · {t.Processed}/{t.Total}", t);
         try
@@ -68,7 +77,7 @@ public sealed partial class RpcDispatcher
                 return await manager.InstallAsync(cfg, (stage, percent, detail) => Progress(stage, percent, detail), token);
             var inst = await InstanceAsync(p, token);
             if (method == "i18n.scanInstanceMods") return NonDestructiveResourcePackWriter.Scan(inst.GameDir, token);
-            var catalog = new CommunityCatalog(_paths, _downloadHttp);
+            var catalog = Services.Community;
             if (method == "i18n.syncCommunity")
             {
                 var domains = NonDestructiveResourcePackWriter.Scan(inst.GameDir, token).Where(m => m.Missing > 0).Select(m => m.Domain);
@@ -78,7 +87,7 @@ public sealed partial class RpcDispatcher
             }
             using var sidecar = status.Ready ? new LlamaSidecar(status) : null;
             using var onCancel = token.Register(() => sidecar?.Stop());
-            var service = new LocalTranslationService(_paths, sidecar, catalog);
+            var service = Services.Translation(sidecar);
             string RequiredName() => GetStr(p, "name") ?? throw new ArgumentException("请选择需要翻译的资源。");
             return method switch
             {

@@ -212,7 +212,7 @@ public sealed class UpdateTests : PackFixture
         Mock.Data[asset] = Mock.Data[f.Url];
         Send(url, Publish("1", f with { Url = asset }));
         await Packs.InstallFromManifestAsync("owner/repo");
-        Assert.Equal(accelerated, Mock.Calls[0].StartsWith("https://gh-proxy.com/"));
+        Assert.Equal(accelerated, Mock.Calls[0].StartsWith("https://gh-proxy.com/", StringComparison.Ordinal));
         Assert.Equal(accelerated, Mock.Calls.Contains("https://gh-proxy.com/" + asset));
         Assert.Equal(asset, Mock.Calls.Last());
     }

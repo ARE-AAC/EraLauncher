@@ -81,8 +81,8 @@ public sealed record ExportOptions
     public string? PackName { get; init; }
     public string PackVersion { get; init; } = "1.0.0";
     public string Author { get; init; } = "EraLauncher User";
-    public bool IncludeSaves { get; init; } = false;
-    public bool IncludeVanillaRuntimeForPersonalBackup { get; init; } = false;
+    public bool IncludeSaves { get; init; }
+    public bool IncludeVanillaRuntimeForPersonalBackup { get; init; }
 }
 
 public sealed record ExportReport

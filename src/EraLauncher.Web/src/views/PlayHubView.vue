@@ -1,11 +1,14 @@
 <script setup lang="ts">
+import type { NewsItem } from '../api/contracts'
+import { errorMessage } from '../api/bridge'
+import { appApi, dialogApi } from '../api/app'
+import { instancesApi } from '../api/instances'
+import { newsApi } from '../api/multiplayer'
+import { packUpdateApi } from '../api/packs'
 import PackPlanModal from '../components/PackPlanModal.vue'
 import { checkPack, type UpdatePlan } from '../api/packs'
 import { onMounted, ref, computed, watch } from 'vue'
-import {
-  Play, FolderOpen, Share2, Download, User, ChevronRight, Globe,
-  Newspaper, ExternalLink, Plus, Layers, Terminal, AlertTriangle, PackagePlus, Sparkles, Compass
-} from 'lucide-vue-next'
+import { Play, FolderOpen, Share2, Download, User, ChevronRight, Globe, Newspaper, ExternalLink, Plus, Layers, Terminal, AlertTriangle, PackagePlus, Sparkles, Compass } from 'lucide-vue-next'
 import { useAppStore } from '../stores/appStore'
 import { bridge } from '../api/bridge'
 import SkinViewer3D from '../components/SkinViewer3D.vue'
@@ -14,7 +17,7 @@ import EraSelect, { type SelectOptionGroup } from '../components/EraSelect.vue'
 const emit = defineEmits<{ (e: 'open-accounts'): void; (e: 'open-import'): void; (e: 'open-export'): void }>()
 const store = useAppStore()
 const packPlan = ref<UpdatePlan>()
-const updateHint = ref<{currentVersion:string; version:string; hasUpdate:boolean}>()
+const updateHint = ref<{currentVersion?:string; version:string; hasUpdate:boolean}>()
 const checkingPack = ref(false)
 async function previewPack() {
   const id = store.activeInstance?.id
@@ -23,7 +26,7 @@ async function previewPack() {
   try {
     const data = await checkPack(id)
     if (store.activeInstance?.id === id) packPlan.value = data
-  } catch (e:any) { store.showNotice(e.message, 'error') }
+  } catch (e) { store.showNotice(errorMessage(e), 'error') }
   finally { checkingPack.value = false }
 }
 watch(() => [store.activeInstance?.id, store.activeInstance?.updateManifestUrl, store.activeInstance?.packVersion], async (_, __, cleanup) => {
@@ -34,11 +37,11 @@ watch(() => [store.activeInstance?.id, store.activeInstance?.updateManifestUrl, 
   let stale = false
   cleanup(() => { stale = true })
   try {
-    const result = await bridge.call('packUpdate.check', { instanceId:instance.id, summaryOnly:true })
+    const result = await packUpdateApi.check({ instanceId:instance.id, summaryOnly:true })
     if (!stale && result.hasUpdate) updateHint.value = result
   } catch { /* Manual checks in the instance panel show network errors. */ }
 }, { immediate: true })
-const recentNews = ref<any[]>([])
+const recentNews = ref<NewsItem[]>([])
 const failedImages = ref<Record<string, boolean>>({})
 const showLogs = ref(false)
 const tipIndex = ref(0)
@@ -73,32 +76,32 @@ const instanceSelectGroups = computed<SelectOptionGroup[]>(() => [
 
 async function openInstanceFolder() {
   if (!store.activeInstance) return
-  await bridge.call('instances.openFolder', { id: store.activeInstance.id }).catch(() => {})
+  await instancesApi.openFolder({ id: store.activeInstance.id }).catch(() => {})
 }
 
 async function pickFolderToAdopt() {
   try {
-    const picked = await bridge.call<{ path: string | null }>('dialog.pickFolder', {
+    const picked = await dialogApi.pickFolder({
       title: '选择已有的整合包或 .minecraft 根目录（零拷贝直接纳管）'
     })
     if (!picked.path) return
-    const inst = await bridge.call<any>('instances.adopt', { path: picked.path })
+    const inst = await instancesApi.adopt({ path: picked.path })
     await store.reloadInstances()
     await store.setActiveInstance(inst.id)
     store.showNotice(`已零拷贝纳管「${inst.name}」（${inst.modCount} 个 Mod）`, 'success')
-  } catch (e: any) {
-    store.showNotice(e.message || '未能识别该目录，可尝试「导入」压缩包', 'error')
+  } catch (e) {
+    store.showNotice(errorMessage(e) || '未能识别该目录，可尝试「导入」压缩包', 'error')
   }
 }
 
 async function openUrl(url: string) {
-  await bridge.call('app.openExternalUrl', { url }).catch(() => {})
+  await appApi.openExternalUrl({ url }).catch(() => {})
 }
 
 onMounted(async () => {
   if (!bridge.isHostAvailable) return
   try {
-    const res = await bridge.call<any>('news.feed', { category: 'all', forceRefresh: false })
+    const res = await newsApi.feed({ category: 'all', forceRefresh: false })
     recentNews.value = (res.items || []).slice(0, 4)
   } catch {}
 })

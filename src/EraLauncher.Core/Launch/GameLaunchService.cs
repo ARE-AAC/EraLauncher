@@ -14,26 +14,8 @@ using EraLauncher.Core.Instances;
 
 namespace EraLauncher.Core.Launch;
 
-public sealed record LaunchProgress(string Stage, double Percent, string? Detail = null);
-
-public sealed record LaunchOptions
-{
-    public string? QuickPlaySingleplayerWorld { get; init; }
-    public string? QuickPlayMultiplayerAddress { get; init; }
-    public string? OverrideJavaPath { get; init; }
-    public int? OverrideMemoryMb { get; init; }
-}
-
-public sealed record LaunchedGameHandle(int ProcessId, string InstanceId, string VersionId, DateTimeOffset StartedUtc);
-
 public sealed class GameLaunchService
 {
-    private static readonly string[] AuthlibMetadataEndpoints =
-    {
-        "https://bmclapi2.bangbang93.com/mirrors/authlib-injector/artifact/latest.json",
-        "https://authlib-injector.yushi.moe/artifact/latest.json"
-    };
-
     private readonly AppPaths _paths;
     private readonly JavaDiscoveryService _javaService;
     private readonly ConfigStore? _configStore;
@@ -239,7 +221,7 @@ public sealed class GameLaunchService
             ExtraGameArguments = extraGame
         };
 
-        var process = await launcher.BuildProcessAsync(versionId, launchOption);
+        var process = await launcher.BuildProcessAsync(versionId, launchOption, ct);
         if (!string.Equals(instance.GameDir, instance.MinecraftRootDir, StringComparison.OrdinalIgnoreCase))
         {
             process.StartInfo.WorkingDirectory = instance.GameDir;
@@ -344,7 +326,7 @@ public sealed class GameLaunchService
         if (File.Exists(jarPath) && new FileInfo(jarPath).Length > 100_000)
             return jarPath;
 
-        var endpoints = preferOfficial ? AuthlibMetadataEndpoints.Reverse().ToArray() : AuthlibMetadataEndpoints;
+        var endpoints = MirrorPolicy.Sources("https://authlib-injector.yushi.moe/artifact/latest.json", preferOfficial ? "official" : "balanced", officialFallback: true);
         foreach (var metaUrl in endpoints)
         {
             try
@@ -424,7 +406,7 @@ public sealed class GameLaunchService
     public static bool SupportsQuickPlay(string mcVersion)
     {
         var m = Regex.Match(mcVersion ?? "", @"1\.(\d+)");
-        return m.Success && int.Parse(m.Groups[1].Value) >= 20;
+        return m.Success && int.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) >= 20;
     }
 
     private static string ReplaceGameDirArg(string args, string targetGameDir)

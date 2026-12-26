@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import { errorMessage } from '../api/bridge'
+import { i18nApi } from '../api/localization'
 import { computed, ref, watch } from 'vue'
 import { Languages } from 'lucide-vue-next'
-import { bridge } from '../api/bridge'
 import { translate, type ModLanguage } from '../api/localization'
 import { useAppStore } from '../stores/appStore'
 
@@ -18,13 +19,13 @@ async function run(action: 'scan' | 'all' | 'mod', name?: string) {
   busy.value = true
   try {
     if (action === 'scan') {
-      const data = await bridge.call<ModLanguage[]>('i18n.scanInstanceMods', { instanceId })
+      const data = await i18nApi.scanInstanceMods({ instanceId })
       if (id.value === instanceId) scan.value = data.filter(x => x.missing > 0 || x.warning)
     } else {
       const result = await translate(instanceId, action, name)
       if (id.value === instanceId) summary.value = result
     }
-  } catch (e: any) { store.showNotice(e.message, 'error') }
+  } catch (e) { store.showNotice(errorMessage(e), 'error') }
   finally { busy.value = false }
 }
 </script>

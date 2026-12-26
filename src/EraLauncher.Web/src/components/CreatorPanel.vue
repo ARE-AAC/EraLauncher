@@ -1,8 +1,10 @@
 <script setup lang="ts">
+import { errorMessage } from '../api/bridge'
+import { dialogApi } from '../api/app'
+import { packPublishApi } from '../api/packs'
 import { reactive, ref, computed } from 'vue'
 import { FolderOpen, PackagePlus } from 'lucide-vue-next'
 import { useAppStore } from '../stores/appStore'
-import { bridge } from '../api/bridge'
 import type { PublishReport } from '../api/packs'
 import EraSelect from './EraSelect.vue'
 
@@ -26,9 +28,9 @@ const fields = [
 ] as const
 async function choose(key: typeof fields[number]['key'], title:string) {
   try {
-    const res = await bridge.call(key === 'previous' ? 'dialog.pickFile':'dialog.pickFolder', { title, filter:'JSON|*.json' })
+    const res = await (key === 'previous' ? dialogApi.pickFile : dialogApi.pickFolder)({ title, filter:'JSON|*.json' })
     if (res.path) form[key] = res.path
-  } catch (e:any) { error.value = e.message }
+  } catch (e) { error.value = errorMessage(e) }
 }
 function split(text:string) { return text.split(/[,，]/).map(s => s.trim()).filter(Boolean) }
 async function build() {
@@ -36,12 +38,12 @@ async function build() {
   error.value = ''
   busy.value = true
   try {
-    result.value = await bridge.call<PublishReport>(mode.value === 'pack' ? 'packPublish.buildManifest' : 'packPublish.buildDlc', {
+    result.value = await (mode.value === 'pack' ? packPublishApi.buildManifest : packPublishApi.buildDlc)({
       ...form, instanceId:fromInstance.value ? inst.value?.id : undefined, tier:Number(form.tier),
       loaderVersion:form.loaderVersion || null, dlcCatalogUrl:form.dlcCatalogUrl || null,
       tags:split(form.tags), conflictsWith:split(form.conflictsWith), requiresPackMinVersion:form.requiresPackMinVersion || null
     })
-  } catch (e:any) { error.value = e.message }
+  } catch (e) { error.value = errorMessage(e) }
   finally { busy.value = false }
 }
 </script>

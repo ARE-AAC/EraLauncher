@@ -42,5 +42,5 @@ public abstract class Fixture : IDisposable
         return reader.ReadToEnd();
     }
 
-    public void Dispose() => Directory.Delete(Game, true);
+    public void Dispose() { Directory.Delete(Game, true); GC.SuppressFinalize(this); }
 }

@@ -1,20 +1,14 @@
 <script setup lang="ts">
+import { errorMessage } from '../api/bridge'
+import { shadersApi } from '../api/localization'
 import { computed, ref, watch } from 'vue'
 import { ChevronRight, Languages, RefreshCw, RotateCcw, Save, Search, SlidersHorizontal } from 'lucide-vue-next'
 import { useAppStore } from '../stores/appStore'
-import { bridge } from '../api/bridge'
 import { translate } from '../api/localization'
 import EraSelect from '../components/EraSelect.vue'
 import ModLocalization from '../components/ModLocalization.vue'
 
-type Labels = Record<string, string>
-interface Option { key: string; defaultValue: string; kind: 'toggle' | 'enum' | 'slider'; values: string[]; impact: string }
-interface Screen { name: string; columns: number; items: string[] }
-interface Pack {
-  name: string; warning?: string; options: Option[]; profiles: Record<string, Labels>
-  english: Labels; chinese: Labels; screens: Screen[]
-}
-interface Inspection { pack: Pack; overrides: Labels; revision: string }
+import type { Labels, Option, Inspection } from '../api/contracts'
 const store = useAppStore()
 const instanceId = computed(() => store.activeInstance?.id)
 const packs = ref<string[]>([])
@@ -107,12 +101,13 @@ function apply(data: Inspection) {
 }
 async function perform(action: () => Promise<void>) {
   pending.value = true
-  try { await action() } catch (e: any) { store.showNotice(e.message, 'error') }
+  try { await action() } catch (e) { store.showNotice(errorMessage(e), 'error') }
   finally { pending.value = false }
 }
 async function inspect(name: string) {
   const id = instanceId.value
-  const data = await bridge.call<Inspection>('shaders.inspect', { instanceId: id, name })
+  if (!id) return
+  const data = await shadersApi.inspect({ instanceId: id, name })
   if (id !== instanceId.value) return
   selection.value = name
   summary.value = ''
@@ -127,7 +122,7 @@ function load() {
   selection.value = ''
   if (!id) return
   perform(async () => {
-    const res = await bridge.call<{ active: string; packs: string[] }>('shaders.list', { instanceId: id })
+    const res = await shadersApi.list({ instanceId: id })
     if (id !== instanceId.value) return
     packs.value = res.packs
     active.value = res.active
@@ -143,14 +138,16 @@ function switchPack(name: string) {
 }
 function activate() {
   perform(async () => {
+    if (!instanceId.value) return
     const name = active.value === selection.value ? '' : selection.value
-    active.value = (await bridge.call('shaders.setActive', { instanceId: instanceId.value, name })).active
+    active.value = (await shadersApi.setActive({ instanceId: instanceId.value, name })).active
     store.showNotice(name ? '已设为当前光影' : '已关闭光影', 'success')
   })
 }
 function write(reset = false) {
   perform(async () => {
-    const data = await bridge.call<Inspection>(reset ? 'shaders.resetConfig' : 'shaders.saveConfig', {
+    if (!instanceId.value) return
+    const data = await (reset ? shadersApi.resetConfig : shadersApi.saveConfig)({
       instanceId: instanceId.value, name: selection.value, changes: changes.value, revision: current.value?.revision
     })
     apply(data)
@@ -163,7 +160,7 @@ function localize() {
     const name = selection.value
     summary.value = await translate(id, 'shader', name)
     if (summary.value && current.value && name === selection.value) {
-      const data = await bridge.call<Inspection>('shaders.inspect', { instanceId: id, name })
+      const data = await shadersApi.inspect({ instanceId: id, name })
       current.value.pack.chinese = data.pack.chinese
     }
   })

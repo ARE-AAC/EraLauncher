@@ -1,12 +1,23 @@
 using System.Text.Json;
-using EraLauncher.Core.Dlc;
-using EraLauncher.Core.Modpacks;
+using EraLauncher.Core.Composition;
 using EraLauncher.Core.PackUpdates;
 
-namespace EraLauncher.Core.Bridge;
+namespace EraLauncher.Core.Bridge.Modules;
 
-public sealed partial class RpcDispatcher
+internal sealed class PackUpdatesAndDlcRpcModule : RpcModule
 {
+    internal PackUpdatesAndDlcRpcModule(EraServices services) : base(services)
+    {
+        RegisterGroup(ExecutePackAsync,
+            "packUpdate.bind", "packUpdate.unbind", "packUpdate.check",
+            "packUpdate.apply", "packUpdate.installFromManifest", "packUpdate.listBackups",
+            "packUpdate.rollback", "packUpdate.cancel", "packUpdate.featured",
+            "dlc.list", "dlc.syncCatalog", "dlc.enable",
+            "dlc.disable", "dlc.bindSave", "dlc.listVault",
+            "packPublish.buildManifest", "packPublish.buildDlc");
+    }
+
+    internal bool Busy => _packJob != null;
     private readonly object _packLock = new();
     private volatile CancellationTokenSource? _packJob;
 
@@ -23,9 +34,9 @@ public sealed partial class RpcDispatcher
     {
         if (method == "packUpdate.cancel") return new { cancelled = CancelPackTask() };
         if (method == "packUpdate.featured")
-            return await new FeaturedPackCatalogService(_paths, _config, _downloadHttp).GetAsync(GetBool(p, "forceRefresh") == true, ct);
-        var service = new ModpackUpdateService(_paths, _config, _instances, _downloadHttp);
-        var dlc = new DlcManagerService(_paths, _config, _instances, _downloadHttp);
+            return await Services.Featured.GetAsync(GetBool(p, "forceRefresh") == true, ct);
+        var service = Services.Packs;
+        var dlc = Services.Dlc;
         string Required(string key) => GetStr(p, key) ?? throw new ArgumentException("缺少参数：" + key);
         string[]? Worlds() => p.TryGetProperty("worlds", out var value) ? value.Deserialize<string[]>() : null;
         var id = GetStr(p, "instanceId") ?? "";
@@ -38,10 +49,10 @@ public sealed partial class RpcDispatcher
         lock (_packLock)
         {
             if (_packJob != null) throw new InvalidOperationException("已有整合包任务在进行中。");
-            if (_launch.IsRunning(id)) throw new InvalidOperationException("请先退出该实例的游戏，再操作整合包或 DLC。");
+            if (Services.Launch.IsRunning(id)) throw new InvalidOperationException("请先退出该实例的游戏，再操作整合包或 DLC。");
             _packJob = job;
         }
-        void Progress(PackProgress t) => NotificationEmitted?.Invoke("task.progress",
+        void Progress(PackProgress t) => Services.Emit("task.progress",
             new { job = "pack", t.Stage, t.Percent, t.Detail });
         var token = job.Token;
         try
@@ -61,13 +72,13 @@ public sealed partial class RpcDispatcher
                 case "packPublish.buildManifest":
                 case "packPublish.buildDlc":
                 {
-                    var r = p.Deserialize<PublishRequest>(JsonOptions) ?? throw new ArgumentException("缺少发包参数。");
+                    var r = p.Deserialize<PublishRequest>(EraJson.Web) ?? throw new ArgumentException("缺少发包参数。");
                     if (!string.IsNullOrEmpty(id))
                     {
                         var i = await InstanceAsync(p, token);
                         r = r with { Input = i.GameDir, McVersion = i.McVersion, LoaderType = i.LoaderType, LoaderVersion = i.LoaderVersion };
                     }
-                    var publisher = new PackPublisherService(new ModHashLookupClient(_paths, _downloadHttp));
+                    var publisher = Services.Publisher;
                     return method == "packPublish.buildDlc" ? publisher.BuildDlc(r, Progress, token)
                         : await publisher.BuildManifestAsync(r, Progress, token);
                 }

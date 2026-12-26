@@ -1,8 +1,9 @@
 <script setup lang="ts">
+import { errorMessage } from '../api/bridge'
+import { packUpdateApi } from '../api/packs'
 import { computed, onMounted, ref } from 'vue'
 import { RefreshCw, History, Link2 } from 'lucide-vue-next'
-import { bridge } from '../api/bridge'
-import { useAppStore, type EraInstance } from '../stores/appStore'
+import { useAppStore } from '../stores/appStore'
 import { checkPack, type UpdatePlan, type Backup } from '../api/packs'
 import PackPlanModal from './PackPlanModal.vue'
 import FeaturedPacksStrip from './FeaturedPacksStrip.vue'
@@ -18,8 +19,8 @@ const busy = ref(false)
 const disabled = computed(() => busy.value || !!store.packProgress)
 async function refresh() {
   if (!instance.value?.packVersion) return
-  try { backups.value = await bridge.call('packUpdate.listBackups', { instanceId: instance.value.id }) }
-  catch (e: any) { error.value = e.message }
+  try { backups.value = await packUpdateApi.listBackups({ instanceId: instance.value.id }) }
+  catch (e) { error.value = errorMessage(e) }
 }
 onMounted(refresh)
 async function run(action: 'bind' | 'unbind' | 'check' | 'installFromManifest' | 'rollback') {
@@ -27,11 +28,14 @@ async function run(action: 'bind' | 'unbind' | 'check' | 'installFromManifest' |
   error.value = ''
   const instanceId = instance.value?.id
   try {
-    if (action === 'check' && instanceId) {
+    if (action === 'check') {
+      if (!instanceId) return
       plan.value = await checkPack(instanceId)
       return
     }
-    const result = await bridge.call<EraInstance>('packUpdate.' + action, { instanceId, source:source.value.trim(), backupId:confirmId.value })
+    const result = action === 'installFromManifest'
+      ? await packUpdateApi.installFromManifest({ source: source.value.trim() })
+      : await packUpdateApi[action]({ instanceId: instanceId || '', source: source.value.trim(), backupId: confirmId.value })
     await store.reloadInstances()
     if (action === 'installFromManifest') await store.setActiveInstance(result.id)
     source.value = result.updateManifestUrl || ''
@@ -39,7 +43,7 @@ async function run(action: 'bind' | 'unbind' | 'check' | 'installFromManifest' |
     await refresh()
     if (action === 'bind') plan.value = await checkPack(result.id)
     else store.showNotice(({ unbind:'已解除订阅，现有文件保留', rollback:'已恢复整合包版本', installFromManifest:'已安装并订阅新实例', check:'' })[action], 'success')
-  } catch (e: any) { error.value = e.message }
+  } catch (e) { error.value = errorMessage(e) }
   finally { busy.value = false }
 }
 </script>

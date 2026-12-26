@@ -34,6 +34,8 @@ public sealed record AuthOperationResult<T>
     public string? ErrorCode { get; init; }
     public string? ErrorMessage { get; init; }
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1000", Justification = "Preserve the existing public API for callers.")]
     public static AuthOperationResult<T> Ok(T data) => new() { IsSuccess = true, Data = data };
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1000", Justification = "Preserve the existing public API for callers.")]
     public static AuthOperationResult<T> Fail(string code, string message) => new() { IsSuccess = false, ErrorCode = code, ErrorMessage = message };
 }

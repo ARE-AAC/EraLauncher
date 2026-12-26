@@ -6,16 +6,11 @@ using EraLauncher.Core.Config;
 
 namespace EraLauncher.Core.Auth;
 
-public sealed class AccountStore
+public sealed class AccountStore : IDisposable
 {
     private static readonly byte[] Entropy = Encoding.UTF8.GetBytes("EraLauncher.DPAPI.v1.Bohemia");
 
-    private static readonly JsonSerializerOptions JsonOptions = new()
-    {
-        WriteIndented = true,
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
-    };
+    private static readonly JsonSerializerOptions JsonOptions = EraJson.File;
 
     private sealed record ProtectedEnvelope
     {
@@ -127,4 +122,6 @@ public sealed class AccountStore
             return ProtectedData.Unprotect(cipher, Entropy, DataProtectionScope.CurrentUser);
         return cipher;
     }
+
+    public void Dispose() => _ioLock.Dispose();
 }

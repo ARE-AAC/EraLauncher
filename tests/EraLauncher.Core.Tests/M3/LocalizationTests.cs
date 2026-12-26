@@ -219,7 +219,7 @@ public sealed class LocalTranslationServiceTests : Fixture
         using var http = new HttpClient(new HttpStub(uri =>
         {
             Assert.Equal("gh-proxy.com", uri.Host);
-            return uri.AbsolutePath.EndsWith("zh_cn.json") ? """{"a":"社区红石","b":"丢失格式"}""" :
+            return uri.AbsolutePath.EndsWith("zh_cn.json", StringComparison.Ordinal) ? """{"a":"社区红石","b":"丢失格式"}""" :
                 """{"tree":[{"path":"projects/assets/other/1.20/demo/lang/zh_cn.json"}]}""";
         }));
         var catalog = new CommunityCatalog(Paths, http);

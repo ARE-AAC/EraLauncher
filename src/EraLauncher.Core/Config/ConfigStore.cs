@@ -30,14 +30,14 @@ public sealed record LauncherConfig
     public int MinMemoryMb { get; init; } = 1024;
     public int GameWindowWidth { get; init; } = 1280;
     public int GameWindowHeight { get; init; } = 720;
-    public bool StartFullscreen { get; init; } = false;
+    public bool StartFullscreen { get; init; }
     public string? CustomWindowTitle { get; init; }
     public string VersionIsolationMode { get; init; } = "all"; // all | modded | none
     public string LauncherActionAfterLaunch { get; init; } = "keep"; // keep | minimize | hide
     public string GameProcessPriority { get; init; } = "Normal"; // High | AboveNormal | Normal | BelowNormal
     public string GcPreset { get; init; } = "g1gc"; // g1gc | zgc | shenandoah | none
     public string? GlobalJvmArgs { get; init; }
-    public bool SkipAssetVerification { get; init; } = false;
+    public bool SkipAssetVerification { get; init; }
 
     // Diagnostics, Multiplayer, Updates, Auth & Future M3
     public bool AutoOpenCrashAnalyzer { get; init; } = true;
@@ -45,6 +45,7 @@ public sealed record LauncherConfig
     public bool ShutdownTerracottaOnExit { get; init; } = true;
     public bool AutoCheckUpdates { get; init; } = true;
     public string UpdateRepository { get; init; } = "ARE-AAC/EraLauncher";
+    public string? FeaturedMapsUrl { get; init; } = "https://raw.githubusercontent.com/ARE-AAC/EraLauncher/main/catalog/featured-maps.json";
     public string? FeaturedPacksUrl { get; init; } = "https://raw.githubusercontent.com/ARE-AAC/EraLauncher/main/catalog/featured-packs.json";
     public string? MicrosoftClientId { get; init; }
     public bool AutoTranslateShaders { get; init; } = true;
@@ -56,14 +57,9 @@ public sealed record LauncherConfig
     public List<string> CustomNewsRssUrls { get; init; } = new();
 }
 
-public sealed class ConfigStore
+public sealed class ConfigStore : IDisposable
 {
-    private static readonly JsonSerializerOptions JsonOptions = new()
-    {
-        WriteIndented = true,
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
-    };
+    private static readonly JsonSerializerOptions JsonOptions = EraJson.File;
 
     private readonly AppPaths _paths;
     private readonly SemaphoreSlim _ioLock = new(1, 1);
@@ -127,9 +123,11 @@ public sealed class ConfigStore
     {
         try
         {
-            var bak = path + ".corrupt." + DateTimeOffset.UtcNow.ToString("yyyyMMddHHmmss") + ".bak";
+            var bak = path + ".corrupt." + DateTimeOffset.UtcNow.ToString("yyyyMMddHHmmss", System.Globalization.CultureInfo.InvariantCulture) + ".bak";
             File.Copy(path, bak, overwrite: true);
         }
         catch { }
     }
+
+    public void Dispose() => _ioLock.Dispose();
 }

@@ -1,4 +1,4 @@
-param([string]$Zip = (Join-Path $PSScriptRoot '..\publish\EraLauncher-M4.2-Lite-win-x64.zip'))
+﻿param([string]$Zip = (Join-Path $PSScriptRoot '..\publish\EraLauncher-M5-Lite-win-x64.zip'))
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $zipFile = (Resolve-Path -LiteralPath $Zip).Path
@@ -31,9 +31,17 @@ try {
     [void][EraSmokeWindow]::GetWindowThreadProcessId($hwnd,[ref]$owner)
     $valid = [EraSmokeWindow]::IsWindow($hwnd) -and $owner -eq $p.Id -and $p.Path -eq $exe
     "ALIVE=$alive HWND=$hwnd VALID=$valid PID=$($p.Id) OWNER=$owner TITLE=$($p.MainWindowTitle)"
-    if (!$alive -or !$valid -or $hwnd -eq [IntPtr]::Zero -or $p.MainWindowTitle -notlike '*Era Launcher*') {
+    if (!$alive -or !$valid -or $hwnd -eq [IntPtr]::Zero -or $p.MainWindowTitle -ne '纪元启动器 · Era Launcher') {
         throw 'Smoke check failed.'
     }
+    $marker = Join-Path $tmp 'smoke.ready'
+    for ($i=0; $i -lt 40 -and !(Test-Path -LiteralPath $marker) -and !$p.HasExited; $i++) {
+        Start-Sleep -Milliseconds 200
+    }
+    if ($p.HasExited -or !(Test-Path -LiteralPath $marker) -or (Get-Content -LiteralPath $marker -Raw) -ne 'Vue mounted') {
+        throw 'WebView2 did not mount the Vue application.'
+    }
+    "VUE_READY=True"
 } finally {
     if ($p) {
         if (!$p.HasExited -and $p.Path -eq $exe) {

@@ -298,7 +298,9 @@ public sealed class ModpackImporter
         if (IsValidHexHash(expectedSha1, 40))
         {
             await using var s = File.OpenRead(filePath);
+#pragma warning disable CA5350 // Existing Mojang/Modrinth checksum or cache identifier; not a trust boundary
             var actual = Convert.ToHexString(await SHA1.HashDataAsync(s, ct));
+#pragma warning restore CA5350
             if (!actual.Equals(expectedSha1, StringComparison.OrdinalIgnoreCase))
                 return false;
         }

@@ -31,7 +31,7 @@ public sealed class LlamaSidecar(ModelStatus state) : ILocalInference, IDisposab
         var info = new ProcessStartInfo(state.ServerPath) {
             UseShellExecute = false, CreateNoWindow = true,
             WorkingDirectory = Path.GetDirectoryName(state.ServerPath)!,
-            ArgumentList = { "-m", state.ModelPath, "--host", "127.0.0.1", "--port", port.ToString(),
+            ArgumentList = { "-m", state.ModelPath, "--host", "127.0.0.1", "--port", port.ToString(System.Globalization.CultureInfo.InvariantCulture),
                 "--api-key", secret, "--no-webui", "--offline", "-c", "8192", "-np", "1" }
         };
         _child = Process.Start(info) ?? throw new IOException("无法启动离线推理引擎。");

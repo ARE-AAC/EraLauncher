@@ -52,34 +52,7 @@ public sealed class CommunityCatalog(AppPaths paths, HttpClient http)
         return done;
     }
 
-    private async Task<string> FetchAsync(string url, string mirror, int limit, CancellationToken ct)
-    {
-        foreach (var source in mirror == "official" ? new[] { url } : new[] { "https://gh-proxy.com/" + url, url })
-        {
-            try
-            {
-                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                timeout.CancelAfter(TimeSpan.FromSeconds(60));
-                using var req = new HttpRequestMessage(HttpMethod.Get, source);
-                req.Headers.UserAgent.ParseAdd("EraLauncher/0.4");
-                using var resp = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
-                resp.EnsureSuccessStatusCode();
-                await using var stream = await resp.Content.ReadAsStreamAsync(timeout.Token);
-                using var bytes = new MemoryStream();
-                var chunk = new byte[81920];
-                int n;
-                while ((n = await stream.ReadAsync(chunk, timeout.Token)) > 0)
-                {
-                    if (bytes.Length + n > limit) throw new InvalidDataException("社区词库响应过大。");
-                    bytes.Write(chunk, 0, n);
-                }
-                var text = Encoding.UTF8.GetString(bytes.GetBuffer(), 0, (int)bytes.Length).TrimStart('\uFEFF');
-                if (!text.TrimStart().StartsWith('{')) throw new InvalidDataException("词库响应无效。");
-                return text;
-            }
-            catch (Exception ex) when (source != url && !ct.IsCancellationRequested &&
-                ex is HttpRequestException or IOException or InvalidDataException or OperationCanceledException) { }
-        }
-        throw new IOException("社区词库下载失败。");
-    }
+    private Task<string> FetchAsync(string url, string mirror, int limit, CancellationToken ct)
+        => new ResilientDownloadClient(http, 60).DocumentAsync(MirrorPolicy.Sources(url, mirror),
+            text => text.TrimStart().StartsWith('{') ? text : throw new InvalidDataException("词库响应无效。"), ct, limit);
 }

@@ -15,9 +15,7 @@ using var cancel = new CancellationTokenSource();
 Console.CancelKeyPress += (_, e) => { e.Cancel = true; cancel.Cancel(); };
 try
 {
-    var json = new JsonSerializerOptions(JsonSerializerDefaults.Web) {
-        WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
-    };
+    var json = EraLauncher.Core.Infrastructure.EraJson.File;
     var options = JsonSerializer.Deserialize<PublishRequest>(await File.ReadAllTextAsync(args[1], cancel.Token), json)
         ?? throw new InvalidDataException("参数无效。");
     using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };

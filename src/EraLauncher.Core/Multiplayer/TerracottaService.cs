@@ -31,11 +31,7 @@ public sealed class TerracottaService : IDisposable
     private const string ReleaseVersion = "v0.4.2";
     private const string AssetFileName = "terracotta-0.4.2-windows-x86_64-pkg.tar.gz";
 
-    private static readonly string[] DownloadMirrors =
-    {
-        $"https://gh-proxy.com/https://github.com/burningtnt/Terracotta/releases/download/{ReleaseVersion}/{AssetFileName}",
-        $"https://github.com/burningtnt/Terracotta/releases/download/{ReleaseVersion}/{AssetFileName}"
-    };
+    private const string DownloadUrl = $"https://github.com/burningtnt/Terracotta/releases/download/{ReleaseVersion}/{AssetFileName}";
 
     private readonly AppPaths _paths;
     private readonly HttpClient _localHttp;
@@ -80,7 +76,7 @@ public sealed class TerracottaService : IDisposable
 
         Exception? lastErr = null;
         var downloaded = false;
-        var mirrors = preferOfficial ? DownloadMirrors.Reverse().ToArray() : DownloadMirrors;
+        var mirrors = MirrorPolicy.Sources(DownloadUrl, preferOfficial ? "official" : "balanced", officialFallback: true);
 
         foreach (var url in mirrors)
         {

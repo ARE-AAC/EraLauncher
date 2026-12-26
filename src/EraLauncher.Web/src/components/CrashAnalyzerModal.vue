@@ -1,10 +1,13 @@
 <script setup lang="ts">
+import type { CrashReport } from '../api/contracts'
+import { errorMessage } from '../api/bridge'
+import { dialogApi } from '../api/app'
+import { instancesApi, crashApi } from '../api/instances'
 import { ref } from 'vue'
 import { X, AlertTriangle, FileArchive, Copy, Check, FolderOpen } from 'lucide-vue-next'
-import { bridge } from '../api/bridge'
 import { useAppStore } from '../stores/appStore'
 
-const props = defineProps<{ report: any }>()
+const props = defineProps<{ report: CrashReport }>()
 const emit = defineEmits<{ (e: 'close'): void }>()
 const store = useAppStore()
 
@@ -15,7 +18,7 @@ const copied = ref(false)
 async function exportCrashZip() {
   const now = new Date()
   const stamp = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}_${String(now.getHours()).padStart(2, '0')}.${String(now.getMinutes()).padStart(2, '0')}.${String(now.getSeconds()).padStart(2, '0')}`
-  const save = await bridge.call<{ path: string | null }>('dialog.saveFile', {
+  const save = await dialogApi.saveFile({
     title: '导出游戏错误报告压缩包（已自动脱敏）',
     defaultName: `错误报告-${stamp}.zip`,
     filter: 'ZIP 错误报告|*.zip'
@@ -24,15 +27,15 @@ async function exportCrashZip() {
 
   exporting.value = true
   try {
-    const res = await bridge.call<any>('crash.exportZip', {
+    const res = await crashApi.exportZip({
       instanceId: props.report.instanceId,
       outputPath: save.path,
       exitCode: props.report.exitCode
     })
     exportedPath.value = res.savedPath
     store.showNotice('错误报告包已导出（已自动脱敏账号凭据）', 'success')
-  } catch (e: any) {
-    store.showNotice(e.message || '导出错误报告失败', 'error')
+  } catch (e) {
+    store.showNotice(errorMessage(e) || '导出错误报告失败', 'error')
   } finally {
     exporting.value = false
   }
@@ -47,7 +50,7 @@ async function copyExcerpt() {
 }
 
 async function openInstanceFolder() {
-  await bridge.call('instances.openFolder', { id: props.report.instanceId }).catch(() => {})
+  await instancesApi.openFolder({ id: props.report.instanceId }).catch(() => {})
 }
 </script>
 

@@ -98,6 +98,7 @@ public sealed class ShaderPackParser
         return result;
     }
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1822", Justification = "Preserve the existing public API for callers.")]
     public ShaderPack Parse(string gameDir, string name)
     {
         var path = Resolve(gameDir, name);
@@ -122,9 +123,9 @@ public sealed class ShaderPackParser
                 if (hash.Length == 0)
                     digest.AppendData(Encoding.UTF8.GetBytes(file + "\0" + LocalFiles.Hash(text)));
                 if (file == "shaders.properties") props = Properties(text);
-                else if (file.StartsWith("lang/"))
+                else if (file.StartsWith("lang/", StringComparison.Ordinal))
                 {
-                    var lang = file.EndsWith("zh_cn.lang") ? zh : en;
+                    var lang = file.EndsWith("zh_cn.lang", StringComparison.Ordinal) ? zh : en;
                     foreach (var (k, v) in Properties(text))
                         if (Clean(v) is { Length: > 0 } label) lang[k] = label;
                 }
@@ -158,7 +159,7 @@ public sealed class ShaderPackParser
                     options[key] = opt with { Kind = "slider" };
 
             props.TryAdd("screen", "*");
-            var menu = props.Keys.Where(k => k == "screen" || k.StartsWith("screen.") && !k.EndsWith(".columns"))
+            var menu = props.Keys.Where(k => k == "screen" || k.StartsWith("screen.", StringComparison.Ordinal) && !k.EndsWith(".columns", StringComparison.Ordinal))
                 .OrderBy(k => k != "screen").ToArray();
             foreach (var k in menu)
             {
@@ -174,7 +175,7 @@ public sealed class ShaderPackParser
                 var values = new Dictionary<string, string>();
                 foreach (string token in Words(raw))
                 {
-                    if (token.StartsWith("profile."))
+                    if (token.StartsWith("profile.", StringComparison.Ordinal))
                     {
                         foreach (var kv in Expand(token[8..])) values[kv.Key] = kv.Value;
                         continue;
@@ -186,7 +187,7 @@ public sealed class ShaderPackParser
                 visiting.Remove(id);
                 return profiles[id] = values;
             }
-            foreach (var k in props.Keys.Where(k => k.StartsWith("profile.")))
+            foreach (var k in props.Keys.Where(k => k.StartsWith("profile.", StringComparison.Ordinal)))
             {
                 try { Expand(k[8..]); }
                 catch (InvalidDataException ex) { visiting.Clear(); warnings.Add(ex.Message); }

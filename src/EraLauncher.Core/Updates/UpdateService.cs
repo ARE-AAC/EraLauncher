@@ -28,7 +28,7 @@ public sealed record UpdateCheckResult
 public sealed class UpdateService
 {
     public const string DefaultRepository = "ARE-AAC/EraLauncher";
-    public const string CurrentVersion = "0.5.2";
+    public const string CurrentVersion = "0.6.0";
 
     private static readonly Regex RepoPattern = new(@"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$", RegexOptions.Compiled);
 
@@ -57,24 +57,13 @@ public sealed class UpdateService
     {
         var repo = NormalizeRepository(repository);
         var directManifest = $"https://github.com/{repo}/releases/latest/download/latest.json";
-        var proxyManifest = $"https://gh-proxy.com/{directManifest}";
+        var urls = MirrorPolicy.Sources(directManifest, mirrorSource, officialFallback: true);
         var githubApi = $"https://api.github.com/repos/{repo}/releases/latest";
-
-        var preferOfficial = string.Equals(mirrorSource, "official", StringComparison.OrdinalIgnoreCase);
-        return preferOfficial
-            ? new[] { directManifest, githubApi, proxyManifest }
-            : new[] { proxyManifest, directManifest, githubApi };
+        return urls[0] == directManifest ? [urls[0], githubApi, urls[1]] : [.. urls, githubApi];
     }
 
     public static IReadOnlyList<string> BuildDownloadCandidateUrls(string directUrl, string mirrorSource)
-    {
-        var preferOfficial = string.Equals(mirrorSource, "official", StringComparison.OrdinalIgnoreCase);
-        var isGithub = directUrl.StartsWith("https://github.com/", StringComparison.OrdinalIgnoreCase);
-        if (!isGithub) return new[] { directUrl };
-
-        var proxied = $"https://gh-proxy.com/{directUrl}";
-        return preferOfficial ? new[] { directUrl, proxied } : new[] { proxied, directUrl };
-    }
+        => MirrorPolicy.Sources(directUrl, mirrorSource, officialFallback: true);
 
     public static bool IsNewerVersion(string? latestRaw, string? currentRaw)
     {
@@ -106,35 +95,20 @@ public sealed class UpdateService
         CancellationToken ct = default)
     {
         var repo = NormalizeRepository(repository);
-        var candidates = BuildManifestCandidateUrls(repo, mirrorSource);
+        var client = new ResilientDownloadClient(_apiHttp, 10);
         Exception? lastError = null;
-
-        foreach (var url in candidates)
+        foreach (var url in BuildManifestCandidateUrls(repo, mirrorSource))
         {
             try
             {
-                using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                cts.CancelAfter(TimeSpan.FromSeconds(10));
-                using var req = new HttpRequestMessage(HttpMethod.Get, url);
-                req.Headers.UserAgent.ParseAdd($"EraLauncher/{CurrentVersion}");
-                req.Headers.Accept.ParseAdd("application/json");
-                using var resp = await _apiHttp.SendAsync(req, cts.Token);
-                if (!resp.IsSuccessStatusCode) continue;
-
-                var body = await resp.Content.ReadAsStringAsync(cts.Token);
-                if (url.Contains("api.github.com/repos/", StringComparison.OrdinalIgnoreCase))
-                {
-                    return ParseGitHubReleaseApi(body, currentVersion, isPortable, repo, url);
-                }
-                return ParseLatestManifest(body, currentVersion, isPortable, repo, url);
+                var body = await client.DocumentAsync([url], text => text, ct);
+                return url.Contains("api.github.com/repos/", StringComparison.OrdinalIgnoreCase)
+                    ? ParseGitHubReleaseApi(body, currentVersion, isPortable, repo, url)
+                    : ParseLatestManifest(body, currentVersion, isPortable, repo, url);
             }
-            catch (Exception ex)
-            {
-                lastError = ex;
-            }
+            catch (Exception ex) when (!ct.IsCancellationRequested) { lastError = ex; }
         }
-
-        throw new InvalidOperationException($"检查更新失败（仓库 {repo}）：{lastError?.Message ?? "请检查网络连接或稍后重试"}");
+        throw new InvalidOperationException("检查更新失败：" + lastError?.Message, lastError);
     }
 
     public static UpdateCheckResult ParseLatestManifest(
@@ -255,56 +229,12 @@ public sealed class UpdateService
         if (Directory.Exists(stageDir)) Directory.Delete(stageDir, recursive: true);
 
         var candidates = BuildDownloadCandidateUrls(update.DownloadUrl, mirrorSource);
-        var downloaded = false;
-        Exception? lastErr = null;
-
-        foreach (var url in candidates)
-        {
-            try
-            {
-                progress?.Report(new TransferProgress($"正在下载 v{update.LatestVersion}", 5, Detail: url.Contains("gh-proxy") ? "使用国内加速镜像" : "使用 GitHub 官方节点"));
-                using var resp = await _downloadHttp.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
-                if (!resp.IsSuccessStatusCode) continue;
-
-                var total = resp.Content.Headers.ContentLength ?? Math.Max(1, update.SizeBytes);
-                await using (var src = await resp.Content.ReadAsStreamAsync(ct))
-                await using (var dst = File.Create(zipPath))
-                {
-                    var buf = new byte[81920];
-                    long done = 0;
-                    int read;
-                    while ((read = await src.ReadAsync(buf, ct)) > 0)
-                    {
-                        await dst.WriteAsync(buf.AsMemory(0, read), ct);
-                        done += read;
-                        var pct = 5.0 + Math.Min(75.0, done * 75.0 / Math.Max(1, total));
-                        progress?.Report(new TransferProgress($"正在下载 v{update.LatestVersion}", pct, Detail: $"{done / 1048576.0:F1} / {total / 1048576.0:F1} MB"));
-                    }
-                }
-                downloaded = true;
-                break;
-            }
-            catch (Exception ex)
-            {
-                lastErr = ex;
-            }
-        }
-
-        if (!downloaded || !File.Exists(zipPath))
-            throw new InvalidOperationException($"下载更新包失败：{lastErr?.Message}");
-
-        // Mandatory SHA-256 verification when provided in latest.json
-        if (!string.IsNullOrWhiteSpace(update.ExpectedSha256))
-        {
-            progress?.Report(new TransferProgress("正在校验更新包 SHA-256", 84));
-            await using var fs = File.OpenRead(zipPath);
-            var actual = Convert.ToHexString(await SHA256.HashDataAsync(fs, ct));
-            if (!actual.Equals(update.ExpectedSha256.Trim(), StringComparison.OrdinalIgnoreCase))
-            {
-                try { File.Delete(zipPath); } catch { }
-                throw new InvalidDataException("更新包 SHA-256 完整性校验未通过，已拦截安装以保障安全。");
-            }
-        }
+        var sources = candidates.Select(url => (url == update.DownloadUrl ? "官方节点" : "加速镜像", url)).ToArray();
+        await new ResilientDownloadClient(_downloadHttp).DownloadAsync(sources,
+            string.IsNullOrWhiteSpace(update.ExpectedSha256) ? null : update.ExpectedSha256.Trim(), zipPath,
+            1L << 30, 1, (pct, detail) => progress?.Report(new TransferProgress(
+                $"正在下载 v{update.LatestVersion}", 5 + pct * .8, Detail: detail)), ct,
+            update.SizeBytes > 0 ? update.SizeBytes : null);
 
         progress?.Report(new TransferProgress("正在解压更新文件", 90));
         Directory.CreateDirectory(stageDir);

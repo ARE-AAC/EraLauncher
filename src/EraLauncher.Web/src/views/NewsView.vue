@@ -1,12 +1,15 @@
 <script setup lang="ts">
+import type { NewsItem } from '../api/contracts'
+import { errorMessage } from '../api/bridge'
+import { appApi } from '../api/app'
+import { newsApi } from '../api/multiplayer'
 import { ref, onMounted, computed } from 'vue'
 import { RefreshCw, ExternalLink, Newspaper, Plus } from 'lucide-vue-next'
-import { bridge } from '../api/bridge'
 import { useAppStore } from '../stores/appStore'
 
 const store = useAppStore()
 const category = ref('all')
-const items = ref<any[]>([])
+const items = ref<NewsItem[]>([])
 const warnings = ref<string[]>([])
 const loading = ref(false)
 const newRssUrl = ref('')
@@ -24,11 +27,11 @@ const restItems = computed(() => items.value.slice(1))
 async function loadNews(force = false) {
   loading.value = true
   try {
-    const res = await bridge.call<any>('news.feed', { category: category.value, forceRefresh: force })
+    const res = await newsApi.feed({ category: category.value, forceRefresh: force })
     items.value = res.items || []
     warnings.value = res.sourceWarnings || []
-  } catch (e: any) {
-    store.showNotice(e.message || '加载社区资讯失败', 'error')
+  } catch (e) {
+    store.showNotice(errorMessage(e) || '加载社区资讯失败', 'error')
   } finally {
     loading.value = false
   }
@@ -47,7 +50,7 @@ async function addRss() {
 }
 
 async function openArticle(url: string) {
-  await bridge.call('app.openExternalUrl', { url }).catch(() => {})
+  await appApi.openExternalUrl({ url }).catch(() => {})
 }
 
 onMounted(() => loadNews(false))

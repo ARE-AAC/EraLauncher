@@ -162,7 +162,7 @@ public sealed class DlcManagerService(AppPaths paths, ConfigStore config, Instan
     private static void Snapshot(string game, DlcItem item, DlcMount[] mounts, CancellationToken ct)
     {
         if (item.Tier != 2) return;
-        var folder = At(game, ".era-backups/dlc-" + item.Id + "-" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fffffff"));
+        var folder = At(game, ".era-backups/dlc-" + item.Id + "-" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fffffff", System.Globalization.CultureInfo.InvariantCulture));
         Directory.CreateDirectory(folder);
         foreach (var root in mounts.Select(m => m.Path.Split('/')[0]).Distinct(Names))
         {

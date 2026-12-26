@@ -1,11 +1,13 @@
 <script setup lang="ts">
+import { errorMessage } from '../../api/bridge'
+import { dialogApi } from '../../api/app'
+import { i18nApi } from '../../api/localization'
 import { onMounted, ref } from 'vue'
 import { Download, FolderOpen } from 'lucide-vue-next'
-import { bridge } from '../api/bridge'
-import type { ModelStatus } from '../api/localization'
-import { useAppStore } from '../stores/appStore'
-import ModLocalization from './ModLocalization.vue'
-import EraSelect from './EraSelect.vue'
+import type { ModelStatus } from '../../api/localization'
+import { useAppStore } from '../../stores/appStore'
+import ModLocalization from '../ModLocalization.vue'
+import EraSelect from '../EraSelect.vue'
 
 const store = useAppStore()
 const status = ref<ModelStatus>()
@@ -17,29 +19,30 @@ const fields = [
 
 async function refresh(save = false) {
   if (save) await store.saveConfig()
-  status.value = await bridge.call<ModelStatus>('i18n.status')
+  status.value = await i18nApi.status()
 }
 async function run(action: 'install' | 'sync' | 'check') {
   busy.value = true
   try {
     await refresh(action !== 'check')
     if (action === 'install') {
-      status.value = await bridge.call<ModelStatus>('i18n.downloadModel')
+      status.value = await i18nApi.downloadModel()
       store.showNotice('模型和引擎已就绪', 'success')
     } else if (action === 'sync') {
-      const { synced } = await bridge.call<{synced: number}>('i18n.syncCommunity', { instanceId: store.activeInstance?.id })
+      if (!store.activeInstance) return store.showNotice('请先选择一个实例')
+      const { synced } = await i18nApi.syncCommunity({ instanceId: store.activeInstance?.id })
       store.showNotice('已缓存 ' + synced + ' 个 Mod 命名空间的社区译文', 'success')
     }
-  } catch (e: any) { store.showNotice(e.message, 'error') }
+  } catch (e) { store.showNotice(errorMessage(e), 'error') }
   finally { busy.value = false }
 }
 async function choose(field: typeof fields[number], clear: boolean) {
   try {
-    const path = clear ? null : (await bridge.call<{ path: string | null }>('dialog.pickFile', { title: '选择 ' + field.label, filter: field.filter })).path
+    const path = clear ? null : (await dialogApi.pickFile({ title: '选择 ' + field.label, filter: field.filter })).path
     if (!clear && !path) return
     store.config[field.key] = path
     await refresh(true)
-  } catch (e: any) { store.showNotice(e.message, 'error') }
+  } catch (e) { store.showNotice(errorMessage(e), 'error') }
 }
 onMounted(() => run('check'))
 </script>

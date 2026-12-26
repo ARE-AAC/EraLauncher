@@ -1,8 +1,9 @@
 <script setup lang="ts">
+import { errorMessage } from '../api/bridge'
+import { packUpdateApi } from '../api/packs'
 import { computed, ref } from 'vue'
 import { X, ShieldCheck } from 'lucide-vue-next'
 import { useAppStore } from '../stores/appStore'
-import { bridge } from '../api/bridge'
 import { bytes, type UpdatePlan } from '../api/packs'
 
 const props = defineProps<{ plan: UpdatePlan }>()
@@ -19,12 +20,12 @@ async function apply() {
   error.value = ''
   try {
     const { instanceId, fingerprint } = props.plan
-    await bridge.call('packUpdate.apply', { instanceId, fingerprint })
+    await packUpdateApi.apply({ instanceId, fingerprint })
     await store.reloadInstances()
     store.showNotice('整合包已更新至 ' + props.plan.version, 'success')
     emit('updated')
     emit('close')
-  } catch (e: any) { error.value = e.message }
+  } catch (e) { error.value = errorMessage(e) }
   finally { busy.value = false }
 }
 </script>

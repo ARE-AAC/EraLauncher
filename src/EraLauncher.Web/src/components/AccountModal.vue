@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { errorMessage } from '../api/bridge'
+import { appApi } from '../api/app'
+import { accountsApi } from '../api/accounts'
 import { ref, onMounted, onBeforeUnmount } from 'vue'
 import { X, Trash2, Check, KeyRound, UserPlus, Shield, ExternalLink } from 'lucide-vue-next'
 import { bridge } from '../api/bridge'
@@ -31,13 +34,13 @@ async function addOffline() {
   if (!offlineName.value.trim()) return
   busy.value = true
   try {
-    const acc = await bridge.call<any>('accounts.addOffline', { username: offlineName.value.trim() })
+    const acc = await accountsApi.addOffline({ username: offlineName.value.trim() })
     await store.reloadAccounts()
     await store.setActiveAccount(acc.id)
     offlineName.value = ''
     store.showNotice(`已添加离线账号「${acc.username}」`, 'success')
-  } catch (e: any) {
-    store.showNotice(e.message || '添加失败', 'error')
+  } catch (e) {
+    store.showNotice(errorMessage(e) || '添加失败', 'error')
   } finally {
     busy.value = false
   }
@@ -46,7 +49,7 @@ async function addOffline() {
 async function loginAuthlib() {
   busy.value = true
   try {
-    const res = await bridge.call<any>('accounts.loginAuthlib', {
+    const res = await accountsApi.loginAuthlib({
       serverUrl: authServer.value,
       email: authEmail.value,
       password: authPass.value
@@ -59,8 +62,8 @@ async function loginAuthlib() {
     await store.setActiveAccount(res.data.id)
     authPass.value = ''
     store.showNotice(`外置登录成功：${res.data.username}`, 'success')
-  } catch (e: any) {
-    store.showNotice(e.message || '外置登录失败', 'error')
+  } catch (e) {
+    store.showNotice(errorMessage(e) || '外置登录失败', 'error')
   } finally {
     busy.value = false
   }
@@ -71,7 +74,7 @@ async function loginMicrosoft() {
   msaHint.value = ''
   devicePrompt.value = null
   try {
-    const res = await bridge.call<any>('accounts.loginMicrosoft')
+    const res = await accountsApi.loginMicrosoft()
     if (!res.isSuccess) {
       msaHint.value = res.errorMessage || '需要配置微软 Client ID'
       store.showNotice(msaHint.value, 'error')
@@ -81,8 +84,8 @@ async function loginMicrosoft() {
     await store.reloadAccounts()
     await store.setActiveAccount(res.data.id)
     store.showNotice(`微软正版登录成功：${res.data.username}`, 'success')
-  } catch (e: any) {
-    msaHint.value = e.message || '微软登录失败'
+  } catch (e) {
+    msaHint.value = errorMessage(e) || '微软登录失败'
     store.showNotice(msaHint.value, 'error')
   } finally {
     busy.value = false
@@ -90,11 +93,11 @@ async function loginMicrosoft() {
 }
 
 async function openVerifyUrl(url: string) {
-  await bridge.call('app.openExternalUrl', { url }).catch(() => {})
+  await appApi.openExternalUrl({ url }).catch(() => {})
 }
 
 async function removeAccount(id: string) {
-  await bridge.call('accounts.remove', { id })
+  await accountsApi.remove({ id })
   await store.reloadAccounts()
 }
 </script>
@@ -144,7 +147,7 @@ async function removeAccount(id: string) {
               { id: 'msa', label: '微软正版' }
             ]"
             :key="m.id"
-            @click="mode = m.id as any"
+            @click="mode = m.id as typeof mode"
             class="flex-1 py-1.5 rounded-md text-xs font-medium border transition"
             :style="mode === m.id
               ? { background: 'var(--bg-active)', borderColor: 'var(--accent)', color: 'var(--accent)', fontWeight: 600 }

@@ -5,7 +5,7 @@
     <AssemblyName>era-pack</AssemblyName>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <Version>0.5.0</Version>
+    <Version>0.6.0</Version>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../EraLauncher.Core/EraLauncher.Core.csproj" />

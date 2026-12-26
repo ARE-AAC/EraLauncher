@@ -6,9 +6,15 @@
 
 前往 [GitHub Releases 最新版](https://github.com/ARE-AAC/EraLauncher/releases/latest) 下载：
 
-- **Windows 安装程序（推荐新手）**：`EraLauncher-v0.5.2-Setup-win-x64.exe`（约 52 MB，内置完整 .NET 8 运行环境，中文图形化安装向导，免管理员权限，自动建桌面图标与开始菜单，支持后续启动器内一键热更新）
-- **Portable 绿色免安装版**：`EraLauncher-M4.2-Portable-win-x64.zip`（解压即用，免 .NET 运行库）
-- **Lite 极简轻量版**：`EraLauncher-M4.2-Lite-win-x64.zip`（仅 3.7 MB，需本机已安装 .NET 8 Desktop Runtime）
+- **Windows 安装程序（推荐新手）**：`EraLauncher-v0.6.0-Setup-win-x64.exe`（内置完整 .NET 8 运行环境，中文图形化安装向导，免管理员权限，自动建桌面图标与开始菜单，支持后续启动器内一键热更新）
+- **Portable 绿色免安装版**：`EraLauncher-M5-Portable-win-x64.zip`（解压即用，免 .NET 运行库）
+- **Lite 极简轻量版**：`EraLauncher-M5-Lite-win-x64.zip`（需本机已安装 .NET 8 Desktop Runtime）
+
+## M5 · v0.6.0
+
+在「下载 → 地图」选择 Java 版地图 ZIP 或输入 HTTPS 直链，导入至当前实例。支持两层嵌套目录、同名另存、查看世界体积与修改时间、备份及打开存档目录。请自行确认地图适用的游戏版本和依赖。
+
+精选目录为 [catalog/featured-maps.json](catalog/featured-maps.json)，暂无托管地图时隐藏推荐区。可在「设置 → 下载与镜像源」修改或留空关闭。开发者请先阅读 [架构说明](docs/ARCHITECTURE.md) 和 [贡献指南](CONTRIBUTING.md)。
 
 ## M4 · v0.5.x
 

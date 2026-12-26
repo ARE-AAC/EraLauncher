@@ -16,7 +16,7 @@ public record TranslationResult(TranslationProgress Counts, string? Output, stri
 public sealed class LocalTranslationService(AppPaths paths, ILocalInference? engine = null, CommunityCatalog? community = null)
 {
     private static readonly SemaphoreSlim Gate = new(1);
-    private static readonly JsonSerializerOptions Json = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+    private static readonly JsonSerializerOptions Json = EraJson.Exact;
     private static readonly Dictionary<string, string> Terms = new(StringComparer.OrdinalIgnoreCase)
     {
         ["Redstone"]="红石", ["Redstone Dust"]="红石粉", ["Chunk"]="区块", ["Chunks"]="区块", ["Block"]="方块",
@@ -207,9 +207,9 @@ public sealed class LocalTranslationService(AppPaths paths, ILocalInference? eng
         {
             var domain = src.Status.Domain;
             if (src.Status.Warning != null) { warnings.Add(src.Status.FileName + "：" + src.Status.Warning); continue; }
-            if (!work.ContainsKey(domain)) { work[domain] = []; native[domain] = []; }
+            if (!work.TryGetValue(domain, out var pending)) { work[domain] = pending = []; native[domain] = []; }
             native[domain].UnionWith(src.Native);
-            foreach (var kv in src.Missing) work[domain][kv.Key] = kv.Value;
+            foreach (var kv in src.Missing) pending[kv.Key] = kv.Value;
         }
         foreach (var (domain, keys) in native)
             foreach (var key in keys) work[domain].Remove(key);

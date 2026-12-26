@@ -47,7 +47,9 @@ public sealed class ModHashLookupClient : IModHashLookup
         {
             ct.ThrowIfCancellationRequested();
             var bytes = await File.ReadAllBytesAsync(p, ct);
+#pragma warning disable CA5350 // Existing Mojang/Modrinth checksum or cache identifier; not a trust boundary
             var sha1 = Convert.ToHexString(SHA1.HashData(bytes)).ToLowerInvariant();
+#pragma warning restore CA5350
             var sha512 = Convert.ToHexString(SHA512.HashData(bytes)).ToLowerInvariant();
             fileHashes.Add((p, sha1, sha512, bytes.LongLength));
         }

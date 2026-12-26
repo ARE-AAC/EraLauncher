@@ -28,6 +28,7 @@ public sealed class CrashAnalyzerService
         @"(--accessToken\s+\S+|""accessToken""\s*:\s*""[^""]+""|Session ID is token:[^\s\)]+)",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1822", Justification = "Preserve the existing public API for callers.")]
     public CrashAnalysisReport AnalyzeInstance(EraInstance instance, int? exitCode = null, IReadOnlyList<string>? liveLogLines = null)
     {
         var crashDir = Path.Combine(instance.GameDir, "crash-reports");
@@ -211,23 +212,23 @@ public sealed class CrashAnalyzerService
             {
                 var diag = new StringBuilder();
                 diag.AppendLine("=== Era Launcher 崩溃诊断报告 ===");
-                diag.AppendLine($"生成时间：{DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss zzz}");
-                diag.AppendLine($"实例名称：{instance.Name}");
-                diag.AppendLine($"游戏版本：{instance.McVersion} ({instance.LoaderType} {instance.LoaderVersion})");
-                diag.AppendLine($"分配内存：{instance.MemoryMb} MB");
-                diag.AppendLine($"退出码：{exitCode?.ToString() ?? "未知"}");
+                diag.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"生成时间：{DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss zzz}");
+                diag.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"实例名称：{instance.Name}");
+                diag.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"游戏版本：{instance.McVersion} ({instance.LoaderType} {instance.LoaderVersion})");
+                diag.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"分配内存：{instance.MemoryMb} MB");
+                diag.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"退出码：{exitCode?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "未知"}");
                 diag.AppendLine();
                 diag.AppendLine("--- 自动诊断结论 ---");
                 foreach (var c in report.Causes)
                 {
-                    diag.AppendLine($"[{c.Severity.ToUpperInvariant()}] {c.Title}");
-                    diag.AppendLine($"  说明：{c.Detail}");
-                    diag.AppendLine($"  建议：{c.Suggestion}");
+                    diag.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"[{c.Severity.ToUpperInvariant()}] {c.Title}");
+                    diag.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"  说明：{c.Detail}");
+                    diag.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"  建议：{c.Suggestion}");
                 }
                 if (report.SuspectedMods.Count > 0)
                 {
                     diag.AppendLine();
-                    diag.AppendLine($"疑似关联模组：{string.Join(", ", report.SuspectedMods)}");
+                    diag.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"疑似关联模组：{string.Join(", ", report.SuspectedMods)}");
                 }
 
                 var modsDir = Path.Combine(instance.GameDir, "mods");
@@ -235,7 +236,7 @@ public sealed class CrashAnalyzerService
                 {
                     var jars = Directory.GetFiles(modsDir, "*.jar").Select(Path.GetFileName).OrderBy(x => x).ToList();
                     diag.AppendLine();
-                    diag.AppendLine($"--- 已安装模组列表 ({jars.Count}) ---");
+                    diag.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"--- 已安装模组列表 ({jars.Count}) ---");
                     foreach (var j in jars) diag.AppendLine("  " + j);
                 }
 

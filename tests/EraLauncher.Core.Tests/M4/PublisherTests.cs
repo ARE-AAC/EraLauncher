@@ -10,7 +10,7 @@ public sealed class PublisherTests : PackFixture
 {
     private PublishRequest Request => new(Path.Combine(Root,"input"), Path.Combine(Root, "out"), "sample", "Demo", "1.0",
         "https://github.com/owner/repo/releases/download/v1/", DlcCatalogUrl: Catalog);
-    private static T Parse<T>(string path) => JsonSerializer.Deserialize<T>(File.ReadAllText(path), new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
+    private static T Parse<T>(string path) => JsonSerializer.Deserialize<T>(File.ReadAllText(path), Infrastructure.EraJson.Web)!;
 
     private sealed class Lookup : IModHashLookup
     {

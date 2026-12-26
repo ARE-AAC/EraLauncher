@@ -1,7 +1,9 @@
 <script setup lang="ts">
+import { errorMessage } from '../api/bridge'
+import { appApi } from '../api/app'
+import { packUpdateApi } from '../api/packs'
 import { computed, onMounted, ref } from 'vue'
 import { Sparkles, Download, RefreshCw, ExternalLink, Play, CheckCircle2, Box, Cpu, ShieldCheck } from 'lucide-vue-next'
-import { bridge } from '../api/bridge'
 import { useAppStore, type EraInstance } from '../stores/appStore'
 import { checkPack, fetchFeaturedPacks, type FeaturedPack, type UpdatePlan } from '../api/packs'
 import PackPlanModal from './PackPlanModal.vue'
@@ -36,12 +38,12 @@ async function load(force = false) {
 async function installPack(pack: FeaturedPack) {
   busyId.value = pack.id
   try {
-    const inst = await bridge.call<EraInstance>('packUpdate.installFromManifest', { source: pack.source })
+    const inst = await packUpdateApi.installFromManifest({ source: pack.source })
     await store.reloadInstances()
     await store.setActiveInstance(inst.id)
     store.showNotice(`整合包「${pack.name}」已安装并开启增量订阅`, 'success')
-  } catch (e: any) {
-    store.showNotice(e.message || '安装精选整合包失败', 'error')
+  } catch (e) {
+    store.showNotice(errorMessage(e) || '安装精选整合包失败', 'error')
   } finally {
     busyId.value = ''
   }
@@ -53,8 +55,8 @@ async function previewUpdate(pack: FeaturedPack) {
   busyId.value = pack.id
   try {
     plan.value = await checkPack(inst.id)
-  } catch (e: any) {
-    store.showNotice(e.message || '检查整合包更新失败', 'error')
+  } catch (e) {
+    store.showNotice(errorMessage(e) || '检查整合包更新失败', 'error')
   } finally {
     busyId.value = ''
   }
@@ -68,7 +70,7 @@ async function launchPack(pack: FeaturedPack) {
 }
 
 async function openHomepage(url: string) {
-  await bridge.call('app.openExternalUrl', { url }).catch(() => {})
+  await appApi.openExternalUrl({ url }).catch(() => {})
 }
 
 onMounted(() => load(false))

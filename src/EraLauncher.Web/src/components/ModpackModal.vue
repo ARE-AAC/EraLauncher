@@ -1,7 +1,11 @@
 <script setup lang="ts">
+import type { PackInspection } from '../api/contracts'
+import type { ExportResult } from '../api/contracts'
+import { errorMessage } from '../api/bridge'
+import { dialogApi } from '../api/app'
+import { instancesApi, modpacksApi } from '../api/instances'
 import { ref } from 'vue'
 import { X, Upload, Download, ShieldCheck, AlertTriangle, FolderOpen } from 'lucide-vue-next'
-import { bridge } from '../api/bridge'
 import { useAppStore } from '../stores/appStore'
 
 const props = defineProps<{ mode: 'import' | 'export' }>()
@@ -10,7 +14,7 @@ const store = useAppStore()
 
 const activeTab = ref<'import' | 'export'>(props.mode)
 const importPath = ref('')
-const inspected = ref<any>(null)
+const inspected = ref<PackInspection | null>(null)
 const importWarnings = ref<string[]>([])
 const customName = ref('')
 const busy = ref(false)
@@ -21,7 +25,7 @@ const exportVersion = ref('1.0.0')
 const exportAuthor = ref(store.activeAccount?.username || 'EraUser')
 const includeSaves = ref(false)
 const includeVanillaBackup = ref(false)
-const exportResult = ref<any>(null)
+const exportResult = ref<ExportResult | null>(null)
 
 const exportFormats = [
   {
@@ -57,7 +61,7 @@ const exportFormats = [
 ]
 
 async function pickImportArchive() {
-  const res = await bridge.call<{ path: string | null }>('dialog.pickFile', {
+  const res = await dialogApi.pickFile({
     title: '选择整合包压缩文件（支持 .zip / .mrpack）',
     filter: '整合包文件|*.zip;*.mrpack|所有文件|*.*'
   })
@@ -67,19 +71,19 @@ async function pickImportArchive() {
 }
 
 async function pickExternalFolder() {
-  const res = await bridge.call<{ path: string | null }>('dialog.pickFolder', {
+  const res = await dialogApi.pickFolder({
     title: '选择已有整合包或 .minecraft 根目录'
   })
   if (!res.path) return
   busy.value = true
   try {
-    const inst = await bridge.call<any>('instances.adopt', { path: res.path })
+    const inst = await instancesApi.adopt({ path: res.path })
     await store.reloadInstances()
     await store.setActiveInstance(inst.id)
     store.showNotice(`已零拷贝纳管「${inst.name}」（${inst.modCount} 个 Mod）`, 'success')
     emit('close')
-  } catch (e: any) {
-    store.showNotice(e.message || '纳管目录失败', 'error')
+  } catch (e) {
+    store.showNotice(errorMessage(e) || '纳管目录失败', 'error')
   } finally {
     busy.value = false
   }
@@ -91,10 +95,10 @@ async function sniffSource() {
   inspected.value = null
   importWarnings.value = []
   try {
-    inspected.value = await bridge.call('modpacks.inspect', { path: importPath.value })
+    inspected.value = await modpacksApi.inspect({ path: importPath.value })
     customName.value = inspected.value?.name || ''
-  } catch (e: any) {
-    store.showNotice(e.message || '嗅探整合包失败', 'error')
+  } catch (e) {
+    store.showNotice(errorMessage(e) || '嗅探整合包失败', 'error')
   } finally {
     busy.value = false
   }
@@ -105,7 +109,7 @@ async function runImport() {
   busy.value = true
   importWarnings.value = []
   try {
-    const res = await bridge.call<any>('modpacks.import', {
+    const res = await modpacksApi.import({
       path: importPath.value,
       customName: customName.value || undefined
     })
@@ -118,8 +122,8 @@ async function runImport() {
       store.showNotice(`成功导入「${res.instance.name}」`, 'success')
       emit('close')
     }
-  } catch (e: any) {
-    store.showNotice(e.message || '导入失败', 'error')
+  } catch (e) {
+    store.showNotice(errorMessage(e) || '导入失败', 'error')
   } finally {
     busy.value = false
     store.taskProgress = null
@@ -132,7 +136,7 @@ async function runExport() {
     return
   }
   const ext = exportFormat.value === 'ModrinthMrpack' ? 'mrpack' : 'zip'
-  const save = await bridge.call<{ path: string | null }>('dialog.saveFile', {
+  const save = await dialogApi.saveFile({
     title: '选择整合包导出保存位置',
     defaultName: `${exportName.value}-${exportVersion.value}.${ext}`,
     filter: ext === 'mrpack' ? 'Modrinth 整合包|*.mrpack' : 'ZIP 整合包|*.zip'
@@ -141,7 +145,7 @@ async function runExport() {
 
   busy.value = true
   try {
-    exportResult.value = await bridge.call('modpacks.export', {
+    exportResult.value = await modpacksApi.export({
       instanceId: store.activeInstance.id,
       targetFormat: exportFormat.value,
       outputZipPath: save.path,
@@ -152,8 +156,8 @@ async function runExport() {
       includeVanillaRuntimeForPersonalBackup: includeVanillaBackup.value
     })
     store.showNotice('整合包导出完成', 'success')
-  } catch (e: any) {
-    store.showNotice(e.message || '导出失败', 'error')
+  } catch (e) {
+    store.showNotice(errorMessage(e) || '导出失败', 'error')
   } finally {
     busy.value = false
     store.taskProgress = null

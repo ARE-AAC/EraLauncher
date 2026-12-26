@@ -114,8 +114,8 @@ public sealed class JavaDiscoveryService
     {
         var m = Regex.Match(mcVersion ?? "", @"1\.(\d+)(?:\.(\d+))?");
         if (!m.Success) return 21;
-        var minor = int.Parse(m.Groups[1].Value);
-        var patch = m.Groups[2].Success ? int.Parse(m.Groups[2].Value) : 0;
+        var minor = int.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+        var patch = m.Groups[2].Success ? int.Parse(m.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture) : 0;
 
         if (minor >= 21 || (minor == 20 && patch >= 5)) return 21;
         if (minor >= 17) return 17;
@@ -161,7 +161,7 @@ public sealed class JavaDiscoveryService
             ?? throw new FileNotFoundException("解压后的 JRE 中未找到 javaw.exe");
 
         progress?.Report(new TransferProgress("Java 准备就绪", 100));
-        return await ProbeJavaAsync(javaw, ct) ?? new JavaRuntimeInfo(javaw, majorVersion, majorVersion.ToString(), "64-bit");
+        return await ProbeJavaAsync(javaw, ct) ?? new JavaRuntimeInfo(javaw, majorVersion, majorVersion.ToString(System.Globalization.CultureInfo.InvariantCulture), "64-bit");
     }
 
     private static async Task<JavaRuntimeInfo?> ProbeJavaAsync(string exePath, CancellationToken ct)
@@ -209,12 +209,12 @@ public sealed class JavaDiscoveryService
 
     private static int ParseMajorVersion(string raw)
     {
-        if (raw.StartsWith("1."))
+        if (raw.StartsWith("1.", StringComparison.Ordinal))
         {
             var parts = raw.Split('.');
             if (parts.Length > 1 && int.TryParse(parts[1], out var legacy)) return legacy;
         }
         var m = Regex.Match(raw, @"^(\d+)");
-        return m.Success ? int.Parse(m.Groups[1].Value) : 0;
+        return m.Success ? int.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) : 0;
     }
 }

@@ -1,8 +1,9 @@
 <script setup lang="ts">
+import { errorMessage } from '../api/bridge'
+import { dlcApi } from '../api/packs'
 import { computed, onMounted, ref } from 'vue'
 import { Archive, RefreshCw, ShieldCheck, Layers } from 'lucide-vue-next'
 import { useAppStore } from '../stores/appStore'
-import { bridge } from '../api/bridge'
 import { bytes, type DlcItem, type DlcOverview } from '../api/packs'
 import EraSelect from './EraSelect.vue'
 
@@ -32,7 +33,7 @@ async function run(action: 'list' | 'syncCatalog' | 'enable' | 'disable' | 'bind
   error.value = ''
   try {
     const before = dlcId ? installed.value.get(dlcId) : undefined
-    data.value = await bridge.call<DlcOverview>('dlc.' + action, {
+    data.value = await dlcApi[action]({
       instanceId: instance.value.id, dlcId, worlds, world: dlcId ? selected.value[dlcId] : undefined
     })
     confirm.value = undefined
@@ -41,7 +42,7 @@ async function run(action: 'list' | 'syncCatalog' | 'enable' | 'disable' | 'bind
     else if (action === 'disable' && worlds?.length) store.showNotice('已移入保险库：' + worlds.join('、'), 'success')
     else if (action !== 'list') store.showNotice(action === 'syncCatalog' ? '已同步 DLC 目录' : 'DLC 状态已更新', 'success')
     if (action === 'enable' || action === 'disable') await store.reloadInstances()
-  } catch (e: any) { error.value = e.message }
+  } catch (e) { error.value = errorMessage(e) }
   finally { busy.value = false }
 }
 function toggle(item: DlcItem) {

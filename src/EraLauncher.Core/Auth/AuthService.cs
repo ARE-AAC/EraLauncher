@@ -253,7 +253,9 @@ public sealed class AuthService
 
     public static string ComputeOfflineUuid(string username)
     {
+#pragma warning disable CA5351 // Minecraft offline UUID compatibility
         var bytes = MD5.HashData(Encoding.UTF8.GetBytes("OfflinePlayer:" + username));
+#pragma warning restore CA5351
         bytes[6] = (byte)((bytes[6] & 0x0F) | 0x30); // version 3
         bytes[8] = (byte)((bytes[8] & 0x3F) | 0x80); // IETF variant
         var hex = Convert.ToHexString(bytes).ToLowerInvariant();

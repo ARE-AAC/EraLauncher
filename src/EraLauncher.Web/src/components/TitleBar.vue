@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { appApi } from '../api/app'
 import { ref, onMounted, onBeforeUnmount } from 'vue'
 import { Play, SlidersHorizontal, Compass, Globe, Layers, Newspaper, Settings, Minus, Square, X, Palette, Check, ArrowUpCircle } from 'lucide-vue-next'
 import { useAppStore, THEME_PRESETS, type MainTab } from '../stores/appStore'
@@ -8,7 +9,7 @@ const store = useAppStore()
 const showThemes = ref(false)
 const themeMenuRef = ref<HTMLElement | null>(null)
 
-const mainTabs: { id: MainTab; label: string; icon: any }[] = [
+const mainTabs: { id: MainTab; label: string; icon: import("vue").Component }[] = [
   { id: 'play', label: '启动', icon: Play },
   { id: 'download', label: '资源', icon: Compass },
   { id: 'shaders', label: '光影', icon: SlidersHorizontal },
@@ -19,7 +20,7 @@ const mainTabs: { id: MainTab; label: string; icon: any }[] = [
 ]
 
 function winAction(action: string) {
-  if (bridge.isHostAvailable) bridge.call('app.window', { action }).catch(() => {})
+  if (bridge.isHostAvailable) appApi.window({ action }).catch(() => {})
 }
 
 function startDrag(e: MouseEvent) {
