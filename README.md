@@ -2,7 +2,15 @@
 
 **100% MIT 开源的现代轻量 Minecraft Java 启动器**（Windows 10/11 x64），面向所有玩家与整合包创作者打造。
 
-## M4 · v0.5.0
+## 快速下载安装（推荐）
+
+前往 [GitHub Releases 最新版](https://github.com/ARE-AAC/EraLauncher/releases/latest) 下载：
+
+- **Windows 安装程序（推荐新手）**：`EraLauncher-v0.5.2-Setup-win-x64.exe`（约 52 MB，内置完整 .NET 8 运行环境，中文图形化安装向导，免管理员权限，自动建桌面图标与开始菜单，支持后续启动器内一键热更新）
+- **Portable 绿色免安装版**：`EraLauncher-M4.2-Portable-win-x64.zip`（解压即用，免 .NET 运行库）
+- **Lite 极简轻量版**：`EraLauncher-M4.2-Lite-win-x64.zip`（仅 3.7 MB，需本机已安装 .NET 8 Desktop Runtime）
+
+## M4 · v0.5.x
 
 **实例 → 整合包更新**：填入 `owner/repo` 或 HTTPS 清单地址。选择「安装为新实例」，或对当前实例「绑定并预览」。只订阅信任的作者；SHA-256 用来核对下载内容与清单是否一致。先退出游戏再更新，预览后源或本地状态变化须重新核对。解除订阅不会删除文件，换整合包请使用新实例。
 
