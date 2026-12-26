@@ -190,7 +190,12 @@ public sealed class RpcDispatcher
                 return new { dataUrl = await _skins.GetAccountSkinDataUrlAsync(GetStr(p, "accountId") ?? "", ct) };
 
             case "skins.gallery":
-                return await _skins.ListFeaturedSkinsAsync(GetStr(p, "query"), GetInt(p, "page") ?? 1, ct);
+                return await _skins.ListFeaturedSkinsAsync(
+                    GetStr(p, "query"),
+                    GetInt(p, "page") ?? 1,
+                    GetStr(p, "sort") ?? "likes",
+                    GetStr(p, "filter") ?? "skin",
+                    ct);
 
             case "instances.list":
                 return await _instances.ListAsync(ct);
@@ -286,10 +291,46 @@ public sealed class RpcDispatcher
                 return await _exporter.ExportAsync(inst, opts, prog, ct);
             }
 
+            case "discover.versions":
+                return await _discover.GetMinecraftVersionManifestAsync(GetBool(p, "forceRefresh") ?? false, ct);
+
             case "discover.search":
             {
                 var q = JsonSerializer.Deserialize<DiscoverSearchQuery>(p.GetRawText(), JsonOptions) ?? new DiscoverSearchQuery();
                 return await _discover.SearchModrinthAsync(q, ct);
+            }
+
+            case "discover.downloadResource":
+            {
+                var instId = GetStr(p, "instanceId") ?? "";
+                var inst = await _instances.GetAsync(instId, ct) ?? throw new KeyNotFoundException("请先创建或选择一个目标游戏实例后再下载资源。");
+                var prog = new Progress<TransferProgress>(tp => NotificationEmitted?.Invoke("task.progress", tp));
+                return await _discover.DownloadResourceToInstanceAsync(
+                    GetStr(p, "projectId") ?? "",
+                    GetStr(p, "channel") ?? "mod",
+                    inst,
+                    _downloadHttp,
+                    prog,
+                    ct);
+            }
+
+            case "discover.installVersion":
+            {
+                var mcVer = GetStr(p, "mcVersion") ?? throw new ArgumentException("缺少 MC 版本号。");
+                var name = GetStr(p, "name") ?? $"Minecraft {mcVer}";
+                var loaderStr = GetStr(p, "loaderType") ?? "Vanilla";
+                if (!Enum.TryParse<ModLoaderType>(loaderStr, true, out var loaderType)) loaderType = ModLoaderType.Vanilla;
+                var inst = await _instances.CreateAsync(new CreateInstanceRequest
+                {
+                    Name = name,
+                    McVersion = mcVer,
+                    LoaderType = loaderType,
+                    LoaderVersion = GetStr(p, "loaderVersion"),
+                    MemoryMb = GetInt(p, "memoryMb") ?? 5120
+                }, ct);
+                var lp = new Progress<LaunchProgress>(x => NotificationEmitted?.Invoke("task.progress", new TransferProgress(x.Stage, x.Percent, Detail: x.Detail)));
+                await _launch.InstallLoaderIfNeededAsync(inst, lp, ct);
+                return inst;
             }
 
             case "discover.links":

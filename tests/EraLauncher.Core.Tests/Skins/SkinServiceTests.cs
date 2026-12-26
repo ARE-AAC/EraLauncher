@@ -77,7 +77,7 @@ public sealed class SkinServiceTests : IDisposable
         await File.WriteAllBytesAsync(validPng, BuildMinimalPngHeader(64, 64));
 
         var badSizePng = Path.Combine(_tempDir, "bad128.png");
-        await File.WriteAllBytesAsync(badSizePng, BuildMinimalPngHeader(128, 128));
+        await File.WriteAllBytesAsync(badSizePng, BuildMinimalPngHeader(100, 77));
 
         var corruptFile = Path.Combine(_tempDir, "corrupt.png");
         await File.WriteAllBytesAsync(corruptFile, "not-a-png"u8.ToArray());

@@ -2,6 +2,11 @@ import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { bridge } from '../api/bridge'
 
+export type MainTab = 'play' | 'download' | 'multiplayer' | 'more' | 'settings'
+export type DownloadChannel = 'vanilla' | 'mod' | 'modpack' | 'datapack' | 'resourcepack' | 'shader' | 'skin'
+export type MoreSubTab = 'news' | 'instances' | 'shaders' | 'dlc'
+export type ThemePresetId = 'ocean' | 'bohemia' | 'aurora' | 'forest' | 'sakura'
+
 export interface EraThemeConfig {
   backgroundImage?: string
   accentColor?: string
@@ -43,6 +48,7 @@ export interface AccountRecord {
 
 export interface LauncherConfig {
   themeMode: 'dark' | 'light'
+  themePreset: ThemePresetId
   customDataDir?: string
   mirrorSource: string
   defaultJavaPath?: string
@@ -61,18 +67,29 @@ export interface TaskToast {
   detail?: string
 }
 
+export const THEME_PRESETS: { id: ThemePresetId; name: string; color: string; isDark: boolean }[] = [
+  { id: 'ocean', name: '晴空蔚蓝', color: '#1d6fe2', isDark: false },
+  { id: 'bohemia', name: '波西米亚暗金', color: '#d4a44c', isDark: true },
+  { id: 'aurora', name: '极光深海', color: '#38bdf8', isDark: true },
+  { id: 'forest', name: '翡翠林雾', color: '#0f8b66', isDark: false },
+  { id: 'sakura', name: '暮樱柔紫', color: '#d9468f', isDark: false }
+]
+
 export const useAppStore = defineStore('app', () => {
-  const nav = ref<'play' | 'instances' | 'discover' | 'news' | 'multiplayer' | 'shaders' | 'dlc' | 'settings'>('play')
-  const discoverChannel = ref<'modpack' | 'mod' | 'shader' | 'resourcepack' | 'world' | 'skin'>('modpack')
+  const nav = ref<MainTab>('play')
+  const downloadChannel = ref<DownloadChannel>('mod')
+  const moreSubTab = ref<MoreSubTab>('news')
+
   const config = ref<LauncherConfig>({
-    themeMode: 'dark',
+    themeMode: 'light',
+    themePreset: 'ocean',
     mirrorSource: 'auto',
     defaultMemoryMb: 5120,
     autoTranslateShaders: true,
     translationEngine: 'hy-mt1.5-1.8b',
     customNewsRssUrls: []
   })
-  const appInfo = ref({ name: 'Era Launcher', displayName: '纪元启动器', version: '0.1.0-m1', isPortable: true, dataRoot: '' })
+  const appInfo = ref({ name: 'Era Launcher', displayName: '纪元启动器', version: '0.2.0-m1.5', isPortable: false, dataRoot: '' })
   const instances = ref<EraInstance[]>([])
   const accounts = ref<AccountRecord[]>([])
   const activeSkinDataUrl = ref<string | null>(null)
@@ -92,28 +109,39 @@ export const useAppStore = defineStore('app', () => {
     return accounts.value.find((a) => a.id === config.value.activeAccountId) ?? accounts.value[0]
   })
 
-  const activeAccentColor = computed(() => activeInstance.value?.theme?.accentColor || '#D4A44C')
-
   function showNotice(text: string, type: 'info' | 'error' | 'success' = 'info') {
     notice.value = { text, type }
     window.setTimeout(() => {
       if (notice.value?.text === text) notice.value = null
-    }, 4200)
+    }, 4500)
   }
 
   function applyVisualTheme() {
     const html = document.documentElement
-    const isLight = config.value.themeMode === 'light'
-    html.classList.toggle('light', isLight)
-    html.style.setProperty('--era-accent', activeAccentColor.value)
+    const preset = config.value.themePreset || 'ocean'
+    html.classList.remove('theme-ocean', 'theme-bohemia', 'theme-aurora', 'theme-forest', 'theme-sakura', 'light')
+    html.classList.add(`theme-${preset}`)
+    const meta = THEME_PRESETS.find((p) => p.id === preset) ?? THEME_PRESETS[0]
     if (bridge.isHostAvailable) {
-      bridge.call('app.window', { action: isLight ? 'theme-light' : 'theme-dark' }).catch(() => {})
+      bridge.call('app.window', { action: meta.isDark ? 'theme-dark' : 'theme-light' }).catch(() => {})
     }
   }
 
-  function openDiscoverChannel(channel: 'modpack' | 'mod' | 'shader' | 'resourcepack' | 'world' | 'skin') {
-    discoverChannel.value = channel
-    nav.value = 'discover'
+  function openDownloadChannel(channel: DownloadChannel) {
+    downloadChannel.value = channel
+    nav.value = 'download'
+  }
+
+  function openMoreTab(sub: MoreSubTab) {
+    moreSubTab.value = sub
+    nav.value = 'more'
+  }
+
+  async function setThemePreset(preset: ThemePresetId) {
+    const meta = THEME_PRESETS.find((p) => p.id === preset) ?? THEME_PRESETS[0]
+    config.value.themePreset = preset
+    config.value.themeMode = meta.isDark ? 'dark' : 'light'
+    await saveConfig()
   }
 
   async function refreshSkin() {
@@ -159,7 +187,7 @@ export const useAppStore = defineStore('app', () => {
       ])
 
       appInfo.value = info
-      config.value = cfg
+      config.value = { ...cfg, themePreset: cfg.themePreset || 'ocean' }
       instances.value = insts
       accounts.value = accs
 
@@ -207,14 +235,9 @@ export const useAppStore = defineStore('app', () => {
     await refreshSkin()
   }
 
-  async function toggleThemeMode() {
-    config.value.themeMode = config.value.themeMode === 'dark' ? 'light' : 'dark'
-    await saveConfig()
-  }
-
   async function launchActiveInstance() {
     if (!activeInstance.value) {
-      showNotice('请先创建、导入或纳管一个整合包实例。', 'error')
+      showNotice('请先在左侧或下载页创建/纳管一个整合包实例。', 'error')
       return
     }
     if (!activeAccount.value) {
@@ -238,14 +261,14 @@ export const useAppStore = defineStore('app', () => {
 
   return {
     nav,
-    discoverChannel,
+    downloadChannel,
+    moreSubTab,
     config,
     appInfo,
     instances,
     accounts,
     activeInstance,
     activeAccount,
-    activeAccentColor,
     activeSkinDataUrl,
     taskProgress,
     launchProgress,
@@ -258,8 +281,9 @@ export const useAppStore = defineStore('app', () => {
     reloadAccounts,
     setActiveInstance,
     setActiveAccount,
-    toggleThemeMode,
-    openDiscoverChannel,
+    setThemePreset,
+    openDownloadChannel,
+    openMoreTab,
     refreshSkin,
     showNotice,
     launchActiveInstance

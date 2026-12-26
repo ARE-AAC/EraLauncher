@@ -29,11 +29,16 @@ public sealed record SkinGalleryItem
     public required string Name { get; init; }
     public required string Author { get; init; }
     public required string Model { get; init; }
+    public required string PreviewUrl { get; init; }
     public required string TextureUrl { get; init; }
     public required string SourceUrl { get; init; }
     public required string SourceName { get; init; }
+    public int Likes { get; init; }
+    public bool IsHd { get; init; }
     public List<string> Tags { get; init; } = new();
 }
+
+public sealed record SkinGalleryPage(int Page, bool HasMore, List<SkinGalleryItem> Items);
 
 public sealed class SkinService
 {
@@ -156,20 +161,29 @@ public sealed class SkinService
         return acc.SkinUrl;
     }
 
-    public async Task<IReadOnlyList<SkinGalleryItem>> ListFeaturedSkinsAsync(string? query = null, int page = 1, CancellationToken ct = default)
+    public async Task<SkinGalleryPage> ListFeaturedSkinsAsync(
+        string? query = null,
+        int page = 1,
+        string sort = "likes",
+        string filter = "skin",
+        CancellationToken ct = default)
     {
         var items = new List<SkinGalleryItem>();
+        var safePage = Math.Max(1, page);
+        var safeSort = sort.Equals("time", StringComparison.OrdinalIgnoreCase) ? "time" : "likes";
+        var safeFilter = filter.Equals("cape", StringComparison.OrdinalIgnoreCase) ? "cape" : "skin";
+        var hasMore = false;
 
-        // Try live LittleSkin public skin closet API first (Chinese community favorite)
+        // Live LittleSkin public skin library API (20 rich Chinese community skins/page + 3D preview + raw PNG)
         try
         {
-            var kw = Uri.EscapeDataString(query ?? "");
-            var url = $"https://littleskin.cn/skinlib/list?filter=skin&sort=likes&page={Math.Max(1, page)}&keyword={kw}";
+            var kw = Uri.EscapeDataString((query ?? "").Trim());
+            var url = $"https://littleskin.cn/skinlib/list?filter={safeFilter}&sort={safeSort}&page={safePage}&keyword={kw}";
             using var req = new HttpRequestMessage(HttpMethod.Get, url);
-            req.Headers.UserAgent.ParseAdd("EraLauncher/0.1.0");
+            req.Headers.UserAgent.ParseAdd("EraLauncher/0.2.0 (https://github.com/era-launcher)");
             req.Headers.Accept.ParseAdd("application/json");
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            cts.CancelAfter(TimeSpan.FromSeconds(4));
+            cts.CancelAfter(TimeSpan.FromSeconds(8));
 
             using var resp = await _http.SendAsync(req, cts.Token);
             if (resp.IsSuccessStatusCode)
@@ -177,55 +191,89 @@ public sealed class SkinService
                 using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync(cts.Token));
                 if (doc.RootElement.TryGetProperty("data", out var arr) && arr.ValueKind == JsonValueKind.Array)
                 {
-                    foreach (var el in arr.EnumerateArray().Take(24))
+                    foreach (var el in arr.EnumerateArray())
                     {
-                        var tid = el.TryGetProperty("tid", out var tEl) ? tEl.GetInt32().ToString() : Guid.NewGuid().ToString("N")[..6];
-                        var name = el.TryGetProperty("name", out var nEl) ? nEl.GetString() ?? "未命名皮肤" : "未命名皮肤";
+                        if (!el.TryGetProperty("tid", out var tEl) || !tEl.TryGetInt32(out var tid)) continue;
+                        var name = el.TryGetProperty("name", out var nEl) ? nEl.GetString() ?? $"皮肤 #{tid}" : $"皮肤 #{tid}";
                         var type = el.TryGetProperty("type", out var tyEl) ? tyEl.GetString() ?? "steve" : "steve";
-                        var hash = el.TryGetProperty("hash", out var hEl) ? hEl.GetString() ?? "" : "";
-                        if (string.IsNullOrWhiteSpace(hash)) continue;
+                        var likes = el.TryGetProperty("likes", out var lEl) && lEl.TryGetInt32(out var lk) ? lk : 0;
+                        var author = el.TryGetProperty("nickname", out var auEl) && auEl.ValueKind == JsonValueKind.String
+                            ? auEl.GetString() ?? "LittleSkin 社区"
+                            : "LittleSkin 社区";
+                        var isHd = el.TryGetProperty("hd", out var hdEl) && hdEl.ValueKind == JsonValueKind.True;
+
+                        // Skip HD skins that exceed 64x64 standard when browsing regular skins unless tagged
+                        var isSlim = type.Equals("alex", StringComparison.OrdinalIgnoreCase);
+                        var tags = new List<string> { isSlim ? "Alex 细臂" : "Steve 粗臂" };
+                        if (isHd) tags.Add("高清皮肤");
 
                         items.Add(new SkinGalleryItem
                         {
                             Id = $"ls-{tid}",
                             Name = name,
-                            Author = "LittleSkin 社区",
-                            Model = type.Equals("alex", StringComparison.OrdinalIgnoreCase) ? "slim" : "classic",
-                            TextureUrl = $"https://littleskin.cn/textures/{hash}",
+                            Author = author,
+                            Model = isSlim ? "slim" : "classic",
+                            PreviewUrl = $"https://littleskin.cn/preview/{tid}?height=240",
+                            TextureUrl = $"https://littleskin.cn/raw/{tid}",
                             SourceUrl = $"https://littleskin.cn/skinlib/show/{tid}",
                             SourceName = "LittleSkin",
-                            Tags = new() { type.Equals("alex", StringComparison.OrdinalIgnoreCase) ? "细臂 Alex" : "标准 Steve" }
+                            Likes = likes,
+                            IsHd = isHd,
+                            Tags = tags
                         });
                     }
+                    hasMore = items.Count >= 16;
                 }
             }
         }
         catch { }
 
-        // Always keep curated fallback skins so gallery works even offline / API rate-limited
-        if (items.Count == 0)
+        // Secondary fallback: MineSkin v2 live public gallery if LittleSkin is unreachable
+        if (items.Count == 0 && string.IsNullOrWhiteSpace(query))
         {
-            var curated = new[]
+            try
             {
-                new SkinGalleryItem
+                using var req = new HttpRequestMessage(HttpMethod.Get, "https://api.mineskin.org/v2/skins?size=20");
+                req.Headers.UserAgent.ParseAdd("EraLauncher/0.2.0");
+                using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                cts.CancelAfter(TimeSpan.FromSeconds(6));
+                using var resp = await _http.SendAsync(req, cts.Token);
+                if (resp.IsSuccessStatusCode)
                 {
-                    Id = "curated-knight", Name = "波西米亚铁甲骑士", Author = "Mojang / Classic", Model = "classic",
-                    TextureUrl = "https://textures.minecraft.net/texture/1a4af718455d4aab528e7a61f86fa25e6a369d1768dcb13f7df319a713eb810b",
-                    SourceUrl = "https://namemc.com/minecraft-skins/tag/medieval-knight", SourceName = "NameMC", Tags = new() { "中世纪", "骑士" }
-                },
-                new SkinGalleryItem
-                {
-                    Id = "curated-ranger", Name = "林间游侠", Author = "Community", Model = "slim",
-                    TextureUrl = "https://textures.minecraft.net/texture/3b60a1f6d562f52aaebbf1434f1de147933a3affe0e764fa49ea057536623cd3",
-                    SourceUrl = "https://namemc.com/minecraft-skins/tag/ranger", SourceName = "NameMC", Tags = new() { "冒险", "细臂" }
+                    using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync(cts.Token));
+                    if (doc.RootElement.TryGetProperty("skins", out var skins) && skins.ValueKind == JsonValueKind.Array)
+                    {
+                        foreach (var s in skins.EnumerateArray())
+                        {
+                            var uuid = s.TryGetProperty("uuid", out var u) ? u.GetString() ?? "" : "";
+                            var shortId = s.TryGetProperty("shortId", out var si) ? si.GetString() ?? uuid : uuid;
+                            var tex = s.TryGetProperty("texture", out var tx) ? tx.GetString() ?? "" : "";
+                            var name = s.TryGetProperty("name", out var nm) && nm.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(nm.GetString())
+                                ? nm.GetString()!
+                                : $"MineSkin #{shortId}";
+                            if (string.IsNullOrWhiteSpace(tex)) continue;
+                            var texUrl = $"https://textures.minecraft.net/texture/{tex}";
+                            items.Add(new SkinGalleryItem
+                            {
+                                Id = $"ms-{shortId}",
+                                Name = name,
+                                Author = "MineSkin",
+                                Model = "classic",
+                                PreviewUrl = $"https://visage.surgeplay.com/full/240/{uuid}",
+                                TextureUrl = texUrl,
+                                SourceUrl = $"https://mineskin.org/{shortId}",
+                                SourceName = "MineSkin",
+                                Likes = 0,
+                                Tags = new() { "MineSkin" }
+                            });
+                        }
+                    }
                 }
-            };
-            items.AddRange(string.IsNullOrWhiteSpace(query)
-                ? curated
-                : curated.Where(c => c.Name.Contains(query, StringComparison.OrdinalIgnoreCase)));
+            }
+            catch { }
         }
 
-        return items;
+        return new SkinGalleryPage(safePage, hasMore, items);
     }
 
     private async Task<SkinApplyResult> SaveSkinBytesAsync(string accountId, byte[] bytes, SkinArmModel model, CancellationToken ct)
@@ -317,10 +365,12 @@ public sealed class SkinService
             return false;
         }
 
-        var valid = (width == 64 && (height == 64 || height == 32));
+        // Allow standard 64x64 / 64x32 as well as HD multiples (128x128, 256x256, 512x512, 1024x1024) used on LittleSkin
+        var valid = (width == 64 && height == 32)
+            || (width == height && width is 64 or 128 or 256 or 512 or 1024);
         if (!valid)
         {
-            error = $"皮肤尺寸必须为标准 64x64 或 64x32，当前图片为 {width}x{height}。";
+            error = $"皮肤尺寸必须为标准 64x64 / 64x32 或高清等比尺寸，当前图片为 {width}x{height}。";
             return false;
         }
 

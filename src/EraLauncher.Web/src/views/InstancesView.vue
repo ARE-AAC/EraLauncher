@@ -42,7 +42,7 @@ async function removeInstance(id: string, isExternal: boolean) {
 </script>
 
 <template>
-  <div class="h-full overflow-y-auto p-7 space-y-6">
+  <div class="h-full overflow-y-auto p-6 space-y-5 era-canvas">
     <div class="flex items-center justify-between">
       <div>
         <h2 class="text-2xl font-bold">实例与整合包库</h2>
@@ -58,18 +58,18 @@ async function removeInstance(id: string, isExternal: boolean) {
       </div>
     </div>
 
-    <div v-if="showCreate" class="glass-panel rounded-2xl p-5 grid grid-cols-6 gap-3 items-end">
+    <div v-if="showCreate" class="era-card rounded-2xl p-5 grid grid-cols-6 gap-3 items-end">
       <div class="col-span-2">
         <label class="text-xs text-[var(--era-muted)]">实例名称</label>
-        <input v-model="newName" placeholder="例如：中世纪工坊测试" class="mt-1 w-full bg-black/30 border border-white/10 rounded-lg px-3 py-2 text-sm outline-none" />
+        <input v-model="newName" placeholder="例如：中世纪工坊测试" class="mt-1 w-full era-input rounded-xl px-3 py-2 text-sm" />
       </div>
       <div>
         <label class="text-xs text-[var(--era-muted)]">MC 版本 (1.16.5-1.21.x)</label>
-        <input v-model="newMcVersion" @input="newLoaderVersion = ''" class="mt-1 w-full bg-black/30 border border-white/10 rounded-lg px-3 py-2 text-sm outline-none" />
+        <input v-model="newMcVersion" @input="newLoaderVersion = ''" class="mt-1 w-full era-input rounded-xl px-3 py-2 text-sm" />
       </div>
       <div>
         <label class="text-xs text-[var(--era-muted)]">加载器</label>
-        <select v-model="newLoader" @change="newLoaderVersion = ''" class="mt-1 w-full bg-[#131720] text-white border border-white/10 rounded-lg px-3 py-2 text-sm outline-none">
+        <select v-model="newLoader" @change="newLoaderVersion = ''" class="mt-1 w-full era-input rounded-xl px-3 py-2 text-sm">
           <option value="NeoForge">NeoForge</option>
           <option value="Fabric">Fabric</option>
           <option value="Forge">Forge</option>
@@ -78,9 +78,9 @@ async function removeInstance(id: string, isExternal: boolean) {
       </div>
       <div>
         <label class="text-xs text-[var(--era-muted)]">加载器版本（留空自动）</label>
-        <input v-model="newLoaderVersion" :disabled="newLoader === 'Vanilla'" placeholder="自动选最新" class="mt-1 w-full bg-black/30 border border-white/10 rounded-lg px-3 py-2 text-sm outline-none disabled:opacity-40" />
+        <input v-model="newLoaderVersion" :disabled="newLoader === 'Vanilla'" placeholder="自动选最新" class="mt-1 w-full era-input rounded-xl px-3 py-2 text-sm disabled:opacity-40" />
       </div>
-      <button @click="createInstance" class="py-2 rounded-lg accent-btn text-xs">确认创建</button>
+      <button @click="createInstance" class="py-2 rounded-xl accent-btn text-xs">确认创建</button>
     </div>
 
     <div class="grid grid-cols-3 gap-4">

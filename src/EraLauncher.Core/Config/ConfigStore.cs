@@ -5,7 +5,8 @@ namespace EraLauncher.Core.Config;
 
 public sealed record LauncherConfig
 {
-    public string ThemeMode { get; init; } = "dark";
+    public string ThemeMode { get; init; } = "light";
+    public string ThemePreset { get; init; } = "ocean"; // ocean | bohemia | aurora | forest | sakura
     public string? CustomDataDir { get; init; }
     public string MirrorSource { get; init; } = "auto";
     public string? DefaultJavaPath { get; init; }

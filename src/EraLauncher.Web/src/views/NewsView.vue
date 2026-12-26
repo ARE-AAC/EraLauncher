@@ -54,7 +54,7 @@ onMounted(() => loadNews(false))
 </script>
 
 <template>
-  <div class="h-full overflow-y-auto p-7 space-y-6">
+  <div class="h-full overflow-y-auto p-6 space-y-5 era-canvas">
     <div class="flex items-center justify-between gap-4">
       <div>
         <h2 class="text-2xl font-bold flex items-center gap-2">
@@ -69,12 +69,12 @@ onMounted(() => loadNews(false))
           v-model="newRssUrl"
           @keyup.enter="addRss"
           placeholder="添加自定义 RSS 订阅 (https://...)"
-          class="w-60 bg-black/25 border border-white/10 rounded-xl px-3 py-1.5 text-xs outline-none"
+          class="w-60 era-input rounded-xl px-3 py-1.5 text-xs"
         />
-        <button @click="addRss" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 text-xs flex items-center gap-1">
+        <button @click="addRss" class="px-3 py-1.5 rounded-xl era-chip hover:opacity-80 text-xs flex items-center gap-1">
           <Plus class="w-3.5 h-3.5" /> 订阅
         </button>
-        <button @click="loadNews(true)" :disabled="loading" class="px-3 py-1.5 rounded-xl glass-panel hover:bg-white/10 text-xs flex items-center gap-1.5">
+        <button @click="loadNews(true)" :disabled="loading" class="px-3 py-1.5 rounded-xl era-card hover:opacity-85 text-xs flex items-center gap-1.5">
           <RefreshCw class="w-3.5 h-3.5" :class="loading ? 'animate-spin' : ''" /> 刷新
         </button>
       </div>
@@ -85,8 +85,8 @@ onMounted(() => loadNews(false))
         v-for="t in tabs"
         :key="t.id"
         @click="category = t.id; loadNews(false)"
-        class="px-3.5 py-1.5 rounded-xl text-xs font-medium transition"
-        :class="category === t.id ? 'bg-white/15 text-white' : 'bg-white/5 text-[var(--era-muted)] hover:text-white'"
+        class="px-3.5 py-1.5 rounded-xl text-xs font-semibold transition"
+        :style="category === t.id ? { background: 'var(--era-accent-soft)', color: 'var(--era-accent)' } : { background: 'var(--era-chip-bg)' }"
       >{{ t.label }}</button>
     </div>
 

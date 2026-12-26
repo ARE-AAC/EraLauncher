@@ -61,12 +61,14 @@ public sealed class AppPathsTests : IDisposable
         var store = new ConfigStore(paths);
 
         var initial = await store.LoadAsync();
-        Assert.Equal("dark", initial.ThemeMode);
+        Assert.Equal("light", initial.ThemeMode);
+        Assert.Equal("ocean", initial.ThemePreset);
         Assert.True(initial.AutoTranslateShaders);
 
         var updated = initial with
         {
-            ThemeMode = "light",
+            ThemeMode = "dark",
+            ThemePreset = "bohemia",
             DefaultMemoryMb = 5120,
             CustomDataDir = @"D:\Games\波西米亚纪年",
             MicrosoftClientId = "test-client-id"
@@ -74,7 +76,8 @@ public sealed class AppPathsTests : IDisposable
         await store.SaveAsync(updated);
 
         var reloaded = await store.LoadAsync();
-        Assert.Equal("light", reloaded.ThemeMode);
+        Assert.Equal("dark", reloaded.ThemeMode);
+        Assert.Equal("bohemia", reloaded.ThemePreset);
         Assert.Equal(5120, reloaded.DefaultMemoryMb);
         Assert.Equal(@"D:\Games\波西米亚纪年", reloaded.CustomDataDir);
         Assert.Equal("test-client-id", reloaded.MicrosoftClientId);
