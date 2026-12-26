@@ -165,7 +165,7 @@ export const useAppStore = defineStore('app', () => {
     translationEngine: 'hy-mt1.5-1.8b',
     customNewsRssUrls: []
   })
-  const appInfo = ref({ name: 'Era Launcher', displayName: '纪元启动器', version: '0.5.1', isPortable: false, dataRoot: '' })
+  const appInfo = ref({ name: 'Era Launcher', displayName: '纪元启动器', version: '0.5.2', isPortable: false, dataRoot: '' })
   const updateInfo = ref<any | null>(null)
   const checkingUpdate = ref(false)
   const applyingUpdate = ref(false)

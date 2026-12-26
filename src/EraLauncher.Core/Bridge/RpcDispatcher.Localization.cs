@@ -65,7 +65,7 @@ public sealed partial class RpcDispatcher
             var token = job.Token;
             Progress(method == "i18n.downloadModel" ? "准备离线模型" : "扫描本地语言表", 0);
             if (method == "i18n.downloadModel")
-                return await manager.InstallAsync(cfg, (stage, percent) => Progress(stage, percent), token);
+                return await manager.InstallAsync(cfg, (stage, percent, detail) => Progress(stage, percent, detail), token);
             var inst = await InstanceAsync(p, token);
             if (method == "i18n.scanInstanceMods") return NonDestructiveResourcePackWriter.Scan(inst.GameDir, token);
             var catalog = new CommunityCatalog(_paths, _downloadHttp);

@@ -241,8 +241,48 @@ public sealed class LocalTranslationServiceTests : Fixture
         var manager = new ModelManager(Paths, http);
         var cfg = new LauncherConfig { TranslationServerPath = server };
         await Assert.ThrowsAsync<InvalidDataException>(() => manager.InstallAsync(cfg, (_, _) => { }, default));
-        Assert.Equal(["hf-mirror.com", "huggingface.co"], hosts);
+        Assert.Equal(["www.modelscope.cn", "hf-mirror.com", "huggingface.co"], hosts.Distinct().ToArray());
         Assert.False(manager.Status(cfg).HasModel);
         Assert.Empty(Directory.EnumerateFiles(Paths.DataRoot, "*.tmp", SearchOption.AllDirectories));
+    }
+
+    [Fact]
+    public async Task ParallelRangeDownloadReassemblesAndVerifiesSha256()
+    {
+        var payload = new byte[17 * 1024 * 1024];
+        new Random(42).NextBytes(payload);
+        var expectedHash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(payload)).ToLowerInvariant();
+        int rangeCalls = 0;
+        var details = new List<string>();
+        using var http = new HttpClient(new RangeHttpStub(payload, () => Interlocked.Increment(ref rangeCalls)));
+        var manager = new ModelManager(Paths, http);
+        var dest = Path.Combine(Paths.DataRoot, "range-test.gguf");
+        await manager.FetchAsync([("魔搭 ModelScope", "https://www.modelscope.cn/test.gguf")],
+            expectedHash, dest, payload.Length + 1024, 4, (_, detail) => { if (detail != null) details.Add(detail); }, default);
+        Assert.True(File.Exists(dest));
+        Assert.Equal(payload.Length, new FileInfo(dest).Length);
+        Assert.True(rangeCalls >= 5); // 1 probe + 4 parallel chunks
+        Assert.Contains(details, d => d.Contains("4 线程") && d.Contains("MB/s"));
+    }
+
+    private sealed class RangeHttpStub(byte[] data, Action onRange) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            if (request.Headers.Range?.Ranges.FirstOrDefault() is { From: long from, To: long to })
+            {
+                onRange();
+                int len = (int)(to - from + 1);
+                var slice = new byte[len];
+                Buffer.BlockCopy(data, (int)from, slice, 0, len);
+                var res = new HttpResponseMessage(System.Net.HttpStatusCode.PartialContent)
+                {
+                    Content = new ByteArrayContent(slice)
+                };
+                res.Content.Headers.ContentRange = new System.Net.Http.Headers.ContentRangeHeaderValue(from, to, data.Length);
+                return Task.FromResult(res);
+            }
+            return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new ByteArrayContent(data) });
+        }
     }
 }
