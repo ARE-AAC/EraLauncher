@@ -549,8 +549,66 @@ onMounted(() => {
         </div>
       </template>
 
-      <!-- ==================== TAB 4: MULTIPLAYER, CRASH, AUTH & SYSTEM ==================== -->
+      <!-- ==================== TAB 4: MULTIPLAYER, CRASH, UPDATES & SYSTEM ==================== -->
       <template v-else>
+        <!-- Auto Update Card (GitHub Releases + Domestic Mirror + SHA-256) -->
+        <div class="surface-card p-5 space-y-4">
+          <div class="flex items-center justify-between gap-4 flex-wrap">
+            <div>
+              <div class="font-bold text-sm flex items-center gap-2">
+                <span>启动器自动更新（GitHub Releases）</span>
+                <span class="tag-badge font-mono">当前 v{{ store.appInfo.version }}</span>
+                <span
+                  v-if="store.updateInfo?.hasUpdate"
+                  class="tag-badge font-semibold"
+                  style="background: var(--bg-active); color: var(--accent);"
+                >
+                  有新版本 v{{ store.updateInfo.latestVersion }}
+                </span>
+              </div>
+              <div class="text-xs mt-0.5" style="color: var(--text-muted);">
+                自动跟随主下载源策略（国内默认镜像加速），强制校验 SHA-256，热更新完整保留 data/ 账号与实例。
+              </div>
+            </div>
+            <div class="flex items-center gap-2">
+              <button
+                @click="store.checkForUpdates(false)"
+                :disabled="store.checkingUpdate"
+                class="btn-secondary px-4 py-1.5 text-xs flex items-center gap-1.5"
+              >
+                <RefreshCw class="w-3.5 h-3.5" :class="store.checkingUpdate ? 'animate-spin' : ''" />
+                <span>{{ store.checkingUpdate ? '正在检查...' : '检查更新' }}</span>
+              </button>
+              <button
+                v-if="store.updateInfo?.hasUpdate"
+                @click="store.applyAvailableUpdate()"
+                :disabled="store.applyingUpdate"
+                class="btn-primary px-4 py-1.5 text-xs flex items-center gap-1.5"
+              >
+                <Download class="w-3.5 h-3.5" />
+                <span>{{ store.applyingUpdate ? '正在更新...' : `一键热更新 v${store.updateInfo.latestVersion}` }}</span>
+              </button>
+            </div>
+          </div>
+
+          <div v-if="store.updateInfo?.releaseNotes" class="p-3.5 rounded-2xl border text-xs whitespace-pre-line leading-relaxed" style="background: var(--bg-subtle); border-color: var(--border-subtle); color: var(--text-secondary);">
+            {{ store.updateInfo.releaseNotes }}
+          </div>
+
+          <div class="grid grid-cols-12 gap-3 items-center">
+            <div class="col-span-7 space-y-1">
+              <label class="text-[11px]" style="color: var(--text-muted);">GitHub 更新仓库（owner/repo）</label>
+              <input v-model="store.config.updateRepository" placeholder="ARE-AAC/EraLauncher" class="field-control w-full px-3.5 text-xs font-mono" />
+            </div>
+            <div class="col-span-5 pt-4">
+              <label class="flex items-center justify-between px-3.5 h-[38px] rounded-2xl border cursor-pointer" style="background: var(--bg-subtle); border-color: var(--border-subtle);">
+                <span class="text-xs font-medium">启动时自动静默检查更新</span>
+                <input type="checkbox" v-model="store.config.autoCheckUpdates" class="w-4 h-4 accent-[var(--accent)]" />
+              </label>
+            </div>
+          </div>
+        </div>
+
         <div class="grid grid-cols-2 gap-4">
           <div class="surface-card p-5 space-y-3.5">
             <div class="font-bold text-sm">崩溃诊断与联机行为</div>

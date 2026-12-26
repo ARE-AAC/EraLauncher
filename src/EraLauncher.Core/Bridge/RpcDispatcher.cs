@@ -11,6 +11,7 @@ using EraLauncher.Core.Modpacks;
 using EraLauncher.Core.Multiplayer;
 using EraLauncher.Core.News;
 using EraLauncher.Core.Skins;
+using EraLauncher.Core.Updates;
 
 namespace EraLauncher.Core.Bridge;
 
@@ -45,6 +46,7 @@ public sealed class RpcDispatcher
     private readonly NewsService _news;
     private readonly TerracottaService _terracotta;
     private readonly CrashAnalyzerService _crashAnalyzer;
+    private readonly UpdateService _updater;
     private readonly HttpClient _downloadHttp;
     private readonly Func<string, bool> _openExternalUrl;
     private readonly NativeDialogHooks _dialogs;
@@ -85,6 +87,7 @@ public sealed class RpcDispatcher
         _downloadHttp = downloadHttp ?? new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
         _terracotta = terracotta ?? new TerracottaService(paths, _downloadHttp);
         _crashAnalyzer = crashAnalyzer ?? new CrashAnalyzerService();
+        _updater = new UpdateService(paths, new HttpClient { Timeout = TimeSpan.FromSeconds(15) }, _downloadHttp);
         _openExternalUrl = openExternalUrl ?? DefaultOpenHttpsUrl;
         _dialogs = dialogs ?? new NativeDialogHooks();
     }
@@ -118,10 +121,37 @@ public sealed class RpcDispatcher
                 {
                     name = "Era Launcher",
                     displayName = "纪元启动器",
-                    version = "0.3.6-m2.6",
+                    version = UpdateService.CurrentVersion,
                     isPortable = _paths.IsPortable,
                     dataRoot = _paths.DataRoot
                 };
+
+            case "update.check":
+            {
+                var cfg = await _config.LoadAsync(ct);
+                var repo = GetStr(p, "repository") ?? cfg.UpdateRepository;
+                return await _updater.CheckForUpdatesAsync(
+                    UpdateService.CurrentVersion,
+                    _paths.IsPortable,
+                    cfg.MirrorSource,
+                    repo,
+                    ct);
+            }
+
+            case "update.apply":
+            {
+                var cfg = await _config.LoadAsync(ct);
+                var updateObj = JsonSerializer.Deserialize<UpdateCheckResult>(p.GetRawText(), JsonOptions)
+                    ?? throw new ArgumentException("无效的更新元数据。");
+                var prog = new Progress<TransferProgress>(tp => NotificationEmitted?.Invoke("task.progress", tp));
+                var script = await _updater.DownloadAndLaunchUpdaterAsync(
+                    updateObj,
+                    cfg.MirrorSource,
+                    prog,
+                    () => _dialogs.WindowCommand?.Invoke("close"),
+                    ct);
+                return new { launched = true, script };
+            }
 
             case "app.openDataDir":
             {

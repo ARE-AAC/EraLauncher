@@ -77,6 +77,8 @@ export interface LauncherConfig {
   autoOpenCrashAnalyzer: boolean
   redactCrashReports: boolean
   shutdownTerracottaOnExit: boolean
+  autoCheckUpdates: boolean
+  updateRepository: string
   microsoftClientId?: string | null
   autoTranslateShaders: boolean
   translationEngine: string
@@ -149,11 +151,16 @@ export const useAppStore = defineStore('app', () => {
     autoOpenCrashAnalyzer: true,
     redactCrashReports: true,
     shutdownTerracottaOnExit: true,
+    autoCheckUpdates: true,
+    updateRepository: 'ARE-AAC/EraLauncher',
     autoTranslateShaders: true,
     translationEngine: 'hy-mt1.5-1.8b',
     customNewsRssUrls: []
   })
-  const appInfo = ref({ name: 'Era Launcher', displayName: '纪元启动器', version: '0.3.6-m2.6', isPortable: false, dataRoot: '' })
+  const appInfo = ref({ name: 'Era Launcher', displayName: '纪元启动器', version: '0.3.7', isPortable: false, dataRoot: '' })
+  const updateInfo = ref<any | null>(null)
+  const checkingUpdate = ref(false)
+  const applyingUpdate = ref(false)
   const instances = ref<EraInstance[]>([])
   const accounts = ref<AccountRecord[]>([])
   const officialReleaseVersions = ref<string[]>([])
@@ -260,6 +267,36 @@ export const useAppStore = defineStore('app', () => {
     }
   }
 
+  async function checkForUpdates(silent = false) {
+    if (!bridge.isHostAvailable) return
+    checkingUpdate.value = true
+    try {
+      const res = await bridge.call<any>('update.check', { repository: config.value.updateRepository })
+      updateInfo.value = res
+      if (!silent) {
+        if (res.hasUpdate) showNotice(`发现新版本 v${res.latestVersion}，可在设置中一键热更新`, 'success')
+        else showNotice(`当前 v${res.currentVersion} 已是最新版本`, 'info')
+      }
+    } catch (e: any) {
+      if (!silent) showNotice(e.message || '检查更新失败', 'error')
+    } finally {
+      checkingUpdate.value = false
+    }
+  }
+
+  async function applyAvailableUpdate() {
+    if (!updateInfo.value?.hasUpdate) return
+    applyingUpdate.value = true
+    try {
+      await bridge.call('update.apply', updateInfo.value)
+    } catch (e: any) {
+      showNotice(e.message || '下载或应用更新失败', 'error')
+    } finally {
+      applyingUpdate.value = false
+      taskProgress.value = null
+    }
+  }
+
   async function init() {
     if (!bridge.isHostAvailable) {
       applyVisualTheme()
@@ -315,6 +352,9 @@ export const useAppStore = defineStore('app', () => {
       applyVisualTheme()
       await Promise.all([refreshSkin(), refreshCustomHero()])
       loadOfficialVersions()
+      if (config.value.autoCheckUpdates !== false) {
+        checkForUpdates(true)
+      }
     } catch (e: any) {
       showNotice(`初始化启动器数据失败：${e.message || '未知错误'}`, 'error')
       applyVisualTheme()
@@ -379,6 +419,9 @@ export const useAppStore = defineStore('app', () => {
     downloadChannel,
     config,
     appInfo,
+    updateInfo,
+    checkingUpdate,
+    applyingUpdate,
     instances,
     accounts,
     officialReleaseVersions,
@@ -403,6 +446,8 @@ export const useAppStore = defineStore('app', () => {
     refreshSkin,
     refreshCustomHero,
     analyzeInstanceCrash,
+    checkForUpdates,
+    applyAvailableUpdate,
     showNotice,
     launchActiveInstance
   }

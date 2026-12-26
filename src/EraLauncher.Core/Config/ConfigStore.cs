@@ -39,10 +39,12 @@ public sealed record LauncherConfig
     public string? GlobalJvmArgs { get; init; }
     public bool SkipAssetVerification { get; init; } = false;
 
-    // Diagnostics, Multiplayer, Auth & Future M3
+    // Diagnostics, Multiplayer, Updates, Auth & Future M3
     public bool AutoOpenCrashAnalyzer { get; init; } = true;
     public bool RedactCrashReports { get; init; } = true;
     public bool ShutdownTerracottaOnExit { get; init; } = true;
+    public bool AutoCheckUpdates { get; init; } = true;
+    public string UpdateRepository { get; init; } = "ARE-AAC/EraLauncher";
     public string? MicrosoftClientId { get; init; }
     public bool AutoTranslateShaders { get; init; } = true;
     public string TranslationEngine { get; init; } = "hy-mt1.5-1.8b";

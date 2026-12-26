@@ -1,10 +1,15 @@
-$ErrorActionPreference = "Stop"
+﻿$ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 $webDir = Join-Path $root "src\EraLauncher.Web"
 $hostProj = Join-Path $root "src\EraLauncher.Host\EraLauncher.Host.csproj"
 $outRoot = Join-Path $root "publish"
 
-Write-Host "[1/4] Building Vue 3 frontend..."
+$version = "0.3.7"
+$tag = "v$version"
+$repo = "ARE-AAC/EraLauncher"
+$label = "M2.7"
+
+Write-Host "[1/5] Building Vue 3 frontend..."
 Push-Location $webDir
 npm run build
 if ($LASTEXITCODE -ne 0) { Pop-Location; throw "Frontend npm run build failed with exit code $LASTEXITCODE." }
@@ -15,27 +20,55 @@ if (-not (Test-Path (Join-Path $distWeb "index.html"))) {
     throw "Frontend build failed: dist/index.html missing."
 }
 
-Write-Host "[2/4] Publishing Framework-Dependent Lite Build (UAC-safe, no portable.flag)..."
-$liteDir = Join-Path $outRoot "EraLauncher-M2.6-Lite-win-x64"
+Write-Host "[2/5] Publishing Framework-Dependent Lite Build (UAC-safe, no portable.flag)..."
+$liteDir = Join-Path $outRoot "EraLauncher-$label-Lite-win-x64"
 if (Test-Path $liteDir) { Remove-Item -Recurse -Force $liteDir }
 dotnet publish $hostProj -c Release -r win-x64 --self-contained false -o $liteDir
 if ($LASTEXITCODE -ne 0) { throw "Lite dotnet publish failed with exit code $LASTEXITCODE." }
 Copy-Item -Recurse -Force $distWeb (Join-Path $liteDir "web")
 
-Write-Host "[3/4] Publishing Self-Contained Portable Build (Zero .NET Prereq, portable.flag)..."
-$portDir = Join-Path $outRoot "EraLauncher-M2.6-Portable-win-x64"
+Write-Host "[3/5] Publishing Self-Contained Portable Build (Zero .NET Prereq, portable.flag)..."
+$portDir = Join-Path $outRoot "EraLauncher-$label-Portable-win-x64"
 if (Test-Path $portDir) { Remove-Item -Recurse -Force $portDir }
 dotnet publish $hostProj -c Release -r win-x64 --self-contained true -o $portDir
 if ($LASTEXITCODE -ne 0) { throw "Portable dotnet publish failed with exit code $LASTEXITCODE." }
 Copy-Item -Recurse -Force $distWeb (Join-Path $portDir "web")
 Set-Content -Path (Join-Path $portDir "portable.flag") -Value "1" -Encoding ASCII
 
-Write-Host "[4/4] Packaging release ZIPs..."
-$liteZip = Join-Path $outRoot "EraLauncher-M2.6-Lite-win-x64.zip"
-$portZip = Join-Path $outRoot "EraLauncher-M2.6-Portable-win-x64.zip"
+Write-Host "[4/5] Packaging release ZIPs..."
+$liteZipName = "EraLauncher-$label-Lite-win-x64.zip"
+$portZipName = "EraLauncher-$label-Portable-win-x64.zip"
+$liteZip = Join-Path $outRoot $liteZipName
+$portZip = Join-Path $outRoot $portZipName
 if (Test-Path $liteZip) { Remove-Item -Force $liteZip }
 if (Test-Path $portZip) { Remove-Item -Force $portZip }
 Compress-Archive -Path "$liteDir\*" -DestinationPath $liteZip -CompressionLevel Optimal
 Compress-Archive -Path "$portDir\*" -DestinationPath $portZip -CompressionLevel Optimal
 
-Get-Item $liteZip, $portZip | Select-Object Name, @{N='SizeMB';E={[math]::Round($_.Length/1MB,2)}} | Format-Table -AutoSize
+Write-Host "[5/5] Generating latest.json update manifest with SHA-256 checksums..."
+$liteHash = (Get-FileHash $liteZip -Algorithm SHA256).Hash
+$portHash = (Get-FileHash $portZip -Algorithm SHA256).Hash
+$liteSize = (Get-Item $liteZip).Length
+$portSize = (Get-Item $portZip).Length
+
+$manifestObj = [ordered]@{
+    version = $version
+    tag = $tag
+    publishedAt = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+    releaseUrl = "https://github.com/$repo/releases/tag/$tag"
+    notes = "纪元启动器 v$version ($label)`n- 全新原创星光罗盘猫耳图标与圆滑灵动实景 UI`n- 默认国内高速镜像（BMCLAPI）+ PCL 级全套设置`n- 单包跨启动器全能整合包导出（PCL2 / HMCL / BakaXL / CurseForge）`n- 陶瓦 P2P 免穿透联机 + PCL 级崩溃自动诊断`n- GitHub Releases 国内镜像加速自动检测与一键热更新"
+    lite = [ordered]@{
+        url = "https://github.com/$repo/releases/download/$tag/$liteZipName"
+        sha256 = $liteHash
+        sizeBytes = $liteSize
+    }
+    portable = [ordered]@{
+        url = "https://github.com/$repo/releases/download/$tag/$portZipName"
+        sha256 = $portHash
+        sizeBytes = $portSize
+    }
+}
+$manifestPath = Join-Path $outRoot "latest.json"
+$manifestObj | ConvertTo-Json -Depth 4 | Set-Content -Path $manifestPath -Encoding UTF8
+
+Get-Item $liteZip, $portZip, $manifestPath | Select-Object Name, @{N='SizeMB';E={[math]::Round($_.Length/1MB,2)}} | Format-Table -AutoSize

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, onMounted, onBeforeUnmount } from 'vue'
-import { Play, Compass, Globe, Layers, Newspaper, Settings, Minus, Square, X, Palette, Check } from 'lucide-vue-next'
+import { Play, Compass, Globe, Layers, Newspaper, Settings, Minus, Square, X, Palette, Check, ArrowUpCircle } from 'lucide-vue-next'
 import { useAppStore, THEME_PRESETS, type MainTab } from '../stores/appStore'
 import { bridge } from '../api/bridge'
 
@@ -78,8 +78,19 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDocClick))
       </button>
     </nav>
 
-    <!-- Right Theme Switcher + Soft Circular Window Controls -->
+    <!-- Right Update Pill + Theme Switcher + Soft Circular Window Controls -->
     <div class="flex items-center gap-1.5 min-w-[184px] justify-end no-drag">
+      <button
+        v-if="store.updateInfo?.hasUpdate"
+        @click="store.nav = 'settings'"
+        class="h-8 px-3 rounded-full text-[11px] font-semibold flex items-center gap-1.5 transition animate-pulse"
+        style="background: var(--bg-active); color: var(--accent); border: 1px solid var(--border-strong);"
+        title="发现新版本，点击前往更新"
+      >
+        <ArrowUpCircle class="w-3.5 h-3.5" />
+        <span>v{{ store.updateInfo.latestVersion }}</span>
+      </button>
+
       <div ref="themeMenuRef" class="relative">
         <button
           @click="showThemes = !showThemes"
