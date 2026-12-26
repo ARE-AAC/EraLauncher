@@ -1,0 +1,353 @@
+using System.Diagnostics;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using EraLauncher.Core.Auth;
+using EraLauncher.Core.Config;
+using EraLauncher.Core.Discover;
+using EraLauncher.Core.Instances;
+using EraLauncher.Core.Launch;
+using EraLauncher.Core.Modpacks;
+using EraLauncher.Core.News;
+using EraLauncher.Core.Skins;
+
+namespace EraLauncher.Core.Bridge;
+
+public sealed record NativeDialogHooks
+{
+    public Func<string, string, Task<string?>>? PickFileAsync { get; init; }
+    public Func<string, Task<string?>>? PickFolderAsync { get; init; }
+    public Func<string, string, string, Task<string?>>? SaveFileAsync { get; init; }
+    public Action<string>? WindowCommand { get; init; }
+}
+
+public sealed class RpcDispatcher
+{
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        PropertyNameCaseInsensitive = true,
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+    };
+
+    private readonly AppPaths _paths;
+    private readonly ConfigStore _config;
+    private readonly InstanceManager _instances;
+    private readonly AccountStore _accounts;
+    private readonly AuthService _auth;
+    private readonly JavaDiscoveryService _java;
+    private readonly GameLaunchService _launch;
+    private readonly ModpackImporter _importer;
+    private readonly ModpackExporter _exporter;
+    private readonly SkinService _skins;
+    private readonly DiscoverService _discover;
+    private readonly NewsService _news;
+    private readonly Func<string, bool> _openExternalUrl;
+    private readonly NativeDialogHooks _dialogs;
+
+    public event Action<string, object?>? NotificationEmitted;
+
+    public RpcDispatcher(
+        AppPaths paths,
+        ConfigStore config,
+        InstanceManager instances,
+        AccountStore accounts,
+        AuthService auth,
+        JavaDiscoveryService java,
+        GameLaunchService launch,
+        ModpackImporter importer,
+        ModpackExporter exporter,
+        SkinService skins,
+        DiscoverService discover,
+        NewsService news,
+        Func<string, bool>? openExternalUrl = null,
+        NativeDialogHooks? dialogs = null)
+    {
+        _paths = paths;
+        _config = config;
+        _instances = instances;
+        _accounts = accounts;
+        _auth = auth;
+        _java = java;
+        _launch = launch;
+        _importer = importer;
+        _exporter = exporter;
+        _skins = skins;
+        _discover = discover;
+        _news = news;
+        _openExternalUrl = openExternalUrl ?? DefaultOpenHttpsUrl;
+        _dialogs = dialogs ?? new NativeDialogHooks();
+    }
+
+    public async Task<string> DispatchAsync(string rawJson, CancellationToken ct = default)
+    {
+        string id = "";
+        try
+        {
+            using var doc = JsonDocument.Parse(rawJson);
+            var root = doc.RootElement;
+            id = root.TryGetProperty("id", out var idEl) ? idEl.GetString() ?? "" : "";
+            var method = root.TryGetProperty("method", out var mEl) ? mEl.GetString() ?? "" : "";
+            var p = root.TryGetProperty("params", out var pEl) ? pEl : default;
+
+            var result = await ExecuteMethodAsync(method, p, ct);
+            return SerializeOk(id, result);
+        }
+        catch (Exception ex)
+        {
+            return SerializeError(id, ex.Message);
+        }
+    }
+
+    private async Task<object?> ExecuteMethodAsync(string method, JsonElement p, CancellationToken ct)
+    {
+        switch (method)
+        {
+            case "app.info":
+                return new
+                {
+                    name = "Era Launcher",
+                    displayName = "纪元启动器",
+                    version = "0.1.0-m1",
+                    isPortable = _paths.IsPortable,
+                    dataRoot = _paths.DataRoot
+                };
+
+            case "app.window":
+                _dialogs.WindowCommand?.Invoke(GetStr(p, "action") ?? "");
+                return new { done = true };
+
+            case "app.openExternalUrl":
+            {
+                var url = GetStr(p, "url") ?? "";
+                if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps)
+                    throw new ArgumentException("出于安全限制，仅允许打开标准 HTTPS 网页链接。");
+                if (!_openExternalUrl(uri.AbsoluteUri))
+                    throw new InvalidOperationException("无法调用系统浏览器打开链接。");
+                return new { opened = uri.AbsoluteUri };
+            }
+
+            case "config.get":
+                return await _config.LoadAsync(ct);
+
+            case "config.save":
+            {
+                var cfg = JsonSerializer.Deserialize<LauncherConfig>(p.GetRawText(), JsonOptions) ?? new LauncherConfig();
+                await _config.SaveAsync(cfg, ct);
+                return cfg;
+            }
+
+            case "accounts.list":
+                return await _accounts.LoadAllAsync(ct);
+
+            case "accounts.addOffline":
+                return await _auth.AddOfflineAccountAsync(GetStr(p, "username") ?? "", ct);
+
+            case "accounts.loginAuthlib":
+                return await _auth.LoginAuthlibAsync(
+                    GetStr(p, "serverUrl") ?? "",
+                    GetStr(p, "email") ?? "",
+                    GetStr(p, "password") ?? "",
+                    ct);
+
+            case "accounts.loginMicrosoft":
+                return await _auth.BeginMicrosoftDeviceCodeLoginAsync(prompt =>
+                {
+                    NotificationEmitted?.Invoke("auth.deviceCode", prompt);
+                }, ct);
+
+            case "accounts.remove":
+                await _accounts.RemoveAsync(GetStr(p, "id") ?? "", ct);
+                return new { removed = true };
+
+            case "skins.importLocal":
+            {
+                var modelStr = GetStr(p, "model") ?? "classic";
+                var model = modelStr.Equals("slim", StringComparison.OrdinalIgnoreCase) ? SkinArmModel.Slim : SkinArmModel.Classic;
+                return await _skins.ImportLocalSkinAsync(GetStr(p, "accountId") ?? "", GetStr(p, "pngPath") ?? "", model, ct);
+            }
+
+            case "skins.applyRemote":
+            {
+                var modelStr = GetStr(p, "model") ?? "classic";
+                var model = modelStr.Equals("slim", StringComparison.OrdinalIgnoreCase) ? SkinArmModel.Slim : SkinArmModel.Classic;
+                return await _skins.ApplyRemoteSkinAsync(GetStr(p, "accountId") ?? "", GetStr(p, "textureUrl") ?? "", model, ct);
+            }
+
+            case "skins.fetchByName":
+                return await _skins.FetchSkinByUsernameAsync(GetStr(p, "accountId") ?? "", GetStr(p, "username") ?? "", ct);
+
+            case "skins.getDataUrl":
+                return new { dataUrl = await _skins.GetAccountSkinDataUrlAsync(GetStr(p, "accountId") ?? "", ct) };
+
+            case "skins.gallery":
+                return await _skins.ListFeaturedSkinsAsync(GetStr(p, "query"), GetInt(p, "page") ?? 1, ct);
+
+            case "instances.list":
+                return await _instances.ListAsync(ct);
+
+            case "instances.create":
+            {
+                var req = JsonSerializer.Deserialize<CreateInstanceRequest>(p.GetRawText(), JsonOptions)
+                    ?? throw new ArgumentException("无效的创建实例参数。");
+                return await _instances.CreateAsync(req, ct);
+            }
+
+            case "instances.adopt":
+                return await _instances.AdoptExternalDirectoryAsync(GetStr(p, "path") ?? "", GetStr(p, "customName"), ct);
+
+            case "instances.update":
+            {
+                var id = GetStr(p, "id") ?? "";
+                var patch = JsonSerializer.Deserialize<InstanceSettingsPatch>(p.GetRawText(), JsonOptions) ?? new InstanceSettingsPatch();
+                return await _instances.UpdateSettingsAsync(id, patch, ct);
+            }
+
+            case "instances.delete":
+                await _instances.DeleteAsync(GetStr(p, "id") ?? "", GetBool(p, "deleteDiskFiles") ?? false, ct);
+                return new { deleted = true };
+
+            case "instances.openFolder":
+            {
+                var inst = await _instances.GetAsync(GetStr(p, "id") ?? "", ct)
+                    ?? throw new KeyNotFoundException("实例不存在。");
+                if (Directory.Exists(inst.GameDir))
+                {
+                    Process.Start(new ProcessStartInfo("explorer.exe", $"\"{inst.GameDir}\"") { UseShellExecute = true });
+                }
+                return new { opened = inst.GameDir };
+            }
+
+            case "java.scan":
+                return await _java.ScanLocalJavasAsync(ct);
+
+            case "java.download":
+            {
+                var major = GetInt(p, "majorVersion") ?? 21;
+                var prog = new Progress<TransferProgress>(tp => NotificationEmitted?.Invoke("task.progress", tp));
+                return await _java.DownloadTemurinAsync(major, prog, ct);
+            }
+
+            case "launch.start":
+            {
+                var instId = GetStr(p, "instanceId") ?? "";
+                var accId = GetStr(p, "accountId") ?? "";
+                var inst = await _instances.GetAsync(instId, ct) ?? throw new KeyNotFoundException("未找到选中的游戏实例。");
+                var acc = (await _accounts.LoadAllAsync(ct)).FirstOrDefault(a => a.Id.Equals(accId, StringComparison.OrdinalIgnoreCase))
+                    ?? throw new InvalidOperationException("请先在右上角或首页添加并选择一个玩家账号。");
+
+                var launchProg = new Progress<LaunchProgress>(lp => NotificationEmitted?.Invoke("launch.progress", lp));
+                var handle = await _launch.LaunchAsync(inst, acc, new LaunchOptions
+                {
+                    QuickPlaySingleplayerWorld = GetStr(p, "world"),
+                    QuickPlayMultiplayerAddress = GetStr(p, "server")
+                }, launchProg, line => NotificationEmitted?.Invoke("launch.log", new { instanceId = instId, line }), ct);
+
+                await _instances.MarkPlayedAsync(instId, ct);
+                return handle;
+            }
+
+            case "launch.stop":
+                return new { stopped = _launch.StopInstance(GetStr(p, "instanceId") ?? "") };
+
+            case "modpacks.inspect":
+                return await ModpackFormatSniffer.InspectAsync(GetStr(p, "path") ?? "", ct);
+
+            case "modpacks.import":
+            {
+                var path = GetStr(p, "path") ?? "";
+                var opts = new ImportOptions
+                {
+                    CustomInstanceName = GetStr(p, "customName"),
+                    OverrideMemoryMb = GetInt(p, "memoryMb")
+                };
+                var prog = new Progress<TransferProgress>(tp => NotificationEmitted?.Invoke("task.progress", tp));
+                return await _importer.ImportAsync(path, opts, prog, ct);
+            }
+
+            case "modpacks.export":
+            {
+                var instId = GetStr(p, "instanceId") ?? "";
+                var inst = await _instances.GetAsync(instId, ct) ?? throw new KeyNotFoundException("未找到目标实例。");
+                var opts = JsonSerializer.Deserialize<ExportOptions>(p.GetRawText(), JsonOptions)
+                    ?? throw new ArgumentException("无效的导出配置。");
+                var prog = new Progress<TransferProgress>(tp => NotificationEmitted?.Invoke("task.progress", tp));
+                return await _exporter.ExportAsync(inst, opts, prog, ct);
+            }
+
+            case "discover.search":
+            {
+                var q = JsonSerializer.Deserialize<DiscoverSearchQuery>(p.GetRawText(), JsonOptions) ?? new DiscoverSearchQuery();
+                return await _discover.SearchModrinthAsync(q, ct);
+            }
+
+            case "discover.links":
+                return await _discover.GetProjectFullLinksAsync(
+                    GetStr(p, "projectId") ?? "",
+                    GetStr(p, "slug") ?? "",
+                    GetStr(p, "title") ?? "",
+                    GetStr(p, "channel") ?? "mod",
+                    ct);
+
+            case "discover.installModpack":
+            {
+                var pid = GetStr(p, "projectId") ?? "";
+                var dl = await _discover.ResolveLatestDownloadAsync(pid, GetStr(p, "mcVersion"), GetStr(p, "loader"), ct)
+                    ?? throw new InvalidOperationException("未找到该整合包的兼容下载文件。");
+                _paths.EnsureDirectories();
+                var tmpPath = Path.Combine(_paths.CacheDir, dl.FileName);
+                NotificationEmitted?.Invoke("task.progress", new TransferProgress("下载整合包索引", 15, Detail: dl.FileName));
+                using var http = new HttpClient();
+                var bytes = await http.GetByteArrayAsync(dl.DownloadUrl, ct);
+                await File.WriteAllBytesAsync(tmpPath, bytes, ct);
+                var prog = new Progress<TransferProgress>(tp => NotificationEmitted?.Invoke("task.progress", tp));
+                return await _importer.ImportAsync(tmpPath, new ImportOptions { CustomInstanceName = GetStr(p, "customName") }, prog, ct);
+            }
+
+            case "news.feed":
+                return await _news.FetchFeedAsync(GetStr(p, "category"), GetBool(p, "forceRefresh") ?? false, ct);
+
+            case "dialog.pickFile":
+                if (_dialogs.PickFileAsync is null) return new { path = (string?)null };
+                return new { path = await _dialogs.PickFileAsync(GetStr(p, "title") ?? "选择文件", GetStr(p, "filter") ?? "所有文件|*.*") };
+
+            case "dialog.pickFolder":
+                if (_dialogs.PickFolderAsync is null) return new { path = (string?)null };
+                return new { path = await _dialogs.PickFolderAsync(GetStr(p, "title") ?? "选择目录") };
+
+            case "dialog.saveFile":
+                if (_dialogs.SaveFileAsync is null) return new { path = (string?)null };
+                return new { path = await _dialogs.SaveFileAsync(GetStr(p, "title") ?? "保存文件", GetStr(p, "defaultName") ?? "export.zip", GetStr(p, "filter") ?? "ZIP 压缩包|*.zip") };
+
+            default:
+                throw new NotSupportedException($"未知的 RPC 方法：{method}");
+        }
+    }
+
+    private static bool DefaultOpenHttpsUrl(string url)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static string? GetStr(JsonElement p, string prop)
+        => p.ValueKind == JsonValueKind.Object && p.TryGetProperty(prop, out var el) && el.ValueKind == JsonValueKind.String ? el.GetString() : null;
+
+    private static int? GetInt(JsonElement p, string prop)
+        => p.ValueKind == JsonValueKind.Object && p.TryGetProperty(prop, out var el) && el.TryGetInt32(out var v) ? v : null;
+
+    private static bool? GetBool(JsonElement p, string prop)
+        => p.ValueKind == JsonValueKind.Object && p.TryGetProperty(prop, out var el) && (el.ValueKind == JsonValueKind.True || el.ValueKind == JsonValueKind.False) ? el.GetBoolean() : null;
+
+    private static string SerializeOk(string id, object? data)
+        => JsonSerializer.Serialize(new { id, ok = true, data }, JsonOptions);
+
+    private static string SerializeError(string id, string error)
+        => JsonSerializer.Serialize(new { id, ok = false, error }, JsonOptions);
+}
