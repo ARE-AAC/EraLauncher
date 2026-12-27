@@ -61,6 +61,7 @@ export interface OnlineMapItem {
 }
 export interface OnlineMapSearchResult {
   totalCount: number; page: number; pageSize: number; items: OnlineMapItem[]
+  isFallback?: boolean; sourceNote?: string | null
 }
 export interface OnlineMapFile {
   fileId: number; displayName: string; fileName: string; fileSize: number
@@ -206,7 +207,7 @@ export interface RpcContractMap {
   'dlc.disable': Rpc<DlcRequest, DlcOverview>
   'dlc.listVault': Rpc<Instance, string[]>
   'maps.featured': Rpc<{forceRefresh:boolean}, {schemaVersion:number; maps:FeaturedMap[]}>
-  'maps.searchOnline': Rpc<{query?:string; categoryId?:number; gameVersion?:string; sort?:string; page?:number; pageSize?:number}, OnlineMapSearchResult>
+  'maps.searchOnline': Rpc<{query?:string; categoryKey?:string; categoryId?:number; gameVersion?:string; sort?:string; page?:number; pageSize?:number; forceLive?:boolean}, OnlineMapSearchResult>
   'maps.onlineFiles': Rpc<{mapId:number; gameVersion?:string}, OnlineMapFile[]>
   'maps.listInstalled': Rpc<Instance, World[]>
   'maps.importZip': Rpc<Instance & {path:string; name?:string}, World>

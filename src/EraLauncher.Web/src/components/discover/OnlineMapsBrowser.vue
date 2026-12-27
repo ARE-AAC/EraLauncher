@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { ArrowUpRight, ChevronLeft, ChevronRight, Download, Layers, RefreshCw, Search, X } from 'lucide-vue-next'
+import { ArrowUpRight, ChevronLeft, ChevronRight, Download, Globe, Layers, RefreshCw, Search, X } from 'lucide-vue-next'
 import EraSelect from '../EraSelect.vue'
 import { mapsApi } from '../../api/maps'
 import { appApi } from '../../api/app'
@@ -14,14 +14,16 @@ const emit = defineEmits<{ (e: 'installed', world: World): void; (e: 'busy', lab
 
 const store = useAppStore()
 const query = ref('')
-const categoryId = ref(0)
+const categoryKey = ref('all')
 const gameVersion = ref('')
 const sort = ref('downloads')
+const liveMode = ref(false)
 const page = ref(1)
 const pageSize = 12
 const totalCount = ref(0)
 const items = ref<OnlineMapItem[]>([])
 const loading = ref(false)
+const sourceNote = ref('')
 const error = ref('')
 
 const pickerMap = ref<OnlineMapItem | null>(null)
@@ -30,14 +32,15 @@ const pickerLoading = ref(false)
 const pickerError = ref('')
 
 const categories = [
-  { id: 0, label: '全部分类' },
-  { id: 253, label: '生存' },
-  { id: 248, label: '冒险' },
-  { id: 249, label: '建筑' },
-  { id: 251, label: '跑酷' },
-  { id: 252, label: '解密' },
-  { id: 250, label: '玩法地图' },
-  { id: 4464, label: '模组世界' }
+  { key: 'all', label: '全部分类' },
+  { key: 'skyblock', label: '空岛单方块' },
+  { key: 'survival', label: '生存' },
+  { key: 'adventure', label: '冒险地牢' },
+  { key: 'creation', label: '建筑城市' },
+  { key: 'parkour', label: '跑酷' },
+  { key: 'puzzle', label: '解谜密室' },
+  { key: 'horror', label: '恐怖' },
+  { key: 'modded', label: '模组世界' }
 ]
 
 const versionGroups = [{
@@ -75,28 +78,37 @@ function formatCount(n: number): string {
 }
 
 let searchTicket = 0
-async function search(resetPage = false) {
+async function search(resetPage = false, forceLive?: boolean) {
   if (resetPage) page.value = 1
+  if (typeof forceLive === 'boolean') liveMode.value = forceLive
   const ticket = ++searchTicket
   loading.value = true
+  items.value = []
   error.value = ''
   try {
     const res = await mapsApi.searchOnline({
       query: query.value.trim() || undefined,
-      categoryId: categoryId.value || undefined,
+      categoryKey: categoryKey.value,
       gameVersion: gameVersion.value || undefined,
       sort: sort.value,
       page: page.value,
-      pageSize
+      pageSize,
+      forceLive: liveMode.value
     })
     if (ticket !== searchTicket) return
     items.value = res.items
     totalCount.value = res.totalCount
+    sourceNote.value = res.sourceNote || ''
   } catch (e) {
     if (ticket === searchTicket) error.value = errorMessage(e)
   } finally {
     if (ticket === searchTicket) loading.value = false
   }
+}
+
+function selectCategory(key: string) {
+  categoryKey.value = key
+  search(true, false)
 }
 
 async function openVersions(map: OnlineMapItem) {
@@ -142,50 +154,54 @@ async function visit(link: string) {
   catch (e) { error.value = errorMessage(e) }
 }
 
-onMounted(() => { search(true) })
+onMounted(() => { search(true, false) })
 </script>
 
 <template>
   <section class="surface-card p-5 space-y-4">
     <div class="flex flex-wrap items-center gap-2">
-      <h3 class="font-semibold text-sm">在线地图库（CurseForge 镜像）</h3>
-      <span class="tag-badge">{{ totalCount ? `${totalCount.toLocaleString()} 张地图` : '实时检索' }}</span>
+      <h3 class="font-semibold text-sm">在线地图库</h3>
+      <span class="tag-badge">{{ totalCount ? `${totalCount.toLocaleString()} 张` : '实时检索' }}</span>
       <div class="flex flex-wrap gap-1 ml-1">
         <button
           v-for="cat in categories"
-          :key="cat.id"
+          :key="cat.key"
           class="px-2.5 py-1 rounded-full text-xs transition-colors"
-          :style="categoryId === cat.id ? { background: 'var(--bg-active)', color: 'var(--accent)', fontWeight: 600 } : { color: 'var(--text-secondary)' }"
-          @click="categoryId = cat.id; search(true)"
+          :style="categoryKey === cat.key ? { background: 'var(--bg-active)', color: 'var(--accent)', fontWeight: 600 } : { color: 'var(--text-secondary)' }"
+          @click="selectCategory(cat.key)"
         >{{ cat.label }}</button>
       </div>
     </div>
 
-    <form class="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-center" @submit.prevent="search(true)">
-      <label class="relative md:col-span-6 block">
+    <form class="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-center" @submit.prevent="search(true, true)">
+      <label class="relative md:col-span-5 block">
         <Search class="absolute left-3.5 top-3 w-4 h-4 opacity-50" />
-        <input v-model="query" class="field-control w-full pl-10 text-xs" placeholder="支持中文或英文搜索（如 空岛 / 单方块 / 跑酷 / 恐怖 / 城堡 / OneBlock）" />
+        <input v-model="query" class="field-control w-full pl-10 text-xs" placeholder="支持中文或英文搜索（如 空岛 / 恐怖 / 城堡 / 密室 / OneBlock）" />
       </label>
       <div class="md:col-span-2">
-        <EraSelect v-model="gameVersion" :groups="versionGroups" width-class="w-full" @update:modelValue="search(true)" />
+        <EraSelect v-model="gameVersion" :groups="versionGroups" width-class="w-full" @update:modelValue="search(true, true)" />
       </div>
       <div class="md:col-span-2">
         <EraSelect v-model="sort" :groups="sortGroups" width-class="w-full" @update:modelValue="search(true)" />
       </div>
-      <div class="md:col-span-2 flex gap-1.5">
-        <button type="submit" class="btn-primary flex-1 py-2.5 text-xs" :disabled="loading">搜索地图</button>
+      <div class="md:col-span-3 flex gap-1.5">
+        <button type="submit" class="btn-primary flex-1 py-2.5 text-xs inline-flex items-center justify-center gap-1" :disabled="loading">
+          <Globe class="w-3.5 h-3.5" />联网搜全网
+        </button>
         <button type="button" class="btn-secondary p-2.5" aria-label="刷新地图列表" :disabled="loading" @click="search(false)">
           <RefreshCw class="w-4 h-4" :class="{ 'animate-spin': loading }" />
         </button>
       </div>
     </form>
 
+    <p v-if="sourceNote" class="text-[11px]" style="color:var(--text-muted)">{{ sourceNote }}</p>
     <p v-if="error" class="text-xs text-red-500 break-all" role="alert">{{ error }}</p>
-    <div v-if="loading && !items.length" class="py-10 text-center text-xs" style="color:var(--text-muted)">
-      <RefreshCw class="w-5 h-5 mx-auto mb-2 animate-spin" style="color:var(--accent)" />正在检索在线地图库…
+
+    <div v-if="loading" class="grid grid-cols-1 md:grid-cols-2 gap-3">
+      <div v-for="n in 6" :key="n" class="rounded-2xl border p-4 h-28 animate-pulse" style="background:var(--bg-subtle);border-color:var(--border-subtle)" />
     </div>
     <p v-else-if="!items.length" class="py-8 text-center text-xs" style="color:var(--text-muted)">
-      未找到匹配地图，可换个关键词或切换版本筛选。
+      当前筛选条件下暂无匹配地图，可点击「联网搜全网」检索 6,800+ 在线地图，或更换版本筛选。
     </p>
 
     <div v-else class="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -225,7 +241,7 @@ onMounted(() => { search(true) })
       </article>
     </div>
 
-    <div v-if="totalCount > pageSize" class="flex items-center justify-between pt-2 border-t text-xs" style="border-color:var(--border-subtle)">
+    <div v-if="!loading && totalCount > pageSize" class="flex items-center justify-between pt-2 border-t text-xs" style="border-color:var(--border-subtle)">
       <span style="color:var(--text-muted)">第 {{ page }} / {{ totalPages }} 页 · 共 {{ totalCount.toLocaleString() }} 张地图</span>
       <div class="flex gap-2">
         <button class="btn-secondary inline-flex items-center gap-1 px-3 py-1.5" :disabled="page <= 1 || loading" @click="page--; search(false)">

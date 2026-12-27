@@ -304,21 +304,40 @@ public sealed class MapTests : PackFixture
             }
         });
 
-        var service = new OnlineMapSearchService(Client);
-        var result = await service.SearchAsync(new OnlineMapQuery("空岛", 253, "1.21.1", "downloads", 1, 12), default);
+        var service = new OnlineMapSearchService(Client, Paths);
+        var result = await service.SearchAsync(new OnlineMapQuery("空岛", null, 253, "1.21.1", "downloads", 1, 12, ForceLive: true), default);
         Assert.Equal(6860, result.TotalCount);
-        Assert.Equal(2, result.Items.Length);
-        Assert.Equal("生存", result.Items[0].Categories[0]);
-        Assert.Equal("https://edge.forgecdn.net/files/1/2/Oneblock.zip", result.Items[0].DirectDownloadUrl);
-        Assert.Null(result.Items[1].DirectDownloadUrl);
+        Assert.Single(result.Items); // OneBlock/SkyBlock noise filtered out for non-skyblock categoryId=253 (survival)
+        Assert.Equal("OptOut World", result.Items[0].Name);
+        Assert.Null(result.Items[0].DirectDownloadUrl);
 
-        // Second identical search hits 5-min in-memory cache
-        var cached = await service.SearchAsync(new OnlineMapQuery("空岛", 253, "1.21.1", "downloads", 1, 12), default);
-        Assert.Equal(2, cached.Items.Length);
+        // Second identical search hits in-memory/disk cache
+        var cached = await service.SearchAsync(new OnlineMapQuery("空岛", null, 253, "1.21.1", "downloads", 1, 12, ForceLive: true), default);
+        Assert.Single(cached.Items);
         Assert.Single(Mock.Calls);
 
         var files = await service.ListFilesAsync(307740, "1.21.1", default);
         Assert.Single(files);
         Assert.Equal(9991, files[0].FileId);
+    }
+
+    private static readonly string[] SeedCategories = ["skyblock", "survival", "adventure", "creation", "parkour", "puzzle", "horror", "modded"];
+
+    [Fact]
+    public async Task EmbeddedSeedCoversAllEightCategoriesAndServesFallbackWhenMirrorFails()
+    {
+        var service = new OnlineMapSearchService(Client, Paths);
+        foreach (var key in SeedCategories)
+        {
+            var res = await service.SearchAsync(new OnlineMapQuery(CategoryKey: key), default);
+            Assert.True(res.Items.Length >= 6, $"Category {key} had only {res.Items.Length} seed maps.");
+            if (key != "skyblock")
+                Assert.DoesNotContain(res.Items, m => m.Name.Contains("Oneblock", StringComparison.OrdinalIgnoreCase));
+        }
+
+        // Force live on empty mock (simulated 522/404) -> cleanly falls back to matching category seed instead of throwing
+        var fallback = await service.SearchAsync(new OnlineMapQuery(CategoryKey: "creation", ForceLive: true), default);
+        Assert.True(fallback.IsFallback);
+        Assert.NotEmpty(fallback.Items);
     }
 }

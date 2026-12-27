@@ -1,15 +1,19 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
+using System.Text.RegularExpressions;
+using EraLauncher.Core.Config;
 
 namespace EraLauncher.Core.Maps;
 
 internal sealed record OnlineMapQuery(
     string? Query = null,
+    string? CategoryKey = null,
     int? CategoryId = null,
     string? GameVersion = null,
     string? Sort = "downloads",
     int Page = 1,
-    int PageSize = 12);
+    int PageSize = 12,
+    bool ForceLive = false);
 
 internal sealed record OnlineMapItem(
     int Id,
@@ -30,7 +34,9 @@ internal sealed record OnlineMapSearchResult(
     int TotalCount,
     int Page,
     int PageSize,
-    OnlineMapItem[] Items);
+    OnlineMapItem[] Items,
+    bool IsFallback = false,
+    string? SourceNote = null);
 
 internal sealed record OnlineMapFile(
     int FileId,
@@ -42,55 +48,56 @@ internal sealed record OnlineMapFile(
     string? DownloadUrl,
     string? Sha1);
 
-internal sealed class OnlineMapSearchService(HttpClient http)
+internal sealed class OnlineMapSearchService(HttpClient http, AppPaths? paths = null)
 {
     internal const string McimBase = "https://mod.mcimirror.top/curseforge/v1";
     private const int MinecraftGameId = 432;
     private const int WorldsClassId = 17;
-    private static readonly TimeSpan CacheTtl = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan MemoryCacheTtl = TimeSpan.FromMinutes(10);
+    private static readonly TimeSpan DiskCacheTtl = TimeSpan.FromMinutes(30);
+    private static readonly Regex SkyblockNoise = new(@"(?i)\b(?:one\s*block|sky\s*block|void\s*block)\b", RegexOptions.Compiled);
 
     private static readonly Dictionary<string, string> CategoryNames = new()
     {
         ["Survival"] = "生存",
-        ["Adventure"] = "冒险",
-        ["Creation"] = "建筑",
+        ["Adventure"] = "冒险地牢",
+        ["Creation"] = "建筑城市",
         ["Parkour"] = "跑酷",
-        ["Puzzle"] = "解密",
+        ["Puzzle"] = "解谜密室",
         ["Game Map"] = "玩法地图",
         ["Modded World"] = "模组世界"
     };
 
     private static readonly (string Zh, string En)[] KeywordGlossary =
     [
-        ("单方块", "oneblock"),
-        ("空岛", "skyblock"),
-        ("跑酷", "parkour"),
-        ("解密", "puzzle"),
-        ("解谜", "puzzle"),
-        ("恐怖", "horror"),
-        ("生存", "survival"),
-        ("冒险", "adventure"),
-        ("建筑", "city"),
-        ("城市", "city"),
-        ("城堡", "castle"),
-        ("中世纪", "medieval"),
-        ("地牢", "dungeon"),
-        ("密室", "escape"),
-        ("海岛", "island"),
-        ("红石", "redstone"),
-        ("速通", "speedrun"),
-        ("小游戏", "minigame"),
-        ("多人", "multiplayer"),
-        ("末日", "apocalypse"),
-        ("丧尸", "zombie"),
-        ("宝可梦", "cobblemon"),
-        ("像素", "pixel"),
-        ("堡垒", "bastion"),
-        ("村庄", "village"),
-        ("森林", "forest")
+        ("单方块", "oneblock"), ("空岛", "skyblock"), ("跑酷", "parkour"),
+        ("解密", "puzzle"), ("解谜", "puzzle"), ("恐怖", "horror"),
+        ("生存", "survival"), ("冒险", "adventure"), ("建筑", "city"),
+        ("城市", "city"), ("城堡", "castle"), ("中世纪", "medieval"),
+        ("地牢", "dungeon"), ("密室", "escape"), ("海岛", "island"),
+        ("红石", "redstone"), ("速通", "speedrun"), ("小游戏", "minigame"),
+        ("多人", "multiplayer"), ("末日", "apocalypse"), ("丧尸", "zombie"),
+        ("宝可梦", "cobblemon"), ("像素", "pixel"), ("堡垒", "bastion"),
+        ("村庄", "village"), ("森林", "forest")
     ];
 
     private readonly ConcurrentDictionary<string, (DateTimeOffset ExpiresUtc, string Json)> _cache = new();
+
+    internal static string NormalizeCategoryKey(string? categoryKey, int? legacyCategoryId)
+    {
+        if (!string.IsNullOrWhiteSpace(categoryKey))
+            return categoryKey.Trim().ToLowerInvariant();
+        return legacyCategoryId switch
+        {
+            253 => "survival",
+            248 => "adventure",
+            249 => "creation",
+            251 => "parkour",
+            252 => "puzzle",
+            4464 => "modded",
+            _ => "all"
+        };
+    }
 
     internal static string TranslateQuery(string? raw)
     {
@@ -108,12 +115,69 @@ internal sealed class OnlineMapSearchService(HttpClient http)
     {
         var page = Math.Clamp(query.Page, 1, 200);
         var pageSize = Math.Clamp(query.PageSize, 1, 24);
+        var catKey = NormalizeCategoryKey(query.CategoryKey, query.CategoryId);
+        var translated = TranslateQuery(query.Query);
+
+        // Pure category browsing without custom text/version: serve curated 101-map direct-download catalog instantly (0ms, zero 522, zero OneBlock pollution)
+        if (!query.ForceLive && string.IsNullOrWhiteSpace(translated) && string.IsNullOrWhiteSpace(query.GameVersion))
+        {
+            var instant = OnlineMapSeedCatalog.Query(catKey, null, null, null, query.Sort, page, pageSize,
+                isFallback: false, "精选直链分类库（100% 一键安装 · 点「联网搜全网」可检索 6,800+ 实时地图）");
+            if (instant.Items.Length > 0) return instant;
+        }
+
+        var url = BuildSearchUrl(catKey, query.CategoryId, translated, query.GameVersion, query.Sort, page, pageSize);
+        try
+        {
+            var json = await GetJsonWithRetryAsync(url, ct);
+            var parsed = ParseSearch(json, page, pageSize, query.GameVersion, catKey);
+            return parsed with { SourceNote = $"实时在线库（CurseForge 镜像 · 共 {parsed.TotalCount:N0} 张）" };
+        }
+        catch (Exception) when (!ct.IsCancellationRequested)
+        {
+            var stale = TryReadDiskCache(url, allowExpired: true);
+            if (stale != null)
+            {
+                var parsed = ParseSearch(stale, page, pageSize, query.GameVersion, catKey);
+                return parsed with { IsFallback = true, SourceNote = "在线镜像暂忙，已展示本机缓存结果（可点刷新重试）" };
+            }
+            return OnlineMapSeedCatalog.Query(catKey, query.Query, translated, query.GameVersion, query.Sort, page, pageSize,
+                isFallback: true, "在线镜像暂时超时，已自动展示精选分类库匹配结果（可点刷新重试实时源）");
+        }
+    }
+
+    internal async Task<OnlineMapFile[]> ListFilesAsync(int mapId, string? gameVersion, CancellationToken ct)
+    {
+        if (mapId <= 0) throw new ArgumentException("地图编号无效。");
+        var qs = new List<string> { "pageSize=25" };
+        if (!string.IsNullOrWhiteSpace(gameVersion))
+            qs.Add("gameVersion=" + Uri.EscapeDataString(gameVersion.Trim()));
+        var url = $"{McimBase}/mods/{mapId}/files?{string.Join('&', qs)}";
+        try
+        {
+            var json = await GetJsonWithRetryAsync(url, ct);
+            return ParseFiles(json);
+        }
+        catch (Exception) when (!ct.IsCancellationRequested)
+        {
+            var seed = OnlineMapSeedCatalog.All.FirstOrDefault(m => m.Id == mapId && !string.IsNullOrWhiteSpace(m.DirectDownloadUrl));
+            if (seed != null)
+            {
+                return [new OnlineMapFile(seed.Id, seed.DirectFileName ?? seed.Name, seed.DirectFileName ?? "world.zip",
+                    seed.DirectFileSize ?? 0, seed.GameVersions, seed.DateModified, seed.DirectDownloadUrl, null)];
+            }
+            throw;
+        }
+    }
+
+    private static string BuildSearchUrl(string catKey, int? legacyCatId, string translated, string? gameVersion, string? sort, int page, int pageSize)
+    {
         var index = (page - 1) * pageSize;
-        var sortField = (query.Sort ?? "downloads").ToLowerInvariant() switch
+        var sortField = (sort ?? "downloads").ToLowerInvariant() switch
         {
             "popular" => 2,
             "updated" => 3,
-            _ => 6 // TotalDownloads
+            _ => 6
         };
 
         var qs = new List<string>
@@ -125,26 +189,30 @@ internal sealed class OnlineMapSearchService(HttpClient http)
             $"sortField={sortField}",
             "sortOrder=desc"
         };
-        var search = TranslateQuery(query.Query);
-        if (!string.IsNullOrWhiteSpace(search)) qs.Add("searchFilter=" + Uri.EscapeDataString(search));
-        if (query.CategoryId is > 0) qs.Add($"categoryId={query.CategoryId.Value}");
-        if (!string.IsNullOrWhiteSpace(query.GameVersion))
-            qs.Add("gameVersion=" + Uri.EscapeDataString(query.GameVersion.Trim()));
 
-        var url = $"{McimBase}/mods/search?{string.Join('&', qs)}";
-        var json = await GetJsonWithRetryAsync(url, ct);
-        return ParseSearch(json, page, pageSize, query.GameVersion);
-    }
+        var (cfCat, extraKeyword) = catKey switch
+        {
+            "skyblock" => ((int?)null, "skyblock"),
+            "horror" => ((int?)null, "horror"),
+            "survival" => (253, (string?)null),
+            "adventure" => (248, (string?)null),
+            "creation" => (249, (string?)null),
+            "parkour" => (251, (string?)null),
+            "puzzle" => (252, (string?)null),
+            "modded" => (4464, (string?)null),
+            _ => (legacyCatId is > 0 ? legacyCatId : null, (string?)null)
+        };
 
-    internal async Task<OnlineMapFile[]> ListFilesAsync(int mapId, string? gameVersion, CancellationToken ct)
-    {
-        if (mapId <= 0) throw new ArgumentException("地图编号无效。");
-        var qs = new List<string> { "pageSize=25" };
-        if (!string.IsNullOrWhiteSpace(gameVersion))
-            qs.Add("gameVersion=" + Uri.EscapeDataString(gameVersion.Trim()));
-        var url = $"{McimBase}/mods/{mapId}/files?{string.Join('&', qs)}";
-        var json = await GetJsonWithRetryAsync(url, ct);
-        return ParseFiles(json);
+        var combinedSearch = string.IsNullOrWhiteSpace(translated)
+            ? extraKeyword
+            : (extraKeyword != null && !translated.Contains(extraKeyword, StringComparison.OrdinalIgnoreCase)
+                ? $"{translated} {extraKeyword}"
+                : translated);
+
+        if (!string.IsNullOrWhiteSpace(combinedSearch)) qs.Add("searchFilter=" + Uri.EscapeDataString(combinedSearch));
+        if (cfCat is > 0) qs.Add($"categoryId={cfCat.Value}");
+        if (!string.IsNullOrWhiteSpace(gameVersion)) qs.Add("gameVersion=" + Uri.EscapeDataString(gameVersion.Trim()));
+        return $"{McimBase}/mods/search?{string.Join('&', qs)}";
     }
 
     private async Task<string> GetJsonWithRetryAsync(string url, CancellationToken ct)
@@ -152,21 +220,31 @@ internal sealed class OnlineMapSearchService(HttpClient http)
         if (_cache.TryGetValue(url, out var cached) && cached.ExpiresUtc > DateTimeOffset.UtcNow)
             return cached.Json;
 
+        var disk = TryReadDiskCache(url, allowExpired: false);
+        if (disk != null)
+        {
+            _cache[url] = (DateTimeOffset.UtcNow.Add(MemoryCacheTtl), disk);
+            return disk;
+        }
+
         Exception? last = null;
-        for (int attempt = 1; attempt <= 3; attempt++)
+        for (int attempt = 1; attempt <= 2; attempt++)
         {
             ct.ThrowIfCancellationRequested();
+            using var attemptCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            attemptCts.CancelAfter(TimeSpan.FromSeconds(10));
             try
             {
                 using var req = new HttpRequestMessage(HttpMethod.Get, url);
-                req.Headers.TryAddWithoutValidation("User-Agent", "EraLauncher/0.6.2");
-                using var resp = await http.SendAsync(req, ct);
+                req.Headers.TryAddWithoutValidation("User-Agent", "EraLauncher/0.6.3");
+                using var resp = await http.SendAsync(req, attemptCts.Token);
                 if (resp.IsSuccessStatusCode)
                 {
-                    var text = await resp.Content.ReadAsStringAsync(ct);
+                    var text = await resp.Content.ReadAsStringAsync(attemptCts.Token);
                     if (!string.IsNullOrWhiteSpace(text) && text.TrimStart().StartsWith('{'))
                     {
-                        _cache[url] = (DateTimeOffset.UtcNow.Add(CacheTtl), text);
+                        _cache[url] = (DateTimeOffset.UtcNow.Add(MemoryCacheTtl), text);
+                        TryWriteDiskCache(url, text);
                         return text;
                     }
                     last = new InvalidDataException("地图源返回了非 JSON 响应。");
@@ -181,18 +259,46 @@ internal sealed class OnlineMapSearchService(HttpClient http)
             {
                 last = ex;
             }
-            if (attempt < 3) await Task.Delay(500 * attempt, ct);
+            if (attempt < 2) await Task.Delay(400, ct);
         }
-        throw new InvalidOperationException("在线地图库暂时繁忙，请稍后重试（" + (last?.Message ?? "网络超时") + "）。", last);
+        throw new InvalidOperationException("在线地图库暂时繁忙（" + (last?.Message ?? "网络超时") + "）。", last);
     }
 
-    internal static OnlineMapSearchResult ParseSearch(string json, int page, int pageSize, string? preferredVersion)
+    private string? DiskCacheFile(string url)
+        => paths is null ? null : LocalFiles.Child(paths.CacheDir, "online-maps-" + LocalFiles.Hash(url) + ".json");
+
+    private string? TryReadDiskCache(string url, bool allowExpired)
+    {
+        var file = DiskCacheFile(url);
+        if (file == null || !File.Exists(file)) return null;
+        try
+        {
+            if (!allowExpired && DateTime.UtcNow - File.GetLastWriteTimeUtc(file) > DiskCacheTtl) return null;
+            return LocalFiles.Read(file, 8 << 20);
+        }
+        catch { return null; }
+    }
+
+    private void TryWriteDiskCache(string url, string json)
+    {
+        var file = DiskCacheFile(url);
+        if (file == null) return;
+        try
+        {
+            Directory.CreateDirectory(paths!.CacheDir);
+            LocalFiles.Write(file, json);
+        }
+        catch { }
+    }
+
+    internal static OnlineMapSearchResult ParseSearch(string json, int page, int pageSize, string? preferredVersion, string catKey = "all")
     {
         using var doc = JsonDocument.Parse(json);
         var root = doc.RootElement;
         var total = root.TryGetProperty("pagination", out var pg) && pg.TryGetProperty("totalCount", out var tc)
             ? tc.GetInt32() : 0;
 
+        var filterOutSkyblock = catKey is not ("all" or "skyblock");
         var items = new List<OnlineMapItem>();
         if (root.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Array)
         {
@@ -201,6 +307,7 @@ internal sealed class OnlineMapSearchService(HttpClient http)
                 var id = el.TryGetProperty("id", out var idEl) ? idEl.GetInt32() : 0;
                 var name = Str(el, "name");
                 if (id <= 0 || string.IsNullOrWhiteSpace(name)) continue;
+                if (filterOutSkyblock && SkyblockNoise.IsMatch(name)) continue;
 
                 var author = el.TryGetProperty("authors", out var authors) && authors.ValueKind == JsonValueKind.Array && authors.GetArrayLength() > 0
                     ? Str(authors[0], "name") : "未知作者";
@@ -245,29 +352,12 @@ internal sealed class OnlineMapSearchService(HttpClient http)
                     }
                 }
 
-                if (versions.Count == 0 && el.TryGetProperty("latestFilesIndexes", out var idxArr) && idxArr.ValueKind == JsonValueKind.Array)
-                {
-                    foreach (var idx in idxArr.EnumerateArray())
-                    {
-                        var gv = Str(idx, "gameVersion");
-                        if (!string.IsNullOrWhiteSpace(gv)) versions.Add(gv);
-                    }
-                }
-
                 items.Add(new OnlineMapItem(
-                    id,
-                    name,
-                    Str(el, "summary"),
-                    string.IsNullOrWhiteSpace(author) ? "未知作者" : author,
-                    icon,
-                    cats.Distinct(StringComparer.Ordinal).Take(3).ToArray(),
+                    id, name, Str(el, "summary"), string.IsNullOrWhiteSpace(author) ? "未知作者" : author,
+                    icon, cats.Distinct(StringComparer.Ordinal).Take(3).ToArray(),
                     versions.OrderByDescending(v => v, StringComparer.OrdinalIgnoreCase).Take(4).ToArray(),
                     el.TryGetProperty("downloadCount", out var dc) && dc.TryGetInt64(out var d) ? d : 0,
-                    Str(el, "dateModified"),
-                    webUrl,
-                    dlUrl,
-                    dlName,
-                    dlSize));
+                    Str(el, "dateModified"), webUrl, dlUrl, dlName, dlSize));
             }
         }
         return new OnlineMapSearchResult(total, page, pageSize, items.ToArray());
@@ -288,10 +378,7 @@ internal sealed class OnlineMapSearchService(HttpClient http)
                 if (f.TryGetProperty("hashes", out var hashes) && hashes.ValueKind == JsonValueKind.Array)
                 {
                     foreach (var h in hashes.EnumerateArray())
-                    {
-                        if (h.TryGetProperty("algo", out var a) && a.GetInt32() == 1)
-                            sha1 = Str(h, "value");
-                    }
+                        if (h.TryGetProperty("algo", out var a) && a.GetInt32() == 1) sha1 = Str(h, "value");
                 }
                 list.Add(new OnlineMapFile(
                     id,

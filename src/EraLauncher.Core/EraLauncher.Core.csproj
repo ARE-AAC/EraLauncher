@@ -7,6 +7,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="Maps\online-maps-seed.json" LogicalName="EraLauncher.Core.Maps.online-maps-seed.json" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="EraLauncher.Core.Tests" />
     <PackageReference Include="CmlLib.Core" Version="4.1.0" />
     <PackageReference Include="CmlLib.Core.Installer.Forge" Version="2.0.0" />

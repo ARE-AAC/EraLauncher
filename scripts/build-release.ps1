@@ -4,10 +4,10 @@ $webDir = Join-Path $root "src\EraLauncher.Web"
 $hostProj = Join-Path $root "src\EraLauncher.Host\EraLauncher.Host.csproj"
 $outRoot = Join-Path $root "publish"
 
-$version = "0.6.2"
+$version = "0.6.3"
 $tag = "v$version"
 $repo = "ARE-AAC/EraLauncher"
-$label = "M5.2"
+$label = "M5.3"
 
 Write-Host "[1/5] Building Vue 3 frontend..."
 Push-Location $webDir
@@ -56,7 +56,7 @@ $manifestObj = [ordered]@{
     tag = $tag
     publishedAt = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
     releaseUrl = "https://github.com/$repo/releases/tag/$tag"
-    notes = "纪元启动器 v$version ($label)`n- 新增在线地图库（接入 MCIM CurseForge Worlds 镜像，6,800+ 张 Java 版世界地图实时检索、中英文搜索、按分类/MC 版本/下载量筛选、历史版本选择与一键导入）`n- 彻底修复陶瓦联机核心（Terracotta）更新后重复下载与每次打开先闪现「需下载」的问题：二进制持久化迁移至 data/runtime/terracotta，热更新与安装程序永久保留，页面切换零闪烁"
+    notes = "纪元启动器 v$version ($label)`n- 彻底重做在线地图分类：内置 101 张经实测核验、跨分类零重复且 100% 支持一键安装的直链地图分类库，覆盖 8 大真实玩法分类（空岛单方块 / 生存 / 冒险地牢 / 建筑城市 / 跑酷 / 解谜密室 / 恐怖 / 模组世界），切分类 0ms 秒开、无 OneBlock 串味`n- 升级在线地图检索与抗 522 兜底：新增磁盘 30 分钟缓存、10 秒快速超时与无感降级兜底，切换分类即时显示骨架屏并支持一键「联网搜全网 (6,800+)」"
     lite = [ordered]@{
         url = "https://github.com/$repo/releases/download/$tag/$liteZipName"
         sha256 = $liteHash

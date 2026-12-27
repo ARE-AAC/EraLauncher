@@ -137,7 +137,7 @@ public sealed class EraServices : IDisposable
         Dlc = new(paths, config, instances, DownloadHttp);
         Publisher = new(new ModHashLookupClient(paths, DownloadHttp));
         Maps = new(paths, config, DownloadHttp);
-        OnlineMaps = new(ownedApi ?? DownloadHttp);
+        OnlineMaps = new(ownedApi ?? DownloadHttp, paths);
         Worlds = new();
         InstanceMaintenance = new(paths, instances);
         StorageMaintenance = new(paths);
