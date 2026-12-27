@@ -7,6 +7,7 @@ import { ref, onMounted, watch, computed } from 'vue'
 import { Search, ExternalLink, Download, RotateCcw, FolderInput, Clock, Globe } from 'lucide-vue-next'
 import { useAppStore, type DownloadChannel } from '../../stores/appStore'
 import EraSelect, { type SelectOptionGroup } from '../EraSelect.vue'
+import EraPagination from '../EraPagination.vue'
 import EraVersionPicker from '../EraVersionPicker.vue'
 import FeaturedPacksStrip from '../FeaturedPacksStrip.vue'
 
@@ -50,10 +51,12 @@ const sort = ref('downloads')
 const page = ref(1)
 const pageSize = 20
 const totalHits = ref(0)
+const totalPages = computed(() => Math.max(1, Math.min(500, Math.ceil(totalHits.value / pageSize))))
 const loading = ref(false)
 const items = ref<ResourceItem[]>([])
 const detail = ref<InstanceType<typeof ResourceDetailModal>>()
 function openDetail(item: ResourceItem) { detail.value?.openDetail(item) }
+function goToPage(nextPage: number) { page.value = nextPage; runSearch(false) }
 
 let ticket = 0
 async function runSearch(resetPage = true) {
@@ -239,10 +242,14 @@ onMounted(() => runSearch(true))
   </div>
 
   <!-- Pagination -->
-  <div v-if="totalHits > pageSize" class="flex items-center justify-center gap-3 pt-2">
-    <button @click="if (page > 1) { page--; runSearch(false) }" :disabled="page <= 1" class="btn-secondary px-4 py-1.5 text-xs">上一页</button>
-    <span class="text-xs font-mono" style="color: var(--text-muted);">第 {{ page }} 页 / 共 {{ Math.ceil(totalHits / pageSize) }} 页</span>
-    <button @click="page++; runSearch(false)" :disabled="page * pageSize >= totalHits" class="btn-secondary px-4 py-1.5 text-xs">下一页</button>
-  </div>
+  <EraPagination
+    v-if="!loading && totalHits > pageSize"
+    :page="page"
+    :total-pages="totalPages"
+    :total-count="totalHits"
+    unit="个资源"
+    :disabled="loading"
+    @change="goToPage"
+  />
   <ResourceDetailModal ref="detail" :mc-version="mcVersion" />
 </template>

@@ -25,9 +25,9 @@ let generation = 0
 const status = computed(() => {
   const info = current.value
   if (!info) return ''
-  if (info.synced && info.inUse) return '已同步至 Iris · 汉化副本已启用'
-  if (info.synced) return '汉化副本已生成 · 尚未启用'
-  return info.hasCopy ? '原包或副本已变更 · 请重新同步' : '未同步至游戏'
+  if (info.synced && info.inUse) return '已永久汉化 · 游戏当前正在使用此光影'
+  if (info.synced) return '已永久汉化 · 独立副本已保留（当前游戏正使用其他光影，可随时切换）'
+  return info.hasCopy ? '原包或副本已变更 · 请重新同步' : '尚未同步至游戏'
 })
 const confirmReset = ref(false)
 const summary = ref('')
@@ -232,12 +232,14 @@ function write(reset = false) {
         </div>
         <div v-if="current" class="flex flex-wrap items-center gap-3 rounded-xl p-3" style="background:var(--bg-subtle)">
           <div class="flex-1 min-w-48" aria-live="polite">
-            <div class="font-semibold" :class="{ accent: current.inUse && current.synced }">{{ status }}</div>
-            <p v-if="current.synced" class="muted mt-1">副本语言表 {{ current.languageKeys }} 键（含作者原文）。预览中格式不可靠的译文不会写入。</p>
+            <div class="font-semibold" :class="{ accent: current.synced }">{{ status }}</div>
+            <p v-if="current.synced" class="muted mt-1">独立汉化副本已写入 {{ current.languageKeys }} 键（含作者原文），多个光影包的汉化互不覆盖，切换光影不会撤掉汉化。</p>
             <p class="muted mt-1 break-all">设置文件：{{ current.effectiveName }}.txt</p>
             <p class="muted mt-1">原包保持不变。退出游戏后操作，游戏语言请选择简体中文。</p>
           </div>
-          <button class="btn-secondary px-3 py-2" :disabled="busy || !!dirty" @click="publish('sync')">同步并启用汉化</button>
+          <button v-if="!current.synced" class="btn-primary px-3.5 py-2" :disabled="busy || !!dirty" @click="publish('sync')">生成汉化副本并启用</button>
+          <button v-else-if="!current.inUse" class="btn-primary px-3.5 py-2" :disabled="busy || !!dirty" @click="publish('activate')">切换使用此汉化光影</button>
+          <button v-if="current.synced" class="btn-secondary px-3 py-2" :disabled="busy || !!dirty" title="用最新译文缓存重建汉化副本" @click="publish('sync')">重新同步副本</button>
           <button v-if="current.hasCopy" class="btn-ghost px-3 py-2" :disabled="busy || !!dirty"
             title="保留当前参数，移除汉化副本" @click="publish('restore')">还原原包并清理副本</button>
         </div>

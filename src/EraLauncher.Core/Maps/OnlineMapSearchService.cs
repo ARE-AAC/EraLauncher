@@ -113,23 +113,15 @@ internal sealed class OnlineMapSearchService(HttpClient http, AppPaths? paths = 
 
     internal async Task<OnlineMapSearchResult> SearchAsync(OnlineMapQuery query, CancellationToken ct)
     {
-        var page = Math.Clamp(query.Page, 1, 200);
+        var page = Math.Clamp(query.Page, 1, 800);
         var pageSize = Math.Clamp(query.PageSize, 1, 24);
         var catKey = NormalizeCategoryKey(query.CategoryKey, query.CategoryId);
         var translated = TranslateQuery(query.Query);
 
-        // Pure category browsing without custom text/version: serve curated 101-map direct-download catalog instantly (0ms, zero 522, zero OneBlock pollution)
-        if (!query.ForceLive && string.IsNullOrWhiteSpace(translated) && string.IsNullOrWhiteSpace(query.GameVersion))
-        {
-            var instant = OnlineMapSeedCatalog.Query(catKey, null, null, null, query.Sort, page, pageSize,
-                isFallback: false, "精选直链分类库（100% 一键安装 · 点「联网搜全网」可检索 6,800+ 实时地图）");
-            if (instant.Items.Length > 0) return instant;
-        }
-
         var url = BuildSearchUrl(catKey, query.CategoryId, translated, query.GameVersion, query.Sort, page, pageSize);
         try
         {
-            var json = await GetJsonWithRetryAsync(url, ct);
+            var json = await GetJsonWithRetryAsync(url, bypassCache: false, ct);
             var parsed = ParseSearch(json, page, pageSize, query.GameVersion, catKey);
             return parsed with { SourceNote = $"实时在线库（CurseForge 镜像 · 共 {parsed.TotalCount:N0} 张）" };
         }
@@ -142,7 +134,7 @@ internal sealed class OnlineMapSearchService(HttpClient http, AppPaths? paths = 
                 return parsed with { IsFallback = true, SourceNote = "在线镜像暂忙，已展示本机缓存结果（可点刷新重试）" };
             }
             return OnlineMapSeedCatalog.Query(catKey, query.Query, translated, query.GameVersion, query.Sort, page, pageSize,
-                isFallback: true, "在线镜像暂时超时，已自动展示精选分类库匹配结果（可点刷新重试实时源）");
+                isFallback: true, "在线镜像暂时超时，已自动展示内置精选直链库（可点刷新重试实时源）");
         }
     }
 
@@ -155,7 +147,7 @@ internal sealed class OnlineMapSearchService(HttpClient http, AppPaths? paths = 
         var url = $"{McimBase}/mods/{mapId}/files?{string.Join('&', qs)}";
         try
         {
-            var json = await GetJsonWithRetryAsync(url, ct);
+            var json = await GetJsonWithRetryAsync(url, bypassCache: false, ct);
             return ParseFiles(json);
         }
         catch (Exception) when (!ct.IsCancellationRequested)
@@ -215,12 +207,12 @@ internal sealed class OnlineMapSearchService(HttpClient http, AppPaths? paths = 
         return $"{McimBase}/mods/search?{string.Join('&', qs)}";
     }
 
-    private async Task<string> GetJsonWithRetryAsync(string url, CancellationToken ct)
+    private async Task<string> GetJsonWithRetryAsync(string url, bool bypassCache, CancellationToken ct)
     {
-        if (_cache.TryGetValue(url, out var cached) && cached.ExpiresUtc > DateTimeOffset.UtcNow)
+        if (!bypassCache && _cache.TryGetValue(url, out var cached) && cached.ExpiresUtc > DateTimeOffset.UtcNow)
             return cached.Json;
 
-        var disk = TryReadDiskCache(url, allowExpired: false);
+        var disk = bypassCache ? null : TryReadDiskCache(url, allowExpired: false);
         if (disk != null)
         {
             _cache[url] = (DateTimeOffset.UtcNow.Add(MemoryCacheTtl), disk);

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { ArrowUpRight, ChevronLeft, ChevronRight, Download, Globe, Layers, RefreshCw, Search, X } from 'lucide-vue-next'
+import { ArrowUpRight, Download, Layers, RefreshCw, Search, X } from 'lucide-vue-next'
 import EraSelect from '../EraSelect.vue'
+import EraPagination from '../EraPagination.vue'
 import { mapsApi } from '../../api/maps'
 import { appApi } from '../../api/app'
 import { bytes } from '../../api/packs'
@@ -17,7 +18,6 @@ const query = ref('')
 const categoryKey = ref('all')
 const gameVersion = ref('')
 const sort = ref('downloads')
-const liveMode = ref(false)
 const page = ref(1)
 const pageSize = 12
 const totalCount = ref(0)
@@ -69,7 +69,7 @@ const sortGroups = [{
   ]
 }]
 
-const totalPages = computed(() => Math.max(1, Math.min(200, Math.ceil(totalCount.value / pageSize))))
+const totalPages = computed(() => Math.max(1, Math.min(800, Math.ceil(totalCount.value / pageSize))))
 
 function formatCount(n: number): string {
   if (n >= 100_000_000) return (n / 100_000_000).toFixed(2) + ' 亿'
@@ -78,9 +78,8 @@ function formatCount(n: number): string {
 }
 
 let searchTicket = 0
-async function search(resetPage = false, forceLive?: boolean) {
+async function search(resetPage = false, forceRefresh = false) {
   if (resetPage) page.value = 1
-  if (typeof forceLive === 'boolean') liveMode.value = forceLive
   const ticket = ++searchTicket
   loading.value = true
   items.value = []
@@ -93,7 +92,7 @@ async function search(resetPage = false, forceLive?: boolean) {
       sort: sort.value,
       page: page.value,
       pageSize,
-      forceLive: liveMode.value
+      forceLive: forceRefresh
     })
     if (ticket !== searchTicket) return
     items.value = res.items
@@ -109,6 +108,11 @@ async function search(resetPage = false, forceLive?: boolean) {
 function selectCategory(key: string) {
   categoryKey.value = key
   search(true, false)
+}
+
+function goToPage(nextPage: number) {
+  page.value = nextPage
+  search(false, false)
 }
 
 async function openVersions(map: OnlineMapItem) {
@@ -173,22 +177,22 @@ onMounted(() => { search(true, false) })
       </div>
     </div>
 
-    <form class="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-center" @submit.prevent="search(true, true)">
+    <form class="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-center" @submit.prevent="search(true, false)">
       <label class="relative md:col-span-5 block">
         <Search class="absolute left-3.5 top-3 w-4 h-4 opacity-50" />
         <input v-model="query" class="field-control w-full pl-10 text-xs" placeholder="支持中文或英文搜索（如 空岛 / 恐怖 / 城堡 / 密室 / OneBlock）" />
       </label>
       <div class="md:col-span-2">
-        <EraSelect v-model="gameVersion" :groups="versionGroups" width-class="w-full" @update:modelValue="search(true, true)" />
+        <EraSelect v-model="gameVersion" :groups="versionGroups" width-class="w-full" @update:modelValue="search(true, false)" />
       </div>
       <div class="md:col-span-2">
-        <EraSelect v-model="sort" :groups="sortGroups" width-class="w-full" @update:modelValue="search(true)" />
+        <EraSelect v-model="sort" :groups="sortGroups" width-class="w-full" @update:modelValue="search(true, false)" />
       </div>
       <div class="md:col-span-3 flex gap-1.5">
         <button type="submit" class="btn-primary flex-1 py-2.5 text-xs inline-flex items-center justify-center gap-1" :disabled="loading">
-          <Globe class="w-3.5 h-3.5" />联网搜全网
+          <Search class="w-3.5 h-3.5" />搜索地图
         </button>
-        <button type="button" class="btn-secondary p-2.5" aria-label="刷新地图列表" :disabled="loading" @click="search(false)">
+        <button type="button" class="btn-secondary p-2.5" aria-label="刷新地图列表" title="强制刷新最新在线列表" :disabled="loading" @click="search(false, true)">
           <RefreshCw class="w-4 h-4" :class="{ 'animate-spin': loading }" />
         </button>
       </div>
@@ -241,17 +245,15 @@ onMounted(() => { search(true, false) })
       </article>
     </div>
 
-    <div v-if="!loading && totalCount > pageSize" class="flex items-center justify-between pt-2 border-t text-xs" style="border-color:var(--border-subtle)">
-      <span style="color:var(--text-muted)">第 {{ page }} / {{ totalPages }} 页 · 共 {{ totalCount.toLocaleString() }} 张地图</span>
-      <div class="flex gap-2">
-        <button class="btn-secondary inline-flex items-center gap-1 px-3 py-1.5" :disabled="page <= 1 || loading" @click="page--; search(false)">
-          <ChevronLeft class="w-3.5 h-3.5" />上一页
-        </button>
-        <button class="btn-secondary inline-flex items-center gap-1 px-3 py-1.5" :disabled="page >= totalPages || loading" @click="page++; search(false)">
-          下一页<ChevronRight class="w-3.5 h-3.5" />
-        </button>
-      </div>
-    </div>
+    <EraPagination
+      v-if="!loading && totalCount > pageSize"
+      :page="page"
+      :total-pages="totalPages"
+      :total-count="totalCount"
+      unit="张地图"
+      :disabled="loading"
+      @change="goToPage"
+    />
   </section>
 
   <!-- Version Picker Modal -->

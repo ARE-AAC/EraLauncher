@@ -7,6 +7,7 @@ import { ref, onMounted } from 'vue'
 import { Search, ExternalLink, RotateCcw, Heart } from 'lucide-vue-next'
 import { useAppStore } from '../../stores/appStore'
 import EraSelect, { type SelectOptionGroup } from '../EraSelect.vue'
+import EraPagination from '../EraPagination.vue'
 
 import type { SkinItem } from '../../api/contracts'
 const store = useAppStore()
@@ -79,6 +80,11 @@ async function applyGallerySkin(skin: SkinItem) {
   }
 }
 
+function goToPage(nextPage: number) {
+  skinPage.value = nextPage
+  runSearch(false)
+}
+
 onMounted(() => runSearch(true))
 </script>
 
@@ -141,9 +147,11 @@ onMounted(() => runSearch(true))
     </div>
   </div>
 
-  <div v-if="skins.length > 0" class="flex items-center justify-center gap-3 pt-2">
-    <button @click="if (skinPage > 1) { skinPage--; runSearch(false) }" :disabled="skinPage <= 1" class="btn-secondary px-4 py-1.5 text-xs">上一页</button>
-    <span class="text-xs font-mono" style="color: var(--text-muted);">第 {{ skinPage }} 页</span>
-    <button @click="skinPage++; runSearch(false)" :disabled="!skinHasMore" class="btn-secondary px-4 py-1.5 text-xs">下一页</button>
-  </div>
+  <EraPagination
+    v-if="!loading && (skins.length > 0 || skinPage > 1)"
+    :page="skinPage"
+    :has-more="skinHasMore"
+    :disabled="loading"
+    @change="goToPage"
+  />
 </template>
