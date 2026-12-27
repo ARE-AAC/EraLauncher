@@ -5,9 +5,12 @@ import PackUpdatesPanel from '../components/PackUpdatesPanel.vue'
 import DlcPanel from '../components/DlcPanel.vue'
 import CreatorPanel from '../components/CreatorPanel.vue'
 import ModLocalization from '../components/ModLocalization.vue'
+import InstanceUninstallModal from '../components/InstanceUninstallModal.vue'
+import InstanceContentModal from '../components/InstanceContentModal.vue'
 import { ref } from 'vue'
-import { Plus, FolderOpen, Trash2, Play, Share2, AlertTriangle, Layers } from 'lucide-vue-next'
+import { Plus, FolderOpen, Trash2, Play, Share2, AlertTriangle, Layers, Package } from 'lucide-vue-next'
 import { useAppStore } from '../stores/appStore'
+import type { EraInstance } from '../stores/models'
 import EraSelect, { type SelectOptionGroup } from '../components/EraSelect.vue'
 import EraVersionPicker from '../components/EraVersionPicker.vue'
 
@@ -22,6 +25,8 @@ const newMcVersion = ref('1.21.1')
 const newLoader = ref<'Vanilla' | 'NeoForge' | 'Forge' | 'Fabric'>('NeoForge')
 const newLoaderVersion = ref('')
 const newMemoryMb = ref(5120)
+const uninstallTarget = ref<EraInstance | null>(null)
+const contentTarget = ref<EraInstance | null>(null)
 
 const loaderGroups: SelectOptionGroup[] = [
   {
@@ -54,10 +59,12 @@ async function createInstance() {
   }
 }
 
-async function removeInstance(id: string, isExternal: boolean) {
-  await instancesApi.delete({ id, deleteDiskFiles: false })
-  await store.reloadInstances()
-  store.showNotice(isExternal ? '已取消纳管（未删除磁盘原目录）' : '已移除实例索引', 'info')
+function openUninstall(inst: EraInstance) {
+  uninstallTarget.value = inst
+}
+
+function openContent(inst: EraInstance) {
+  contentTarget.value = inst
 }
 </script>
 
@@ -149,6 +156,9 @@ async function removeInstance(id: string, isExternal: boolean) {
               <button @click.stop="store.setActiveInstance(inst.id); store.nav = 'play'" class="btn-primary px-3 py-1.5 text-[11px] flex items-center gap-1">
                 <Play class="w-3 h-3 fill-current" /> 选定
               </button>
+              <button @click.stop="openContent(inst)" class="btn-secondary px-2.5 py-1.5 text-[11px] flex items-center gap-1" title="管理与卸载 Mod / 光影 / 资源包 / 存档">
+                <Package class="w-3 h-3" /> 内容
+              </button>
               <button @click.stop="store.setActiveInstance(inst.id); emit('open-export')" class="btn-secondary px-2.5 py-1.5 text-[11px] flex items-center gap-1">
                 <Share2 class="w-3 h-3" /> 导出
               </button>
@@ -156,13 +166,23 @@ async function removeInstance(id: string, isExternal: boolean) {
                 <AlertTriangle class="w-3 h-3" />
               </button>
             </div>
-            <button @click.stop="removeInstance(inst.id, inst.isExternalManaged)" class="btn-ghost p-2 text-rose-500" title="移除实例">
+            <button @click.stop="openUninstall(inst)" class="btn-ghost p-2 text-rose-500" title="移除或卸载实例">
               <Trash2 class="w-3.5 h-3.5" />
             </button>
           </div>
         </div>
       </div>
       </template>
+      <InstanceUninstallModal
+        v-if="uninstallTarget"
+        :instance="uninstallTarget"
+        @close="uninstallTarget = null"
+      />
+      <InstanceContentModal
+        v-if="contentTarget"
+        :instance="contentTarget"
+        @close="contentTarget = null"
+      />
     </div>
   </div>
 </template>

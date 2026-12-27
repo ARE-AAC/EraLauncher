@@ -202,7 +202,7 @@ public sealed class InstanceManager : IDisposable
 
         if (deleteDiskFiles && !target.IsExternalManaged)
         {
-            var instRoot = Path.Combine(_paths.InstancesDir, target.Id);
+            var instRoot = LocalFiles.Child(_paths.InstancesDir, target.Id);
             if (Directory.Exists(instRoot))
             {
                 Directory.Delete(instRoot, recursive: true);

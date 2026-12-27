@@ -61,21 +61,18 @@ internal sealed class AppAndConfigRpcModule : RpcModule
         });
         Sync("app.clearCache", p =>
         {
-            long freedBytes = 0;
-            if (Directory.Exists(Services.Paths.CacheDir))
-            {
-                foreach (var f in Directory.EnumerateFiles(Services.Paths.CacheDir, "*", SearchOption.AllDirectories))
-                {
-                    try
-                    {
-                        var len = new FileInfo(f).Length;
-                        File.Delete(f);
-                        freedBytes += len;
-                    }
-                    catch { }
-                }
-            }
-            return new { freedMb = Math.Round(freedBytes / 1048576.0, 2) };
+            var res = Services.StorageMaintenance.Cleanup("cache", []);
+            return new { freedMb = Math.Round(res.FreedBytes / 1048576.0, 2) };
+        });
+        Register("app.storageOverview", async (p, ct) =>
+        {
+            var list = await Services.Instances.ListAsync(ct);
+            return Services.StorageMaintenance.Inspect(list);
+        });
+        Register("app.storageCleanup", async (p, ct) =>
+        {
+            var list = await Services.Instances.ListAsync(ct);
+            return Services.StorageMaintenance.Cleanup(GetStr(p, "target") ?? "cache", list);
         });
         Register("app.getCustomHeroUrl", async (p, ct) =>
         {

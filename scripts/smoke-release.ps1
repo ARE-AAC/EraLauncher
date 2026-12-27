@@ -1,5 +1,9 @@
-﻿param([string]$Zip = (Join-Path $PSScriptRoot '..\publish\EraLauncher-M5-Lite-win-x64.zip'))
+﻿param([string]$Zip = '')
 $ErrorActionPreference = 'Stop'
+if ([string]::IsNullOrWhiteSpace($Zip)) {
+    $latest = Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\publish\latest.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+    $Zip = Join-Path $PSScriptRoot ('..\publish\' + [IO.Path]::GetFileName([Uri]$latest.lite.url))
+}
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $zipFile = (Resolve-Path -LiteralPath $Zip).Path
 $expected = (Get-Content -LiteralPath (Join-Path (Split-Path $zipFile) 'latest.json') -Raw -Encoding UTF8 | ConvertFrom-Json).lite.sha256

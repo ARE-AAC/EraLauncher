@@ -33,6 +33,7 @@ public sealed class ArchitectureGuardTests
 
     [Theory]
     [InlineData("Maps")]
+    [InlineData("Maintenance")]
     [InlineData("Shaders")]
     [InlineData("Dlc")]
     [InlineData("News")]

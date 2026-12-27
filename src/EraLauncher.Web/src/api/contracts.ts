@@ -55,6 +55,23 @@ export interface FeaturedMap {
   sha256: string; sizeBytes: number; homepageUrl?: string; coverImageUrl?: string; tags: string[]
 }
 export interface World { name: string; sizeBytes: number; lastModifiedUtc: string }
+export type ContentKind = 'mod' | 'shader' | 'resourcepack' | 'world'
+export interface InstanceStorageSummary {
+  instanceId: string; instanceName: string; isExternalManaged: boolean; gameDir: string
+  totalBytes: number; modsBytes: number; savesBytes: number; backupsBytes: number
+  worldCount: number; modCount: number; shaderCount: number; resourcePackCount: number
+}
+export interface InstanceContentItem {
+  kind: ContentKind; name: string; sizeBytes: number; enabled: boolean; isDirectory: boolean; lastModifiedUtc: string
+}
+export interface UninstallInstanceResult {
+  deleted: boolean; removedFromDisk: boolean; freedBytes: number; savesBackupPath?: string | null
+}
+export interface StorageOverview {
+  cacheBytes: number; storeBytes: number; modelBytes: number; instancesBytes: number
+  totalBytes: number; hasTranslationModel: boolean; managedInstanceCount: number
+}
+export interface StorageCleanupResult { target: string; freedBytes: number; removedItems: number }
 export type Labels = Record<string, string>
 export interface Option { key: string; defaultValue: string; kind: 'toggle' | 'enum' | 'slider'; values: string[]; impact: string }
 interface Screen { name: string; columns: number; items: string[] }
@@ -89,6 +106,8 @@ export interface RpcContractMap {
   'app.openExternalUrl': Rpc<{ url:string }, { opened:string }>
   'app.openDataDir': Rpc<void, { opened:string }>
   'app.clearCache': Rpc<void, { freedMb:number }>
+  'app.storageOverview': Rpc<void, StorageOverview>
+  'app.storageCleanup': Rpc<{ target:'cache'|'cas'|'packBackups'|'translationModel' }, StorageCleanupResult>
   'app.getSystemMemory': Rpc<void, {totalMb:number; recommendedMb:number}>
   'app.getCustomHeroUrl': Rpc<void, { dataUrl:string|null }>
   'app.setCustomHero': Rpc<{ path:string }, { savedPath:string; dataUrl:string }>
@@ -117,6 +136,11 @@ export interface RpcContractMap {
   'instances.update': Rpc<{id:string; memoryMb?:number; jvmArgs?:string; javaPath?:string; name?:string}, EraInstance>
   'instances.adopt': Rpc<{path:string; customName?:string}, EraInstance>
   'instances.delete': Rpc<{id:string; deleteDiskFiles:boolean}, {deleted:boolean}>
+  'instances.inspectStorage': Rpc<{id:string}, InstanceStorageSummary>
+  'instances.uninstall': Rpc<{id:string; deleteDiskFiles:boolean; backupSavesPath?:string|null}, UninstallInstanceResult>
+  'instances.contentList': Rpc<Instance & {kind:ContentKind}, InstanceContentItem[]>
+  'instances.contentToggle': Rpc<Instance & {kind:ContentKind; name:string; enabled:boolean}, InstanceContentItem>
+  'instances.contentDelete': Rpc<Instance & {kind:ContentKind; name:string}, {deleted:boolean; freedBytes:number}>
   'instances.openFolder': Rpc<{id:string; folder?:'saves'}, {opened:string}>
   'java.scan': Rpc<void, JavaRuntime[]>
   'java.download': Rpc<{majorVersion:number}, JavaRuntime>

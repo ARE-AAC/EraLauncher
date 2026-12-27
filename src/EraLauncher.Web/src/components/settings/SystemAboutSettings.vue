@@ -1,24 +1,45 @@
 <script setup lang="ts">
 import { useSettings } from './useSettings'
 import { appApi } from '../../api/app'
-import { ref } from 'vue'
-import { RefreshCw, Download, FolderOpen, Trash2 } from 'lucide-vue-next'
+import { errorMessage } from '../../api/bridge'
+import { bytes } from '../../api/packs'
+import type { StorageOverview } from '../../api/contracts'
+import { onMounted, ref } from 'vue'
+import { RefreshCw, Download, FolderOpen, Trash2, HardDrive } from 'lucide-vue-next'
 
 const emit = defineEmits<{ language: [] }>()
 const { store, save } = useSettings()
-const busyCache = ref(false)
+const busyTarget = ref('')
+const confirmModel = ref(false)
+const storage = ref<StorageOverview | null>(null)
+
+async function refreshStorage() {
+  try {
+    storage.value = await appApi.storageOverview()
+  } catch {
+    storage.value = null
+  }
+}
+
+onMounted(() => {
+  void refreshStorage()
+})
 
 async function openDataDir() {
   await appApi.openDataDir().catch(() => {})
 }
 
-async function clearCache() {
-  busyCache.value = true
+async function runCleanup(target: 'cache' | 'cas' | 'packBackups' | 'translationModel', label: string) {
+  busyTarget.value = target
   try {
-    const res = await appApi.clearCache()
-    store.showNotice(`缓存清理完成，释放 ${res.freedMb} MB 空间`, 'success')
+    const res = await appApi.storageCleanup({ target })
+    confirmModel.value = false
+    store.showNotice(`${label}完成，释放 ${bytes(res.freedBytes)}（清理 ${res.removedItems} 项）`, 'success')
+    await refreshStorage()
+  } catch (e) {
+    store.showNotice(errorMessage(e) || `${label}失败`, 'error')
   } finally {
-    busyCache.value = false
+    busyTarget.value = ''
   }
 }
 
@@ -118,20 +139,60 @@ async function removeRss(url: string) {
     </div>
 
     <div class="surface-card p-5 space-y-3.5">
-      <div class="font-bold text-sm">数据目录与缓存维护</div>
+      <div class="flex items-center justify-between gap-2">
+        <div class="font-bold text-sm flex items-center gap-1.5">
+          <HardDrive class="w-4 h-4" style="color: var(--accent);" />
+          <span>数据目录与存储维护</span>
+        </div>
+        <button @click="refreshStorage" class="btn-ghost p-1.5" title="刷新空间统计">
+          <RefreshCw class="w-3.5 h-3.5" />
+        </button>
+      </div>
       <div class="p-3 rounded-2xl border text-[11px] font-mono break-all" style="background: var(--bg-subtle); border-color: var(--border-subtle); color: var(--text-secondary);">
         {{ store.appInfo.dataRoot }}
+      </div>
+      <div v-if="storage" class="grid grid-cols-2 gap-2 text-[11px]">
+        <div class="p-2.5 rounded-xl" style="background: var(--bg-subtle);">
+          <span style="color: var(--text-muted);">下载缓存：</span><b>{{ bytes(storage.cacheBytes) }}</b>
+        </div>
+        <div class="p-2.5 rounded-xl" style="background: var(--bg-subtle);">
+          <span style="color: var(--text-muted);">CAS 对象库：</span><b>{{ bytes(storage.storeBytes) }}</b>
+        </div>
+        <div class="p-2.5 rounded-xl" style="background: var(--bg-subtle);">
+          <span style="color: var(--text-muted);">离线汉化模型：</span><b>{{ bytes(storage.modelBytes) }}</b>
+        </div>
+        <div class="p-2.5 rounded-xl" style="background: var(--bg-subtle);">
+          <span style="color: var(--text-muted);">托管实例（{{ storage.managedInstanceCount }}）：</span><b>{{ bytes(storage.instancesBytes) }}</b>
+        </div>
       </div>
       <div class="text-xs" style="color: var(--text-muted);">
         当前运行模式：<b>{{ store.appInfo.isPortable ? '绿色便携模式 (portable.flag)' : '标准 UAC 安全模式' }}</b> · 版本 {{ store.appInfo.version }}
       </div>
-      <div class="flex gap-2 pt-1">
-        <button @click="openDataDir" class="btn-secondary flex-1 py-2 text-xs flex items-center justify-center gap-1.5">
+      <div class="grid grid-cols-2 gap-2 pt-1">
+        <button @click="openDataDir" class="btn-secondary py-2 text-xs flex items-center justify-center gap-1.5">
           <FolderOpen class="w-3.5 h-3.5" /> 打开数据目录
         </button>
-        <button @click="clearCache" :disabled="busyCache" class="btn-secondary flex-1 py-2 text-xs flex items-center justify-center gap-1.5">
-          <Trash2 class="w-3.5 h-3.5" /> {{ busyCache ? '清理中...' : '清理下载缓存' }}
+        <button @click="runCleanup('cache', '清理下载缓存')" :disabled="!!busyTarget" class="btn-secondary py-2 text-xs flex items-center justify-center gap-1.5">
+          <Trash2 class="w-3.5 h-3.5" /> {{ busyTarget === 'cache' ? '清理中...' : '清理下载缓存' }}
         </button>
+        <button @click="runCleanup('packBackups', '清理更新旧备份')" :disabled="!!busyTarget" class="btn-secondary py-2 text-xs flex items-center justify-center gap-1.5">
+          <Trash2 class="w-3.5 h-3.5" /> {{ busyTarget === 'packBackups' ? '清理中...' : '清理旧更新备份' }}
+        </button>
+        <button @click="runCleanup('cas', '清理 CAS 去重池')" :disabled="!!busyTarget" class="btn-secondary py-2 text-xs flex items-center justify-center gap-1.5">
+          <Trash2 class="w-3.5 h-3.5" /> {{ busyTarget === 'cas' ? '清理中...' : '清理 CAS 缓存' }}
+        </button>
+      </div>
+      <div v-if="storage?.hasTranslationModel" class="flex items-center justify-between gap-2 pt-2 border-t text-xs" style="border-color: var(--border-subtle);">
+        <span style="color: var(--text-muted);">卸载本地 GGUF 与 llama.cpp（释放 {{ bytes(storage.modelBytes) }}）</span>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <template v-if="confirmModel">
+            <button @click="runCleanup('translationModel', '卸载离线汉化模型')" :disabled="!!busyTarget" class="px-3 py-1 rounded-full bg-rose-500 text-white text-[11px] font-semibold">
+              确认卸载
+            </button>
+            <button @click="confirmModel = false" class="btn-ghost px-2 py-1 text-[11px]">取消</button>
+          </template>
+          <button v-else @click="confirmModel = true" class="btn-ghost px-2.5 py-1 text-rose-500 text-[11px]">卸载模型</button>
+        </div>
       </div>
     </div>
   </div>

@@ -28,7 +28,7 @@ public sealed record UpdateCheckResult
 public sealed class UpdateService
 {
     public const string DefaultRepository = "ARE-AAC/EraLauncher";
-    public const string CurrentVersion = "0.6.0";
+    public const string CurrentVersion = "0.6.1";
 
     private static readonly Regex RepoPattern = new(@"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$", RegexOptions.Compiled);
 

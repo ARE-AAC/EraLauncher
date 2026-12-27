@@ -1,6 +1,6 @@
 param(
-    [string]$Version = '0.6.0',
-    [string]$Label = 'M5'
+    [string]$Version = '0.6.1',
+    [string]$Label = 'M5.1'
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot

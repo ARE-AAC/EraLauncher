@@ -14,6 +14,7 @@ using EraLauncher.Core.Skins;
 using EraLauncher.Core.Updates;
 using EraLauncher.Core.Dlc;
 using EraLauncher.Core.Localization;
+using EraLauncher.Core.Maintenance;
 using EraLauncher.Core.Maps;
 using EraLauncher.Core.PackUpdates;
 using EraLauncher.Core.Shaders;
@@ -55,6 +56,8 @@ public sealed class EraServices : IDisposable
     internal PackPublisherService Publisher { get; }
     internal MapCatalogService Maps { get; }
     internal MapArchiveInstaller Worlds { get; }
+    internal InstanceMaintenanceService InstanceMaintenance { get; }
+    internal StorageMaintenanceService StorageMaintenance { get; }
     internal event Action<string, object?>? Notification;
     internal void Emit(string name, object? data) => Notification?.Invoke(name, data);
     internal LocalTranslationService Translation(LlamaSidecar? engine) => new(Paths, engine, Community);
@@ -134,6 +137,8 @@ public sealed class EraServices : IDisposable
         Publisher = new(new ModHashLookupClient(paths, DownloadHttp));
         Maps = new(paths, config, DownloadHttp);
         Worlds = new();
+        InstanceMaintenance = new(paths, instances);
+        StorageMaintenance = new(paths);
         Dispatcher = dispatcher ?? new RpcDispatcher(this);
     }
 

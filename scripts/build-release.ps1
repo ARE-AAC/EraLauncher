@@ -4,10 +4,10 @@ $webDir = Join-Path $root "src\EraLauncher.Web"
 $hostProj = Join-Path $root "src\EraLauncher.Host\EraLauncher.Host.csproj"
 $outRoot = Join-Path $root "publish"
 
-$version = "0.6.0"
+$version = "0.6.1"
 $tag = "v$version"
 $repo = "ARE-AAC/EraLauncher"
-$label = "M5"
+$label = "M5.1"
 
 Write-Host "[1/5] Building Vue 3 frontend..."
 Push-Location $webDir
@@ -56,7 +56,7 @@ $manifestObj = [ordered]@{
     tag = $tag
     publishedAt = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
     releaseUrl = "https://github.com/$repo/releases/tag/$tag"
-    notes = "纪元启动器 v$version ($label)`n- 下载中心新增世界地图：本地 ZIP、HTTPS 直链和精选目录`n- 支持实例存档列表、重名保护与一键备份`n- 模块化 RPC、统一下载校验与镜像策略，保留旧版数据目录"
+    notes = "纪元启动器 v$version ($label)`n- 新增整合包安全卸载弹窗：支持移出列表或彻底删盘释放空间，卸载前可选自动备份全部世界存档为 ZIP，外部纳管目录强保护防误删`n- 新增实例内容管理：支持 Mod 一键启用/禁用，以及单个 Mod、光影包、资源包、世界存档的精准卸载`n- 设置页新增存储空间概览与清理：一键清理下载缓存、增量更新旧备份、CAS 去重池或卸载 1.13 GB 本地汉化模型"
     lite = [ordered]@{
         url = "https://github.com/$repo/releases/download/$tag/$liteZipName"
         sha256 = $liteHash

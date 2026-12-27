@@ -6,6 +6,11 @@ export const instancesApi = {
   update: endpoint('instances.update'),
   adopt: endpoint('instances.adopt'),
   delete: endpoint('instances.delete'),
+  inspectStorage: endpoint('instances.inspectStorage'),
+  uninstall: endpoint('instances.uninstall'),
+  contentList: endpoint('instances.contentList'),
+  contentToggle: endpoint('instances.contentToggle'),
+  contentDelete: endpoint('instances.contentDelete'),
   openFolder: endpoint('instances.openFolder'),
 }
 

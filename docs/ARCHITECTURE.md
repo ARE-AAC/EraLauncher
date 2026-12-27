@@ -10,7 +10,7 @@ Vue view → channel / settings component → api/{domain}.ts → endpoint → b
                                             ↓ WebView2 消息
 Host: MainWindow + MainWindow.Chrome → EraServices.Create(paths, dialogHooks)
                                             ↓
-Core: RpcDispatcher → IRpcModule × 8 → Maps / Discover / PackUpdates / Dlc / ...
+Core: RpcDispatcher → IRpcModule × 8 → Maps / Maintenance / Discover / PackUpdates / Dlc / ...
                                             ↓
                     Infrastructure (EraJson, MirrorPolicy, ResilientDownloadClient,
                                     ArchiveReader, LegacyText) + LocalFiles

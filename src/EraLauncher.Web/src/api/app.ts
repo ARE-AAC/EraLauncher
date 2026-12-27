@@ -6,6 +6,8 @@ export const appApi = {
   openExternalUrl: endpoint('app.openExternalUrl'),
   openDataDir: endpoint('app.openDataDir'),
   clearCache: endpoint('app.clearCache'),
+  storageOverview: endpoint('app.storageOverview'),
+  storageCleanup: endpoint('app.storageCleanup'),
   getSystemMemory: endpoint('app.getSystemMemory'),
   getCustomHeroUrl: endpoint('app.getCustomHeroUrl'),
   setCustomHero: endpoint('app.setCustomHero'),

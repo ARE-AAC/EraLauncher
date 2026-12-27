@@ -3,6 +3,7 @@ using System.Text.Json;
 using EraLauncher.Core.Composition;
 using EraLauncher.Core.Instances;
 using EraLauncher.Core.Launch;
+using EraLauncher.Core.Maintenance;
 
 namespace EraLauncher.Core.Bridge.Modules;
 
@@ -32,8 +33,55 @@ internal sealed class InstancesAndLaunchRpcModule : RpcModule
         });
         Register("instances.delete", async (p, ct) =>
         {
-            await Services.Instances.DeleteAsync(GetStr(p, "id") ?? "", GetBool(p, "deleteDiskFiles") ?? false, ct);
+            var id = GetStr(p, "id") ?? "";
+            if (packs.Busy) throw new InvalidOperationException("请等待整合包任务完成后再移除实例。");
+            if (Services.Launch.IsRunning(id)) throw new InvalidOperationException("请先关闭正在运行的游戏实例。");
+            await Services.Instances.DeleteAsync(id, GetBool(p, "deleteDiskFiles") ?? false, ct);
             return new { deleted = true };
+        });
+        Register("instances.inspectStorage", async (p, ct) =>
+        {
+            var inst = await Services.Instances.GetAsync(GetStr(p, "id") ?? "", ct)
+                ?? throw new KeyNotFoundException("实例不存在。");
+            return Services.InstanceMaintenance.InspectStorage(inst);
+        });
+        Register("instances.uninstall", async (p, ct) =>
+        {
+            var id = GetStr(p, "id") ?? "";
+            if (packs.Busy) throw new InvalidOperationException("请等待整合包任务完成后再卸载实例。");
+            if (Services.Launch.IsRunning(id)) throw new InvalidOperationException("请先关闭正在运行的游戏实例，再执行卸载。");
+            var deleteDisk = GetBool(p, "deleteDiskFiles") ?? false;
+            var backupPath = GetStr(p, "backupSavesPath");
+            return await Services.InstanceMaintenance.UninstallAsync(id, deleteDisk, backupPath, ct);
+        });
+        Register("instances.contentList", async (p, ct) =>
+        {
+            var inst = await Services.Instances.GetAsync(GetStr(p, "instanceId") ?? "", ct)
+                ?? throw new KeyNotFoundException("实例不存在。");
+            return InstanceMaintenanceService.ListContent(inst, GetStr(p, "kind") ?? "mod");
+        });
+        Register("instances.contentToggle", async (p, ct) =>
+        {
+            var id = GetStr(p, "instanceId") ?? "";
+            if (Services.Launch.IsRunning(id)) throw new InvalidOperationException("游戏运行中无法切换 Mod，请先退出游戏。");
+            var inst = await Services.Instances.GetAsync(id, ct) ?? throw new KeyNotFoundException("实例不存在。");
+            return InstanceMaintenanceService.ToggleContent(
+                inst,
+                GetStr(p, "kind") ?? "mod",
+                GetStr(p, "name") ?? "",
+                GetBool(p, "enabled") ?? true);
+        });
+        Register("instances.contentDelete", async (p, ct) =>
+        {
+            var id = GetStr(p, "instanceId") ?? "";
+            if (packs.Busy) throw new InvalidOperationException("请等待整合包任务完成后再删除内容。");
+            if (Services.Launch.IsRunning(id)) throw new InvalidOperationException("游戏运行中无法卸载内容，请先退出游戏。");
+            var inst = await Services.Instances.GetAsync(id, ct) ?? throw new KeyNotFoundException("实例不存在。");
+            var freed = InstanceMaintenanceService.DeleteContent(
+                inst,
+                GetStr(p, "kind") ?? "mod",
+                GetStr(p, "name") ?? "");
+            return new { deleted = true, freedBytes = freed };
         });
         Register("instances.openFolder", async (p, ct) =>
         {
