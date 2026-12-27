@@ -1,0 +1,68 @@
+name: Release Assets
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing GitHub Release tag (e.g. v0.6.1)'
+        required: true
+        type: string
+      version:
+        description: 'Semantic version (e.g. 0.6.1)'
+        required: true
+        type: string
+      label:
+        description: 'Milestone label (e.g. M5.1)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-upload:
+    name: Build & Upload Windows Release Assets
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: src/EraLauncher.Web/package-lock.json
+
+      - name: Install frontend dependencies & lint
+        run: |
+          npm --prefix src/EraLauncher.Web ci
+          npm --prefix src/EraLauncher.Web run lint
+
+      - name: Run full test suite & architecture guards
+        run: dotnet test EraLauncher.sln -c Release --verbosity minimal
+
+      - name: Build Lite, Portable & latest.json
+        run: powershell -ExecutionPolicy Bypass -File scripts\build-release.ps1
+
+      - name: Build Windows Setup Installer (Inno Setup 6)
+        run: powershell -ExecutionPolicy Bypass -File scripts\build-installer.ps1 -Version "${{ inputs.version }}" -Label "${{ inputs.label }}"
+
+      - name: Upload all release assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = "${{ inputs.tag }}"
+          $ver = "${{ inputs.version }}"
+          $lbl = "${{ inputs.label }}"
+          gh release upload $tag `
+            "publish/EraLauncher-v$ver-Setup-win-x64.exe" `
+            "publish/EraLauncher-$lbl-Lite-win-x64.zip" `
+            "publish/EraLauncher-$lbl-Portable-win-x64.zip" `
+            "publish/latest.json" `
+            --clobber
