@@ -5,6 +5,8 @@ export const shadersApi = {
   list: endpoint('shaders.list'),
   setActive: endpoint('shaders.setActive'),
   inspect: endpoint('shaders.inspect'),
+  syncChinese: endpoint('shaders.syncChinese'),
+  restoreOriginal: endpoint('shaders.restoreOriginal'),
   saveConfig: endpoint('shaders.saveConfig'),
   resetConfig: endpoint('shaders.resetConfig'),
 }

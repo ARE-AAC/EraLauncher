@@ -4,10 +4,10 @@ $webDir = Join-Path $root "src\EraLauncher.Web"
 $hostProj = Join-Path $root "src\EraLauncher.Host\EraLauncher.Host.csproj"
 $outRoot = Join-Path $root "publish"
 
-$version = "0.6.4"
+$version = "0.6.5"
 $tag = "v$version"
 $repo = "ARE-AAC/EraLauncher"
-$label = "M5.4"
+$label = "M5.5"
 
 Write-Host "[1/5] Building Vue 3 frontend..."
 Push-Location $webDir
@@ -56,7 +56,7 @@ $manifestObj = [ordered]@{
     tag = $tag
     publishedAt = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
     releaseUrl = "https://github.com/$repo/releases/tag/$tag"
-    notes = "纪元启动器 v$version ($label)`n- 彻底修复光影与 Mod 离线 AI 汉化（HY-MT1.5-1.8B）出现「模型 0 · 全保留原文」的致命回归：将推理提示词从多行缩进 JSON 改为单行紧凑 JSON + 行内术语提示，避免 1.8B 模型在 json_object 约束下吐出空对象 `{  }`；解析器支持保留单批内已成功译出的部分键并仅重试漏译项"
+    notes = "纪元启动器 v$version ($label)`n- 光影中文同步至独立 EraZH 副本，保留原包、原生中文、色码与个人设置，支持一键切回原包。"
     lite = [ordered]@{
         url = "https://github.com/$repo/releases/download/$tag/$liteZipName"
         sha256 = $liteHash

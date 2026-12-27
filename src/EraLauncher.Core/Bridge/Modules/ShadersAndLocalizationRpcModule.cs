@@ -12,7 +12,7 @@ internal sealed class ShadersAndLocalizationRpcModule : RpcModule
     {
         RegisterGroup(ExecuteShaderAsync,
             "shaders.list", "shaders.inspect", "shaders.saveConfig",
-            "shaders.resetConfig", "shaders.setActive");
+            "shaders.resetConfig", "shaders.setActive", "shaders.syncChinese", "shaders.restoreOriginal");
         RegisterGroup(ExecuteLocalizationAsync,
             "i18n.status", "i18n.cancel", "i18n.downloadModel",
             "i18n.syncCommunity", "i18n.scanInstanceMods", "i18n.translateMod",
@@ -40,13 +40,15 @@ internal sealed class ShadersAndLocalizationRpcModule : RpcModule
         string? revision = GetStr(p, "revision");
         return method switch
         {
-            "shaders.list" => new { packs = ShaderPackParser.List(game), active = ShaderConfigService.Active(game) },
+            "shaders.list" => service.List(game),
             "shaders.inspect" => service.Inspect(game, name),
             "shaders.saveConfig" => service.Save(game, name,
                 p.TryGetProperty("changes", out var changes) ? changes.Deserialize<Dictionary<string, string>>() : null,
                 GetStr(p, "profile"), revision),
             "shaders.resetConfig" => service.Reset(game, name, revision),
-            "shaders.setActive" => new { active = ShaderConfigService.SetActive(game, name) },
+            "shaders.setActive" => new { active = service.Activate(game, name) },
+            "shaders.syncChinese" => service.Sync(game, name),
+            "shaders.restoreOriginal" => service.Restore(game, name),
             _ => throw new NotSupportedException(method)
         };
     }
@@ -85,6 +87,8 @@ internal sealed class ShadersAndLocalizationRpcModule : RpcModule
                 return new { synced = await catalog.SyncAsync(inst.McVersion, domains, cfg.MirrorSource,
                     (done, total) => Progress("同步社区词库", done * 99 / total, $"{done}/{total}"), token) };
             }
+            if (method == "i18n.translateShader" && Services.Launch.IsRunning(inst.Id))
+                throw new InvalidOperationException("请先退出当前游戏再翻译光影。");
             using var sidecar = status.Ready ? new LlamaSidecar(status) : null;
             using var onCancel = token.Register(() => sidecar?.Stop());
             var service = Services.Translation(sidecar);

@@ -105,6 +105,16 @@ public sealed class GameLaunchService
         return resolvedVersionId;
     }
 
+    internal void WhileStopped(Action write)
+    {
+        lock (_procLock)
+        {
+            if (_runningProcesses.Values.Any(p => !p.HasExited))
+                throw new InvalidOperationException("游戏正在运行，请先退出游戏再修改光影。");
+            write();
+        }
+    }
+
     public bool IsRunning(string instanceId)
     {
         lock (_procLock) return _runningProcesses.TryGetValue(instanceId, out var p) && !p.HasExited;
@@ -252,10 +262,14 @@ public sealed class GameLaunchService
         };
 
         progress?.Report(new LaunchProgress("正在启动 Minecraft", 95, versionId));
-        if (!process.Start())
+        lock (_procLock)
         {
-            process.Dispose();
-            throw new InvalidOperationException("无法启动 Minecraft 进程。");
+            if (!process.Start())
+            {
+                process.Dispose();
+                throw new InvalidOperationException("无法启动 Minecraft 进程。");
+            }
+            _runningProcesses[instance.Id] = process;
         }
 
         try
@@ -272,11 +286,6 @@ public sealed class GameLaunchService
 
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
-
-        lock (_procLock)
-        {
-            _runningProcesses[instance.Id] = process;
-        }
 
         progress?.Report(new LaunchProgress("游戏运行中", 100, $"PID {process.Id}"));
         return new LaunchedGameHandle(process.Id, instance.Id, versionId, DateTimeOffset.UtcNow);

@@ -73,6 +73,15 @@ public sealed class RpcAndIntegrityTests : Fixture
         await Call("i18n.translateShader", target);
         var labels = (await Call("shaders.inspect", target)).GetProperty("pack").GetProperty("chinese");
         Assert.Equal("泛光", labels.GetProperty("option.BLOOM").GetString());
+        var synced = await Call("shaders.syncChinese", target);
+        Assert.True(synced.GetProperty("synced").GetBoolean());
+        Assert.Equal(1, synced.GetProperty("languageKeys").GetInt32());
+        Assert.True(synced.GetProperty("inUse").GetBoolean());
+        Assert.Equal("one.EraZH.zip", synced.GetProperty("effectiveName").GetString());
+        Assert.Single((await Call("shaders.list", target)).GetProperty("packs").EnumerateArray());
+        var original = await Call("shaders.restoreOriginal", target);
+        Assert.False(original.GetProperty("hasCopy").GetBoolean());
+        Assert.Equal("one.zip", original.GetProperty("effectiveName").GetString());
         Assert.Contains(progress, s => s.Contains("Tier 1"));
         Assert.Contains("\"percent\":100", progress[^1]);
     }

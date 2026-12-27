@@ -92,7 +92,10 @@ interface Pack {
   name: string; warning?: string; options: Option[]; profiles: Record<string, Labels>
   english: Labels; chinese: Labels; screens: Screen[]
 }
-export interface Inspection { pack: Pack; overrides: Labels; revision: string }
+export interface Inspection {
+  pack: Pack; overrides: Labels; revision: string
+  effectiveName: string; synced: boolean; hasCopy: boolean; inUse: boolean; languageKeys: number
+}
 
 export interface EventMap {
   'task.progress': TaskToast & { job?: string }
@@ -178,6 +181,8 @@ export interface RpcContractMap {
   'modpacks.export': Rpc<Instance & {targetFormat:string; outputZipPath:string; packName:string; packVersion:string; author:string; includeSaves:boolean; includeVanillaRuntimeForPersonalBackup:boolean}, ExportResult>
   'shaders.list': Rpc<Instance, {active:string; packs:string[]}>
   'shaders.setActive': Rpc<Named, {active:string}>
+  'shaders.syncChinese': Rpc<Named, Inspection>
+  'shaders.restoreOriginal': Rpc<Named, Inspection>
   'shaders.inspect': Rpc<Named, Inspection>
   'shaders.saveConfig': Rpc<ShaderEdit, Inspection>
   'shaders.resetConfig': Rpc<ShaderEdit, Inspection>

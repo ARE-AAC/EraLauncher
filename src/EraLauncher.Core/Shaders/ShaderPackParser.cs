@@ -1,6 +1,5 @@
-using System.IO.Compression;
+using EraLauncher.Core.PackUpdates;
 using System.Security.Cryptography;
-using System.Text;
 using System.Text.RegularExpressions;
 
 namespace EraLauncher.Core.Shaders;
@@ -9,7 +8,12 @@ public record ShaderOption(string Key, string DefaultValue, string Kind, string[
 public record ShaderScreen(string Name, int Columns, string[] Items);
 public record ShaderPack(string Name, string Hash, ShaderOption[] Options, ShaderScreen[] Screens,
     Dictionary<string, Dictionary<string, string>> Profiles, Dictionary<string, string> English,
-    Dictionary<string, string> Chinese, string? Warning);
+    Dictionary<string, string> Chinese, string? Warning)
+{
+    internal Dictionary<string, string> RawEnglish { get; } = [];
+    internal Dictionary<string, string> Native { get; } = [];
+    internal bool Invalid { get; init; }
+}
 
 public sealed class ShaderPackParser
 {
@@ -35,7 +39,7 @@ public sealed class ShaderPackParser
 
     internal static string Resolve(string gameDir, string name)
     {
-        var path = LocalFiles.Child(LocalFiles.Child(gameDir, "shaderpacks"), name);
+        var path = PackIo.At(gameDir, "shaderpacks/" + PackIo.Segment(name));
         if (!Directory.Exists(path) && !(File.Exists(path) && name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)))
             throw new FileNotFoundException("未找到所选光影包。");
         return path;
@@ -44,64 +48,29 @@ public sealed class ShaderPackParser
     private static IEnumerable<(string Key, string Text)> Sources(string path)
     {
         long remaining = 64 << 20;
-        int count = 0;
-        string? Select(string file, long length)
+        var items = ShaderArchive.Read(path);
+        if (Directory.Exists(path)) items = items.OrderBy(e => e.Name, StringComparer.Ordinal);
+        foreach (var item in items)
         {
-            if (++count > 50000) throw new InvalidDataException("光影文件过多。");
-            var match = Source.Match(file.Replace('\\', '/'));
-            if (!match.Success) return null;
-            if (length > MaxSource || (remaining -= length) < 0) throw new InvalidDataException("光影源码过大。");
-            return match.Groups[1].Value.ToLowerInvariant();
-        }
-        if (Directory.Exists(path))
-        {
-            var options = new EnumerationOptions { RecurseSubdirectories = true, MaxRecursionDepth = 24,
-                AttributesToSkip = FileAttributes.ReparsePoint, IgnoreInaccessible = false };
-            foreach (var file in Directory.EnumerateFiles(path, "*", options).Order(StringComparer.Ordinal))
-                if (Select(Path.GetRelativePath(path, file), new FileInfo(file).Length) is { } key)
-                    yield return (key, LocalFiles.Read(file));
-        }
-        else
-        {
-            using var zip = ZipFile.OpenRead(path);
-            foreach (var e in zip.Entries)
-                if (Select(e.FullName, e.Length) is { } key)
-                    yield return (key, LocalFiles.Read(e, MaxSource));
+            var match = Source.Match(item.Name);
+            if (!match.Success) continue;
+            if (item.Size > MaxSource || (remaining -= item.Size) < 0)
+                throw new InvalidDataException("光影源码过大。");
+            yield return (match.Groups[1].Value.ToLowerInvariant(), item.Read());
         }
     }
 
     internal static string Clean(string value) => Regex.Replace(value, @"§[0-9a-fk-orx]", "", RegexOptions.IgnoreCase).Trim();
     internal static string[] Words(string value) => value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
 
-    internal static Dictionary<string, string> Properties(string text)
-    {
-        var result = new Dictionary<string, string>();
-        using var reader = new StringReader(text);
-        while (reader.ReadLine() is { } line)
-        {
-            line = line.TrimStart();
-            if (line.Length == 0 || line[0] is '#' or '!') continue;
-            var logical = new StringBuilder();
-            while ((line.Length - line.TrimEnd('\\').Length) % 2 == 1 && reader.ReadLine() is { } next)
-            {
-                logical.Append(line.AsSpan(0, line.Length - 1));
-                line = next.TrimStart();
-            }
-            line = logical.Append(line).ToString();
-            var split = line.IndexOfAny(['=', ':', ' ', '\t']);
-            if (split <= 0) continue;
-            var value = line[split..].Trim();
-            if (value.StartsWith('=') || value.StartsWith(':')) value = value[1..].TrimStart();
-            result[line[..split]] = Regex.Replace(value, @"\\u([a-fA-F0-9]{4})",
-                m => ((char)Convert.ToInt32(m.Groups[1].Value, 16)).ToString());
-        }
-        return result;
-    }
+    internal static Dictionary<string, string> Properties(string text) =>
+        ShaderPropertiesText.Parse(text);
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1822", Justification = "Preserve the existing public API for callers.")]
     public ShaderPack Parse(string gameDir, string name)
     {
         var path = Resolve(gameDir, name);
+        bool invalid = false;
         var en = new Dictionary<string, string>();
         var zh = new Dictionary<string, string>();
         var props = new Dictionary<string, string>();
@@ -112,22 +81,20 @@ public sealed class ShaderPackParser
         var warnings = new HashSet<string>();
         try
         {
-            using var digest = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
             if (File.Exists(path))
             {
                 using var input = File.OpenRead(path);
                 hash = Convert.ToHexString(SHA256.HashData(input)).ToLowerInvariant();
             }
+            else hash = ShaderArchive.DirectoryHash(path);
             foreach (var (file, text) in Sources(path))
             {
-                if (hash.Length == 0)
-                    digest.AppendData(Encoding.UTF8.GetBytes(file + "\0" + LocalFiles.Hash(text)));
                 if (file == "shaders.properties") props = Properties(text);
                 else if (file.StartsWith("lang/", StringComparison.Ordinal))
                 {
                     var lang = file.EndsWith("zh_cn.lang", StringComparison.Ordinal) ? zh : en;
                     foreach (var (k, v) in Properties(text))
-                        if (Clean(v) is { Length: > 0 } label) lang[k] = label;
+                        lang[k] = v;
                 }
                 else
                 {
@@ -152,7 +119,6 @@ public sealed class ShaderPackParser
                     }
                 }
             }
-            if (hash.Length == 0) hash = Convert.ToHexString(digest.GetHashAndReset()).ToLowerInvariant();
             var sliders = Words(props.GetValueOrDefault("sliders", "")).ToHashSet();
             foreach (var key in sliders)
                 if (options.TryGetValue(key, out var opt) && opt.Kind != "toggle")
@@ -197,11 +163,17 @@ public sealed class ShaderPackParser
         catch (Exception ex) when (ex is IOException or InvalidDataException or NotSupportedException or UnauthorizedAccessException or ArgumentException)
         {
             warnings.Add("光影包可能已加密、损坏或不符合规范，仅显示已有键值：" + ex.Message);
+            invalid = true;
             options.Clear();
             profiles.Clear();
         }
-        return new(name, hash, options.Values.ToArray(), screens.ToArray(), profiles, en, zh,
-            warnings.Count > 0 ? string.Join("；", warnings.Take(4)) : null);
+        static Dictionary<string, string> Display(Dictionary<string, string> fields) =>
+            fields.Where(p => Clean(p.Value).Length > 0).ToDictionary(p => p.Key, p => Clean(p.Value));
+        var pack = new ShaderPack(name, hash, options.Values.ToArray(), screens.ToArray(), profiles, Display(en), Display(zh),
+            warnings.Count > 0 ? string.Join("；", warnings.Take(4)) : null) { Invalid = invalid };
+        foreach (var kv in en) pack.RawEnglish.Add(kv.Key, kv.Value);
+        foreach (var kv in zh) pack.Native.Add(kv.Key, kv.Value);
+        return pack;
     }
 
     private static string Impact(string key)

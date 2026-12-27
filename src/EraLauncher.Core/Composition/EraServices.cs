@@ -61,7 +61,7 @@ public sealed class EraServices : IDisposable
     internal StorageMaintenanceService StorageMaintenance { get; }
     internal event Action<string, object?>? Notification;
     internal void Emit(string name, object? data) => Notification?.Invoke(name, data);
-    internal LocalTranslationService Translation(LlamaSidecar? engine) => new(Paths, engine, Community);
+    internal LocalTranslationService Translation(LlamaSidecar? engine) => new(Paths, engine, Community, Shaders);
 
     public static EraServices Create(AppPaths paths, NativeDialogHooks dialogs)
     {
@@ -129,7 +129,7 @@ public sealed class EraServices : IDisposable
 
         _ownedApi = ownedApi;
         if (ownedApi != null || downloadHttp == null) _ownedDownload = DownloadHttp;
-        Shaders = new(paths);
+        Shaders = new(paths, launch.WhileStopped);
         Models = new(paths, DownloadHttp);
         Community = new(paths, DownloadHttp);
         Packs = new(paths, config, instances, DownloadHttp);

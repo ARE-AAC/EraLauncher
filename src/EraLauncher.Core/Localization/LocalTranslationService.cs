@@ -13,7 +13,8 @@ public record TranslationProgress(int Total, int Processed, int Tier1, int Tier2
 }
 public record TranslationResult(TranslationProgress Counts, string? Output, string[] Warnings);
 
-public sealed class LocalTranslationService(AppPaths paths, ILocalInference? engine = null, CommunityCatalog? community = null)
+public sealed class LocalTranslationService(AppPaths paths, ILocalInference? engine = null, CommunityCatalog? community = null,
+    ShaderConfigService? shaders = null)
 {
     private static readonly SemaphoreSlim Gate = new(1);
     private static readonly JsonSerializerOptions Json = EraJson.Exact;
@@ -247,26 +248,14 @@ public sealed class LocalTranslationService(AppPaths paths, ILocalInference? eng
     public Task<TranslationResult> TranslateShaderAsync(string game, string name,
         Action<TranslationProgress>? report = null, CancellationToken ct = default)
     {
-        var service = new ShaderConfigService(paths);
-        var pack = service.Inspect(game, name).Pack;
-        if (pack.Options.Length == 0 && pack.English.Count == 0)
+        var service = shaders ?? new ShaderConfigService(paths);
+        var pack = new ShaderPackParser().Parse(game, name);
+        if (pack.Invalid || (pack.Options.Length == 0 && pack.English.Count == 0))
             throw new InvalidDataException(pack.Warning ?? "光影包中没有可翻译的选项。");
-        var en = pack.English;
-        static string Humanize(string key) => Regex.Replace(key.Replace('_', ' '), "([a-z])([A-Z])", "$1 $2");
-        foreach (var option in pack.Options) en.TryAdd("option." + option.Key, Humanize(option.Key));
-        foreach (var screen in pack.Screens.Where(s => s.Name != "")) en.TryAdd("screen." + screen.Name, Humanize(screen.Name));
-        foreach (var id in pack.Profiles.Keys) en.TryAdd("profile." + id, Humanize(id));
-        var work = en.Where(x => !pack.Chinese.ContainsKey(x.Key)).ToDictionary();
-        return RunAsync(new() { ["shader"] = work }, null, output =>
-        {
-            var file = service.LanguagePath(pack.Hash);
-            var prior = LocalFiles.Read(file, 16 << 20);
-            Dictionary<string, string> labels;
-            try { labels = prior.Length == 0 ? [] : NonDestructiveResourcePackWriter.Strings(prior); }
-            catch (JsonException) { labels = []; }
-            foreach (var kv in output["shader"]) labels[kv.Key] = kv.Value;
-            LocalFiles.Write(file, JsonSerializer.Serialize(labels, Json));
-            return file;
-        }, [], report, ct);
+        var labels = ShaderLabels.Merge(pack, service.Cache(pack));
+        var work = ShaderLabels.Missing(pack, labels);
+        var warnings = new List<string>();
+        return RunAsync(new() { ["shader"] = work }, null,
+            output => service.Publish(game, pack, output["shader"], warnings, ct), warnings, report, ct);
     }
 }

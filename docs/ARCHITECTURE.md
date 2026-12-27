@@ -44,3 +44,12 @@ CLI:  EraLauncher.Pack → PackPublisherService
 - 账本只管理登记文件，种子文件不覆盖用户改动。DLC 挂载单独记账。不得把保险库当作普通世界目录。备份跳过链接和 session.lock，不覆盖已有备份。
 - 地图目录按来源 URL 分缓存，10 分钟新鲜期；留空关闭，断网可读上次成功结果。地图不以 Modrinth 项目类型搜索。ZIP 和展开后总量各上限 2 GiB，条目上限 10 万，最多剥离两层。NBT 校验不代表特定 MC 版本、数据包或 Mod 兼容性。
 - 测试只用临时数据根。冒烟只运行隔离启动器，不运行游戏，不操作其他启动器窗口。
+
+## M5.5（0.6.5）· 光影翻译发布
+
+- 入口：`ShaderWorkbenchView` → `api/localization.ts` → `ShadersAndLocalizationRpcModule`。`i18n.translateShader` 复用本地翻译流水线；`shaders.syncChinese` 从旧缓存显式同步并启用，`shaders.restoreOriginal` 还原。后两者均返回 `Inspection`：`effectiveName` 决定读写哪个 .txt，`hasCopy`、`synced` 和 `inUse` 分别表示有副本回执、哈希匹配和当前选中。预览计数不是游戏内计数；languageKeys 仅对匹配的副本展示重读查验过的语言键数（含作者原文）。
+- Iris 1.8.14-beta.1 / MC 1.21.1：`ShaderPack` 将 shaders 下的 lang 目录交给 `LanguageMap`，文件名按 Locale.ROOT 小写，每种语言整表注册。`Properties.load(Reader)` 读取 UTF-8，输出唯一的 `shaders/lang/zh_cn.lang`（无 BOM）；`ShaderProperties` 解析的是另一份配置。`MixinClientLanguage` 先让普通语言表的同名键生效，故不把跨包重名键写入全局资源包。[OptiFine 说明](https://github.com/sp614x/optifine/blob/master/OptiFineDoc/doc/shaders.properties) 仅作包内布局参考，未验证其运行时行为。
+- `ShaderPackParser` 区分原始值与去颜色的预览；`ShaderPropertiesText` 处理续行、注释、空白、转义和原生空值。`ShaderLabels` 为光影单独处理首尾颜色及可定位的装饰，最终仍须通过 `PlaceholderShield.Matches` 的完整顺序校验。不能安全还原的旧缓存只供预览或重新翻译。原生键（含空值）优先，不参与自动翻译。
+- `ShaderArchive` 使用 ArchiveReader 和 PackIo 路径校验，不落盘解压。拒绝链接、穿越、重名、多根和异常压缩比；上限 5 万项、单项 128 MiB、总展开 512 MiB。目录按排序后的完整内容识别；受管目录拒绝发布。源 ZIP 的字节哈希继续作为缓存键。
+- `ShaderConfigService` 串行化提交，经 PackIo.Gate、组合根注入的启动进程互斥检查、配置锁，再复查源哈希及账本。`ShaderPublication` 以私有 `data/shader-sync` 回执保存源、输出及初始设置摘要，后缀本身不授予删除权。首次复制用户参数；后续按初始摘要判定单侧更新或拒绝双侧冲突。版本戳包括目标文件名，阻止跨副本旧页面保存。
+- 独立 ZIP 由 LocalFiles.Replace 原子替换，重读校验后提交设置、回执，最后原子更新 `config/iris.properties`（非 ASCII 文件名转义）。`ShaderMutation` 对一般写入异常回退，非跨文件断电事务。清理只删除有回执且哈希匹配的副本；选中时切回原名，不强制开启已关闭的光影。不会更新整合包账本。运行状态仅覆盖本启动器跟踪的进程。

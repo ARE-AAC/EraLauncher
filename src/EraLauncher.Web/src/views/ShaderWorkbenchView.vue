@@ -21,6 +21,14 @@ const query = ref('')
 const changes = ref<Labels>({})
 const dirty = computed(() => Object.keys(changes.value).length)
 const pending = ref(false)
+let generation = 0
+const status = computed(() => {
+  const info = current.value
+  if (!info) return ''
+  if (info.synced && info.inUse) return '已同步至 Iris · 汉化副本已启用'
+  if (info.synced) return '汉化副本已生成 · 尚未启用'
+  return info.hasCopy ? '原包或副本已变更 · 请重新同步' : '未同步至游戏'
+})
 const confirmReset = ref(false)
 const summary = ref('')
 const chosenProfile = ref('')
@@ -35,6 +43,7 @@ function original(opt: Option) {
 function value(opt: Option) { return changes.value[opt.key] ?? original(opt) }
 function valueLabel(opt: Option, v: string) { return label('value.' + opt.key + '.' + v, v) }
 function change(opt: Option, next: string) {
+  if (busy.value) return
   chosenProfile.value = ''
   if (next === original(opt)) delete changes.value[opt.key]
   else changes.value[opt.key] = next
@@ -44,6 +53,7 @@ const presets = computed(() => Object.entries(pack.value?.profiles || {}).filter
 const matching = computed(() => chosenProfile.value || presets.value.find(([, values]) =>
   Object.entries(values).every(([k, v]) => index.value.has(k) && value(index.value.get(k)!) === v))?.[0])
 function profile(id: string, values: Labels) {
+  if (busy.value) return
   for (const [k, v] of Object.entries(values)) {
     const opt = index.value.get(k)
     if (opt) change(opt, v)
@@ -100,21 +110,28 @@ function apply(data: Inspection) {
   confirmReset.value = false
 }
 async function perform(action: () => Promise<void>) {
+  const ticket = ++generation
   pending.value = true
-  try { await action() } catch (e) { store.showNotice(errorMessage(e), 'error') }
-  finally { pending.value = false }
+  try { await action() } catch (e) {
+    if (ticket === generation) store.showNotice(errorMessage(e), 'error')
+  } finally { if (ticket === generation) pending.value = false }
 }
 async function inspect(name: string) {
   const id = instanceId.value
   if (!id) return
+  const ticket = generation
   const data = await shadersApi.inspect({ instanceId: id, name })
-  if (id !== instanceId.value) return
+  if (ticket !== generation || id !== instanceId.value) return
   selection.value = name
   summary.value = ''
   navigate('')
   apply(data)
 }
 function load() {
+  generation++
+  pending.value = false
+  active.value = ''
+  summary.value = ''
   const id = instanceId.value
   current.value = undefined
   changes.value = {}
@@ -122,8 +139,9 @@ function load() {
   selection.value = ''
   if (!id) return
   perform(async () => {
+    const ticket = generation
     const res = await shadersApi.list({ instanceId: id })
-    if (id !== instanceId.value) return
+    if (ticket !== generation || id !== instanceId.value) return
     packs.value = res.packs
     active.value = res.active
     const name = [store.shaderTarget, res.active, ...res.packs].find(n => res.packs.includes(n))
@@ -133,36 +151,57 @@ function load() {
 }
 watch(instanceId, load, { immediate: true })
 function switchPack(name: string) {
+  if (busy.value) return
   if (dirty.value) return store.showNotice('请先保存或放弃当前更改')
   perform(() => inspect(name))
 }
-function activate() {
+async function refresh(id: string, name: string, ticket: number) {
+  const request = { instanceId: id, name }
+  const [list, data] = await Promise.all([shadersApi.list(request), shadersApi.inspect(request)])
+  if (ticket !== generation || id !== instanceId.value || name !== selection.value) return
+  active.value = list.active
+  packs.value = list.packs
+  apply(data)
+}
+function publish(mode: 'translate' | 'sync' | 'restore' | 'activate') {
+  const id = instanceId.value
+  const name = selection.value
+  if (!id || busy.value || dirty.value || !name) return
   perform(async () => {
-    if (!instanceId.value) return
-    const name = active.value === selection.value ? '' : selection.value
-    active.value = (await shadersApi.setActive({ instanceId: instanceId.value, name })).active
-    store.showNotice(name ? '已设为当前光影' : '已关闭光影', 'success')
+    const ticket = generation
+    const request = { instanceId: id, name }
+    let message = ''
+    switch (mode) {
+      case 'translate':
+        message = await translate(id, 'shader', name)
+        break
+      case 'sync':
+        await shadersApi.syncChinese(request)
+        message = '已写入独立汉化包并在 Iris 中启用'
+        break
+      case 'restore':
+        await shadersApi.restoreOriginal(request)
+        message = '已清理汉化副本，原包与本地译文缓存保留'
+        break
+      case 'activate':
+        await shadersApi.setActive({ instanceId: id, name: active.value === name ? '' : name })
+    }
+    if (ticket !== generation) return
+    summary.value = message
+    await refresh(id, name, ticket)
   })
 }
 function write(reset = false) {
+  const id = instanceId.value
+  if (!id || busy.value) return
   perform(async () => {
-    if (!instanceId.value) return
+    const ticket = generation
     const data = await (reset ? shadersApi.resetConfig : shadersApi.saveConfig)({
-      instanceId: instanceId.value, name: selection.value, changes: changes.value, revision: current.value?.revision
+      instanceId: id, name: selection.value, changes: changes.value, revision: current.value?.revision
     })
+    if (ticket !== generation || id !== instanceId.value) return
     apply(data)
-    store.showNotice(reset ? '已恢复光影默认值' : '已保存 ' + data.pack.name + '.txt', 'success')
-  })
-}
-function localize() {
-  perform(async () => {
-    const id = instanceId.value!
-    const name = selection.value
-    summary.value = await translate(id, 'shader', name)
-    if (summary.value && current.value && name === selection.value) {
-      const data = await shadersApi.inspect({ instanceId: id, name })
-      current.value.pack.chinese = data.pack.chinese
-    }
+    store.showNotice(reset ? '已恢复光影默认值' : '已保存 ' + data.effectiveName + '.txt', 'success')
   })
 }
 </script>
@@ -185,14 +224,25 @@ function localize() {
       <section v-else class="surface-card p-4 space-y-3">
         <div class="flex items-center gap-2 flex-wrap">
           <EraSelect :model-value="selection" :groups="[{options:packs.map(value => ({ value, label:value }))}]" width-class="w-64" pill @update:model-value="switchPack"/>
-          <button class="btn-secondary px-4 py-2" :disabled="busy || !pack" @click="activate">{{ active === selection ? '关闭光影' : '启用此包' }}</button>
-          <button class="btn-secondary px-4 py-2 inline-flex items-center gap-1.5" :disabled="busy || !pack" @click="localize"><Languages class="w-4 h-4"/>补全中文 {{ language }}</button>
+          <button class="btn-secondary px-4 py-2" :disabled="busy || !pack || !!dirty" @click="publish('activate')">{{ active === selection ? '关闭光影' : '启用此包' }}</button>
+          <button class="btn-secondary px-4 py-2 inline-flex items-center gap-1.5" :disabled="busy || !pack || !!dirty" @click="publish('translate')"><Languages class="w-4 h-4"/>补全中文 · 预览 {{ language }}</button>
           <button class="btn-ghost ml-auto px-3 py-2 inline-flex items-center gap-1.5" :disabled="busy || !pack" @click="confirmReset = true"><RotateCcw class="w-3.5 h-3.5"/>还原默认</button>
           <button v-if="dirty" class="btn-ghost px-3 py-2" @click="changes = {}; chosenProfile = ''">放弃更改</button>
           <button class="btn-primary px-5 py-2 inline-flex items-center gap-1.5" :disabled="busy || !dirty" @click="write()"><Save class="w-3.5 h-3.5"/>保存{{ dirty ? ' ('+dirty+')' : '' }}</button>
         </div>
+        <div v-if="current" class="flex flex-wrap items-center gap-3 rounded-xl p-3" style="background:var(--bg-subtle)">
+          <div class="flex-1 min-w-48" aria-live="polite">
+            <div class="font-semibold" :class="{ accent: current.inUse && current.synced }">{{ status }}</div>
+            <p v-if="current.synced" class="muted mt-1">副本语言表 {{ current.languageKeys }} 键（含作者原文）。预览中格式不可靠的译文不会写入。</p>
+            <p class="muted mt-1 break-all">设置文件：{{ current.effectiveName }}.txt</p>
+            <p class="muted mt-1">原包保持不变。退出游戏后操作，游戏语言请选择简体中文。</p>
+          </div>
+          <button class="btn-secondary px-3 py-2" :disabled="busy || !!dirty" @click="publish('sync')">同步并启用汉化</button>
+          <button v-if="current.hasCopy" class="btn-ghost px-3 py-2" :disabled="busy || !!dirty"
+            title="保留当前参数，移除汉化副本" @click="publish('restore')">还原原包并清理副本</button>
+        </div>
         <div v-if="confirmReset" class="flex items-center gap-3 rounded-xl p-3" style="background:var(--bg-subtle)">
-          <span class="flex-1">删除 {{ selection }}.txt 中的全部覆盖项（含未知项）？</span>
+          <span class="flex-1">删除 {{ current?.effectiveName }}.txt 中的全部覆盖项（含未知项）？</span>
           <button class="btn-secondary px-3 py-1.5" @click="confirmReset = false">取消</button>
           <button class="btn-primary px-3 py-1.5" :disabled="busy" @click="write(true)">确认还原</button>
         </div>
