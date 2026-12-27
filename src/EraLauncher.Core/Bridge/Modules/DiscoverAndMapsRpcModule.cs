@@ -75,6 +75,15 @@ internal sealed class DiscoverAndMapsRpcModule : RpcModule
             finally { File.Delete(archive); }
         });
         Register("maps.featured", async (p, ct) => await Services.Maps.FeaturedAsync(GetBool(p, "forceRefresh") == true, ct));
+        Register("maps.searchOnline", async (p, ct) =>
+        {
+            var query = p.ValueKind == JsonValueKind.Object
+                ? p.Deserialize<Maps.OnlineMapQuery>(EraJson.Web) ?? new Maps.OnlineMapQuery()
+                : new Maps.OnlineMapQuery();
+            return await Services.OnlineMaps.SearchAsync(query, ct);
+        });
+        Register("maps.onlineFiles", async (p, ct) =>
+            await Services.OnlineMaps.ListFilesAsync(GetInt(p, "mapId") ?? 0, GetStr(p, "gameVersion"), ct));
         Register("maps.listInstalled", async (p, ct) => Maps.MapArchiveInstaller.List((await InstanceAsync(p, ct)).GameDir, ct));
         Register("maps.importZip", async (p, ct) =>
         {

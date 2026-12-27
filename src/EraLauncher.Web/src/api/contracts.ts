@@ -54,6 +54,18 @@ export interface FeaturedMap {
   id: string; name: string; summary: string; author: string; mcVersion: string; category: string; downloadUrl: string
   sha256: string; sizeBytes: number; homepageUrl?: string; coverImageUrl?: string; tags: string[]
 }
+export interface OnlineMapItem {
+  id: number; name: string; summary: string; author: string; iconUrl?: string | null
+  categories: string[]; gameVersions: string[]; downloadCount: number; dateModified: string
+  websiteUrl: string; directDownloadUrl?: string | null; directFileName?: string | null; directFileSize?: number | null
+}
+export interface OnlineMapSearchResult {
+  totalCount: number; page: number; pageSize: number; items: OnlineMapItem[]
+}
+export interface OnlineMapFile {
+  fileId: number; displayName: string; fileName: string; fileSize: number
+  gameVersions: string[]; releaseDate: string; downloadUrl?: string | null; sha1?: string | null
+}
 export interface World { name: string; sizeBytes: number; lastModifiedUtc: string }
 export type ContentKind = 'mod' | 'shader' | 'resourcepack' | 'world'
 export interface InstanceStorageSummary {
@@ -194,6 +206,8 @@ export interface RpcContractMap {
   'dlc.disable': Rpc<DlcRequest, DlcOverview>
   'dlc.listVault': Rpc<Instance, string[]>
   'maps.featured': Rpc<{forceRefresh:boolean}, {schemaVersion:number; maps:FeaturedMap[]}>
+  'maps.searchOnline': Rpc<{query?:string; categoryId?:number; gameVersion?:string; sort?:string; page?:number; pageSize?:number}, OnlineMapSearchResult>
+  'maps.onlineFiles': Rpc<{mapId:number; gameVersion?:string}, OnlineMapFile[]>
   'maps.listInstalled': Rpc<Instance, World[]>
   'maps.importZip': Rpc<Instance & {path:string; name?:string}, World>
   'maps.installFromUrl': Rpc<Instance & {url:string; name?:string; sha256?:string; sizeBytes?:number}, World>

@@ -1,5 +1,9 @@
-<script setup lang="ts">
+<script lang="ts">
 import type { ServerStatus } from '../api/contracts'
+let lastKnownStatus: ServerStatus | null = null
+</script>
+
+<script setup lang="ts">
 import { errorMessage } from '../api/bridge'
 import { appApi } from '../api/app'
 import { launchApi } from '../api/instances'
@@ -10,12 +14,13 @@ import { bridge } from '../api/bridge'
 import { useAppStore } from '../stores/appStore'
 
 const store = useAppStore()
-const status = ref<ServerStatus>({
+const status = ref<ServerStatus>(lastKnownStatus ?? {
   binaryInstalled: false,
   daemonRunning: false,
   state: 'stopped',
   profiles: []
 })
+const statusChecked = ref(lastKnownStatus !== null)
 const roomInput = ref('')
 const busy = ref(false)
 const copied = ref(false)
@@ -26,6 +31,7 @@ const isInRoom = computed(() =>
 )
 
 const stateLabel = computed(() => {
+  if (!statusChecked.value) return '检测中...'
   switch (status.value.state) {
     case 'stopped': return status.value.binaryInstalled ? '核心就绪' : '需下载核心'
     case 'waiting': return '待机就绪'
@@ -41,15 +47,28 @@ const stateLabel = computed(() => {
 })
 
 async function refreshStatus() {
-  if (!bridge.isHostAvailable) return
-  try { status.value = await terracottaApi.status() } catch {}
+  if (!bridge.isHostAvailable) {
+    statusChecked.value = true
+    return
+  }
+  try {
+    const next = await terracottaApi.status()
+    status.value = next
+    lastKnownStatus = next
+  } catch {
+  } finally {
+    statusChecked.value = true
+  }
 }
 
 async function installCore() {
   busy.value = true
   try {
-    status.value = await terracottaApi.install()
-    store.showNotice('陶瓦联机核心 v0.4.2 下载安装完成', 'success')
+    const next = await terracottaApi.install()
+    status.value = next
+    lastKnownStatus = next
+    statusChecked.value = true
+    store.showNotice('陶瓦联机核心 v0.4.2 下载安装完成（已持久化保存，后续更新无需重复下载）', 'success')
   } catch (e) {
     store.showNotice(errorMessage(e) || '下载陶瓦核心失败', 'error')
   } finally {
@@ -175,15 +194,21 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
+      <!-- Checking State (prevents flash of "need download" on launch) -->
+      <div v-if="!statusChecked" class="surface-card p-10 text-center space-y-3">
+        <RefreshCw class="w-6 h-6 mx-auto animate-spin" style="color: var(--accent);" />
+        <div class="text-sm font-semibold">正在检测本机陶瓦联机核心…</div>
+      </div>
+
       <!-- Not Installed State -->
-      <div v-if="!status.binaryInstalled" class="surface-card p-10 text-center space-y-5">
+      <div v-else-if="!status.binaryInstalled" class="surface-card p-10 text-center space-y-5">
         <div class="w-14 h-14 rounded-full mx-auto flex items-center justify-center" style="background: var(--accent-soft); color: var(--accent);">
           <Download class="w-6 h-6" />
         </div>
         <div class="space-y-1.5 max-w-md mx-auto">
           <div class="font-bold text-base">首次使用需下载官方陶瓦联机核心（约 7.8 MB）</div>
           <p class="text-xs leading-relaxed" style="color: var(--text-muted);">
-            将自动从 GitHub Releases（含国内高速镜像回退）下载未经修改的官方 <code>terracotta-0.4.2-windows-x86_64</code> 独立二进制，下载一次永久离线复用。
+            将自动从 GitHub Releases（含国内高速镜像回退）下载未经修改的官方 <code>terracotta-0.4.2-windows-x86_64</code> 独立二进制，保存在 <code>data/runtime</code> 数据目录中，后续启动与更新均永久复用、无需再次下载。
           </p>
         </div>
         <button @click="installCore" :disabled="busy" class="btn-primary px-7 py-2.5 text-xs inline-flex items-center gap-2">

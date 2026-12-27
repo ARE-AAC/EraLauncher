@@ -55,6 +55,7 @@ public sealed class EraServices : IDisposable
     internal DlcManagerService Dlc { get; }
     internal PackPublisherService Publisher { get; }
     internal MapCatalogService Maps { get; }
+    internal OnlineMapSearchService OnlineMaps { get; }
     internal MapArchiveInstaller Worlds { get; }
     internal InstanceMaintenanceService InstanceMaintenance { get; }
     internal StorageMaintenanceService StorageMaintenance { get; }
@@ -136,6 +137,7 @@ public sealed class EraServices : IDisposable
         Dlc = new(paths, config, instances, DownloadHttp);
         Publisher = new(new ModHashLookupClient(paths, DownloadHttp));
         Maps = new(paths, config, DownloadHttp);
+        OnlineMaps = new(ownedApi ?? DownloadHttp);
         Worlds = new();
         InstanceMaintenance = new(paths, instances);
         StorageMaintenance = new(paths);

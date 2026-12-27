@@ -44,7 +44,8 @@ public sealed class TerracottaService : IDisposable
     private long _lastIndex = -1;
     private TerracottaStatus? _lastValidStatus;
 
-    public string TerracottaDir => Path.Combine(_paths.RuntimeDir, "terracotta");
+    public string TerracottaDir => Path.Combine(_paths.DataRoot, "runtime", "terracotta");
+    private string LegacyTerracottaDir => Path.Combine(_paths.RuntimeDir, "terracotta");
 
     public TerracottaService(AppPaths paths, HttpClient downloadHttp)
     {
@@ -53,12 +54,33 @@ public sealed class TerracottaService : IDisposable
         _localHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(4) };
     }
 
-    public string? FindExecutablePath()
+    private static string? FindExeIn(string dir)
     {
-        if (!Directory.Exists(TerracottaDir)) return null;
-        return Directory.EnumerateFiles(TerracottaDir, "terracotta*.exe", SearchOption.AllDirectories)
+        if (!Directory.Exists(dir)) return null;
+        return Directory.EnumerateFiles(dir, "terracotta*.exe", SearchOption.AllDirectories)
             .OrderBy(p => p.Length)
             .FirstOrDefault();
+    }
+
+    public string? FindExecutablePath()
+    {
+        var current = FindExeIn(TerracottaDir);
+        if (current is not null) return current;
+
+        var legacy = FindExeIn(LegacyTerracottaDir);
+        if (legacy is null) return null;
+
+        try
+        {
+            Directory.CreateDirectory(TerracottaDir);
+            var target = Path.Combine(TerracottaDir, Path.GetFileName(legacy));
+            File.Copy(legacy, target, overwrite: true);
+            return File.Exists(target) ? target : legacy;
+        }
+        catch
+        {
+            return legacy;
+        }
     }
 
     public async Task<TerracottaStatus> EnsureInstalledAsync(

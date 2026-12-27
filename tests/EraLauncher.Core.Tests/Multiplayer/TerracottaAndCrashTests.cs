@@ -92,4 +92,27 @@ public sealed class TerracottaAndCrashTests : IDisposable
         Assert.Contains("[REDACTED]", logText);
         Assert.NotNull(zip.GetEntry("诊断摘要.txt"));
     }
+
+    [Fact]
+    public async Task Terracotta_PersistsInDataRootAndMigratesLegacyRuntime()
+    {
+        File.WriteAllText(Path.Combine(_tempDir, "portable.flag"), "1");
+        var paths = AppPaths.Resolve(_tempDir, _tempDir, false);
+        var legacyDir = Path.Combine(paths.RuntimeDir, "terracotta");
+        Directory.CreateDirectory(legacyDir);
+        var legacyExe = Path.Combine(legacyDir, "terracotta-0.4.2-windows-x86_64.exe");
+        await File.WriteAllTextAsync(legacyExe, "fake-terracotta-binary");
+
+        using var http = new HttpClient();
+        using var svc = new TerracottaService(paths, http);
+        Assert.StartsWith(paths.DataRoot, svc.TerracottaDir, StringComparison.OrdinalIgnoreCase);
+
+        var found = svc.FindExecutablePath();
+        Assert.NotNull(found);
+        Assert.StartsWith(svc.TerracottaDir, found!, StringComparison.OrdinalIgnoreCase);
+        Assert.True(File.Exists(found));
+
+        var status = await svc.GetStatusAsync();
+        Assert.True(status.BinaryInstalled);
+    }
 }

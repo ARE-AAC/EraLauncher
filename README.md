@@ -14,9 +14,9 @@
 
 | 版本 | 推荐人群 | 说明 |
 |---|---|---|
-| **`EraLauncher-v0.6.1-Setup-win-x64.exe`** | 新手与日常玩家（推荐） | 中文图形化安装向导，内置 `.NET 8` 运行环境，免管理员权限，自动建桌面图标与开始菜单，支持启动器内一键热更新 |
-| **`EraLauncher-M5.1-Portable-win-x64.zip`** | 绿色免安装 / U 盘便携 | 解压即用，自带完整 `.NET 8` 运行环境 |
-| **`EraLauncher-M5.1-Lite-win-x64.zip`** | 已有 `.NET 8 Desktop Runtime` 的进阶用户 | 约 3.8 MB 极简体积 |
+| **`EraLauncher-v0.6.2-Setup-win-x64.exe`** | 新手与日常玩家（推荐） | 中文图形化安装向导，内置 `.NET 8` 运行环境，免管理员权限，自动建桌面图标与开始菜单，支持启动器内一键热更新 |
+| **`EraLauncher-M5.2-Portable-win-x64.zip`** | 绿色免安装 / U 盘便携 | 解压即用，自带完整 `.NET 8` 运行环境 |
+| **`EraLauncher-M5.2-Lite-win-x64.zip`** | 已有 `.NET 8 Desktop Runtime` 的进阶用户 | 约 3.8 MB 极简体积 |
 
 ---
 
@@ -26,7 +26,7 @@
 - **全能资源与精选地图下载中心**：
   - 支持 100+ Mojang 正式版 / 快照 / 远古版与 NeoForge / Fabric / Forge 一键安装；
   - 支持 **Mod 模组**（自动递归补齐缺失前置、跳过已有前置）、**整合包**、**数据包**、**资源包**、**光影包**、**3D 社区皮肤（LittleSkin）**；
-  - 支持 **世界地图**（精选开源地图目录一键校验安装、本地 ZIP 导入、HTTPS 直链下载、自动剥离嵌套目录、GZip/NBT `level.dat` 校验、世界备份导出与外部地图站检索）；
+  - 支持 **世界地图**（接入 6,800+ 在线地图库中英文实时检索与历史版本选择 + 精选开源地图一键校验安装 + 本地 ZIP 导入、HTTPS 直链下载、自动剥离嵌套目录、GZip/NBT `level.dat` 校验与世界备份导出）；
   - 默认国内 **BMCLAPI + GitHub 镜像加速**，海外用户可在设置一键切换官方直连。
 - **安全实例维护与空间治理（v0.6.1+）**：
   - **实例安全卸载向导**：卸载前展示体积明细、默认勾选 `saves/` 存档 ZIP 备份，对外部纳管目录施加硬性防误删锁；
@@ -72,7 +72,7 @@ powershell -ExecutionPolicy Bypass -File scripts\build-release.ps1
 powershell -ExecutionPolicy Bypass -File scripts\smoke-release.ps1
 
 # 编译 Windows 中文安装程序（需本机安装 Inno Setup 6）
-powershell -ExecutionPolicy Bypass -File scripts\build-installer.ps1 -Version 0.6.1 -Label M5.1
+powershell -ExecutionPolicy Bypass -File scripts\build-installer.ps1 -Version 0.6.2 -Label M5.2
 ```
 
 ### 架构与贡献文档

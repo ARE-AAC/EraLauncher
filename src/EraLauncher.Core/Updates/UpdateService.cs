@@ -28,7 +28,7 @@ public sealed record UpdateCheckResult
 public sealed class UpdateService
 {
     public const string DefaultRepository = "ARE-AAC/EraLauncher";
-    public const string CurrentVersion = "0.6.1";
+    public const string CurrentVersion = "0.6.2";
 
     private static readonly Regex RepoPattern = new(@"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$", RegexOptions.Compiled);
 
@@ -270,7 +270,7 @@ public sealed class UpdateService
                 Start-Sleep -Milliseconds 350
             }
             Get-ChildItem -Path $stageDir -Force | ForEach-Object {
-                if ($_.Name -ieq 'data' -or $_.Name -ieq 'portable.flag') { return }
+                if ($_.Name -ieq 'data' -or $_.Name -ieq 'runtime' -or $_.Name -ieq 'portable.flag') { return }
                 $dest = Join-Path $installDir $_.Name
                 if ($_.PSIsContainer) {
                     if (Test-Path $dest) { Remove-Item -Recurse -Force $dest }

@@ -2,10 +2,10 @@
 ; 用法：powershell -ExecutionPolicy Bypass -File scripts\build-installer.ps1
 
 #ifndef AppVersion
-  #define AppVersion "0.6.1"
+  #define AppVersion "0.6.2"
 #endif
 #ifndef SourceDir
-  #define SourceDir "..\publish\EraLauncher-M5.1-Portable-win-x64"
+  #define SourceDir "..\publish\EraLauncher-M5.2-Portable-win-x64"
 #endif
 #ifndef OutputDir
   #define OutputDir "..\publish"
@@ -96,7 +96,7 @@ Name: "desktopicon"; Description: "创建桌面快捷方式（推荐）"; GroupD
 
 [Files]
 ; 打包免运行库完整版（自带 .NET 8 与 portable.flag，兼容内置自动更新且零前置依赖）
-Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "data\*,data"
+Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "data\*,data,runtime\*,runtime"
 
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExeName}"; WorkingDir: "{app}"; Comment: "现代轻量开源 Minecraft Java 启动器"

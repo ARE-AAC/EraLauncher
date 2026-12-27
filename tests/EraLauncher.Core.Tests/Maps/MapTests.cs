@@ -244,4 +244,81 @@ public sealed class MapTests : PackFixture
         var catalog = MapCatalogService.Validate(EraLauncher.Core.Infrastructure.EraJson.Read<MapCatalog>(File.ReadAllText(path)));
         Assert.NotEmpty(catalog.Maps);
     }
+
+    private static readonly string[] SampleMcVersion = ["1.21.1"];
+
+    [Fact]
+    public async Task OnlineMapSearchTranslatesChineseAndParsesCurseForgeWorlds()
+    {
+        Assert.Equal("skyblock", OnlineMapSearchService.TranslateQuery("空岛"));
+        Assert.Equal("oneblock 1.21", OnlineMapSearchService.TranslateQuery("单方块 1.21"));
+
+        var searchUrl = $"{OnlineMapSearchService.McimBase}/mods/search?gameId=432&classId=17&index=0&pageSize=12&sortField=6&sortOrder=desc&searchFilter=skyblock&categoryId=253&gameVersion=1.21.1";
+        Send(searchUrl, new
+        {
+            pagination = new { totalCount = 6860 },
+            data = new object[]
+            {
+                new
+                {
+                    id = 307740,
+                    name = "Oneblock Sky",
+                    summary = "Classic island survival",
+                    slug = "oneblock-sky",
+                    downloadCount = 11010430,
+                    dateModified = "2026-12-20T00:00:00Z",
+                    authors = new[] { new { name = "Crimson" } },
+                    logo = new { thumbnailUrl = "https://media.forgecdn.net/icon.png" },
+                    links = new { websiteUrl = "https://www.curseforge.com/minecraft/worlds/oneblock-sky" },
+                    categories = new[] { new { name = "Survival" } },
+                    latestFiles = new[]
+                    {
+                        new { fileName = "Oneblock.zip", fileLength = 123456L, downloadUrl = "https://edge.forgecdn.net/files/1/2/Oneblock.zip", gameVersions = SampleMcVersion }
+                    }
+                },
+                new
+                {
+                    id = 674973,
+                    name = "OptOut World",
+                    summary = "No direct link",
+                    slug = "optout-world",
+                    downloadCount = 5000,
+                    dateModified = "2026-12-21T00:00:00Z",
+                    authors = new[] { new { name = "AuthorB" } },
+                    links = new { websiteUrl = "https://www.curseforge.com/minecraft/worlds/optout-world" },
+                    categories = new[] { new { name = "Parkour" } },
+                    latestFiles = new[]
+                    {
+                        new { fileName = "OptOut.zip", fileLength = 5000L, downloadUrl = (string?)null, gameVersions = SampleMcVersion }
+                    }
+                }
+            }
+        });
+
+        var filesUrl = $"{OnlineMapSearchService.McimBase}/mods/307740/files?pageSize=25&gameVersion=1.21.1";
+        Send(filesUrl, new
+        {
+            data = new[]
+            {
+                new { id = 9991, displayName = "Oneblock v4.3", fileName = "Oneblock.zip", fileLength = 123456L, fileDate = "2026-12-20T00:00:00Z", gameVersions = SampleMcVersion, downloadUrl = "https://edge.forgecdn.net/files/1/2/Oneblock.zip" }
+            }
+        });
+
+        var service = new OnlineMapSearchService(Client);
+        var result = await service.SearchAsync(new OnlineMapQuery("空岛", 253, "1.21.1", "downloads", 1, 12), default);
+        Assert.Equal(6860, result.TotalCount);
+        Assert.Equal(2, result.Items.Length);
+        Assert.Equal("生存", result.Items[0].Categories[0]);
+        Assert.Equal("https://edge.forgecdn.net/files/1/2/Oneblock.zip", result.Items[0].DirectDownloadUrl);
+        Assert.Null(result.Items[1].DirectDownloadUrl);
+
+        // Second identical search hits 5-min in-memory cache
+        var cached = await service.SearchAsync(new OnlineMapQuery("空岛", 253, "1.21.1", "downloads", 1, 12), default);
+        Assert.Equal(2, cached.Items.Length);
+        Assert.Single(Mock.Calls);
+
+        var files = await service.ListFilesAsync(307740, "1.21.1", default);
+        Assert.Single(files);
+        Assert.Equal(9991, files[0].FileId);
+    }
 }

@@ -4,10 +4,10 @@ $webDir = Join-Path $root "src\EraLauncher.Web"
 $hostProj = Join-Path $root "src\EraLauncher.Host\EraLauncher.Host.csproj"
 $outRoot = Join-Path $root "publish"
 
-$version = "0.6.1"
+$version = "0.6.2"
 $tag = "v$version"
 $repo = "ARE-AAC/EraLauncher"
-$label = "M5.1"
+$label = "M5.2"
 
 Write-Host "[1/5] Building Vue 3 frontend..."
 Push-Location $webDir
@@ -56,7 +56,7 @@ $manifestObj = [ordered]@{
     tag = $tag
     publishedAt = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
     releaseUrl = "https://github.com/$repo/releases/tag/$tag"
-    notes = "纪元启动器 v$version ($label)`n- 新增整合包安全卸载弹窗：支持移出列表或彻底删盘释放空间，卸载前可选自动备份全部世界存档为 ZIP，外部纳管目录强保护防误删`n- 新增实例内容管理：支持 Mod 一键启用/禁用，以及单个 Mod、光影包、资源包、世界存档的精准卸载`n- 设置页新增存储空间概览与清理：一键清理下载缓存、增量更新旧备份、CAS 去重池或卸载 1.13 GB 本地汉化模型`n- 资源 → 地图上线首批 7 张实测核验开源精选地图、分类筛选与社区投稿模板，项目采用 MITNC-1.1 协议并接入 GitHub Actions 自动 CI"
+    notes = "纪元启动器 v$version ($label)`n- 新增在线地图库（接入 MCIM CurseForge Worlds 镜像，6,800+ 张 Java 版世界地图实时检索、中英文搜索、按分类/MC 版本/下载量筛选、历史版本选择与一键导入）`n- 彻底修复陶瓦联机核心（Terracotta）更新后重复下载与每次打开先闪现「需下载」的问题：二进制持久化迁移至 data/runtime/terracotta，热更新与安装程序永久保留，页面切换零闪烁"
     lite = [ordered]@{
         url = "https://github.com/$repo/releases/download/$tag/$liteZipName"
         sha256 = $liteHash
