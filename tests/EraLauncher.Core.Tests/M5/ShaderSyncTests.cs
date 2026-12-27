@@ -281,4 +281,37 @@ public sealed class ShaderSyncTests : Fixture
         Assert.Null(ShaderLabels.Restore("§a%s", "甲 %d"));
         Assert.Null(ShaderLabels.Restore("§a{0}", "甲"));
     }
+
+    [Fact]
+    public async Task SubscribedPackWithManagedIrisPreferencesAllowsSyncSaveAndRestore()
+    {
+        var book = Directory.CreateDirectory(Path.Combine(Game, ".era-pack"));
+        var ledger = Path.Combine(book.FullName, "ledger.json");
+        var oldShader = Hash(Shader);
+        File.WriteAllText(ledger, $$"""
+            {
+              "managed": {
+                "config/iris.properties": "{{Hash(Iris)}}",
+                "shaderpacks/{{Source}}": "{{oldShader}}",
+                "shaderpacks/{{Source}}.txt": "{{Hash(Shader + ".txt")}}"
+              }
+            }
+            """);
+        var oldLedger = Hash(ledger);
+
+        _service.Save(Game, Source, new() { ["BLOOM"] = "true" });
+        await new LocalTranslationService(Paths).TranslateShaderAsync(Game, Source);
+        Assert.Equal(Target, ShaderConfigService.Active(Game));
+        _service.Save(Game, Source, new() { ["BLOOM"] = "false" });
+        _service.Restore(Game, Source);
+        Assert.Equal(Source, ShaderConfigService.Active(Game));
+        Assert.Equal(oldShader, Hash(Shader));
+        Assert.Equal(oldLedger, Hash(ledger));
+
+        var pending = Path.Combine(book.FullName, "pending.json");
+        File.WriteAllText(pending, "{}");
+        Assert.Throws<InvalidDataException>(() => _service.Sync(Game, Source));
+        Assert.Throws<InvalidDataException>(() => _service.Activate(Game, ""));
+        Assert.Throws<InvalidDataException>(() => _service.Save(Game, Source, new() { ["BLOOM"] = "true" }));
+    }
 }

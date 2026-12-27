@@ -42,7 +42,7 @@ public sealed class ShaderConfigService(AppPaths paths, Action<Action>? whileSto
         lock (Gate)
         {
             if (name.Length > 0) ShaderPackParser.Resolve(game, name);
-            ShaderPublication.CheckLedger(game, "config/iris.properties");
+            ShaderPublication.CheckPending(game);
             var path = Iris(game);
             Update(path, LocalFiles.Read(path), new() { ["shaderPack"] = name, ["enableShaders"] = name.Length > 0 ? "true" : "false" });
             return name;
@@ -178,7 +178,7 @@ public sealed class ShaderConfigService(AppPaths paths, Action<Action>? whileSto
     {
         if (current.HasCopy && !current.Synced)
             throw new InvalidDataException("汉化副本已变化，请先重新同步或还原。");
-        ShaderPublication.CheckLedger(game, "shaderpacks/" + current.EffectiveName + ".txt");
+        ShaderPublication.CheckPending(game);
         return Sidecar(game, current.EffectiveName);
     }
 

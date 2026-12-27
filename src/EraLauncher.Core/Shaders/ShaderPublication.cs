@@ -56,11 +56,16 @@ internal sealed class ShaderPublication
             throw new InvalidDataException("汉化副本已被外部修改，已停止写入。请先备份并移走该文件。");
     }
 
+    internal static void CheckPending(string game)
+    {
+        if (File.Exists(PackIo.At(game, ".era-pack/pending.json")))
+            throw new InvalidDataException("请先完成整合包恢复。");
+    }
+
     internal static void CheckLedger(string game, params string[] destinations)
     {
         var ledger = PackIo.Read<Ledger>(PackIo.At(game, ".era-pack/ledger.json"));
-        if (File.Exists(PackIo.At(game, ".era-pack/pending.json")))
-            throw new InvalidDataException("请先完成整合包恢复。");
+        CheckPending(game);
         if (ledger == null) return;
         if (ledger.Managed == null) throw new InvalidDataException("整合包账本缺少 managed。");
         foreach (var key in ledger.Managed.Keys)
@@ -72,11 +77,10 @@ internal sealed class ShaderPublication
         }
     }
 
-    private void Guard(bool iris)
+    private void Guard()
     {
         CheckOwner();
         CheckLedger(_game, "shaderpacks/" + Name, "shaderpacks/" + Name + ".txt");
-        if (iris) CheckLedger(_game, "config/iris.properties");
     }
 
     // If only the original changed since the initial fork, carry it forward.
@@ -107,7 +111,7 @@ internal sealed class ShaderPublication
 
     internal void Publish(ShaderPack pack, Dictionary<string, string> labels, bool activate)
     {
-        Guard(activate);
+        Guard();
         if (Directory.Exists(_source)) CheckLedger(_game, "shaderpacks/" + _name);
         if (pack.Invalid) throw new InvalidDataException(pack.Warning);
         var merged = new Dictionary<string, string>(pack.Native);
@@ -134,7 +138,7 @@ internal sealed class ShaderPublication
 
     internal void Activate()
     {
-        Guard(true);
+        Guard();
         var pull = PullSettings();
         ShaderMutation.Apply([_translatedSettings, _receipt], () =>
         {
@@ -151,10 +155,9 @@ internal sealed class ShaderPublication
     {
         var configured = ShaderConfigService.Selected(_game);
         bool selected = PackIo.Names.Equals(configured, Name);
-        Guard(selected);
+        Guard();
         if (_state == null) return;
         bool push = !PullSettings() && PackIo.Existing(_translatedSettings) != _state.OriginalSettings;
-        if (push) CheckLedger(_game, "shaderpacks/" + _name + ".txt");
         var targets = new List<string> { _translatedSettings, _output, _receipt };
         if (push) targets.Add(_originalSettings);
         ShaderMutation.Apply(targets, () =>
