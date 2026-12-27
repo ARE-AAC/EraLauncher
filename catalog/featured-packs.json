@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-26T15:00:00Z",
+  "updatedAt": "2026-12-27T08:00:00Z",
   "packs": [
     {
       "id": "bohemia-chronicles",
@@ -8,7 +8,7 @@
       "subtitle": "低魔中世纪 · 定向剑术战斗 · 活人村落社会与史诗地牢",
       "description": "基于 Minecraft 1.21.1 NeoForge 深度打磨的低魔中世纪史诗整合包：收录 231 个精选与定制模组、全量中文润色、天国拯救风定向格斗、真实商路与活人社会、内置光影预设并支持纪元启动器一键差量更新。",
       "author": "ARE-AAC",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "mcVersion": "1.21.1",
       "loaderType": "NeoForge",
       "loaderVersion": "21.1.268",
