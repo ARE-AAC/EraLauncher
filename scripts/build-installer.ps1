@@ -1,4 +1,4 @@
-param(
+﻿param(
     [string]$Version = '0.6.5',
     [string]$Label = 'M5.5'
 )
@@ -26,7 +26,7 @@ if (-not $iscc) {
     throw 'Inno Setup 6 (ISCC.exe) not found. Please install Inno Setup 6 first.'
 }
 
-Write-Host "Building Era Launcher v$Version Windows Installer via $iscc ..."
+Write-Host "Building StarEra Launcher (浮星启动器) v$Version Windows Installer via $iscc ..."
 & $iscc "/DAppVersion=$Version" "/DSourceDir=$srcDir" "/DOutputDir=$outDir" $iss
 if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE." }
 

@@ -35,7 +35,7 @@ try {
     [void][EraSmokeWindow]::GetWindowThreadProcessId($hwnd,[ref]$owner)
     $valid = [EraSmokeWindow]::IsWindow($hwnd) -and $owner -eq $p.Id -and $p.Path -eq $exe
     "ALIVE=$alive HWND=$hwnd VALID=$valid PID=$($p.Id) OWNER=$owner TITLE=$($p.MainWindowTitle)"
-    if (!$alive -or !$valid -or $hwnd -eq [IntPtr]::Zero -or $p.MainWindowTitle -ne '纪元启动器 · Era Launcher') {
+    if (!$alive -or !$valid -or $hwnd -eq [IntPtr]::Zero -or $p.MainWindowTitle -ne '浮星启动器 · StarEra Launcher') {
         throw 'Smoke check failed.'
     }
     $marker = Join-Path $tmp 'smoke.ready'

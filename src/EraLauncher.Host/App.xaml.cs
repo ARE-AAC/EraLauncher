@@ -31,14 +31,14 @@ public partial class App : Application
         _singleInstanceMutex = new Mutex(true, mutexName, out var createdNew);
         if (!createdNew)
         {
-            MessageBox.Show("纪元启动器（Era Launcher）已在运行中。", "Era Launcher", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show("浮星启动器（StarEra Launcher）已在运行中。", "浮星启动器", MessageBoxButton.OK, MessageBoxImage.Information);
             Shutdown(0);
             return;
         }
 
         DispatcherUnhandledException += (_, args) =>
         {
-            MessageBox.Show($"发生未预期错误：{args.Exception.Message}", "Era Launcher", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show($"发生未预期错误：{args.Exception.Message}", "浮星启动器", MessageBoxButton.OK, MessageBoxImage.Error);
             args.Handled = true;
         };
 

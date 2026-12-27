@@ -144,7 +144,7 @@ public static class NonDestructiveResourcePackWriter
             var before = LocalFiles.Read(options);
             var mounted = Mount(before); // validate before touching either file
             var format = Format(instance.McVersion);
-            const string description = "纪元 · 本地简体中文补全";
+            const string description = "浮星 · 本地简体中文补全";
             object meta = format >= 65 ? new { min_format = format, max_format = format, description }
                 : new { pack_format = format, description };
             LocalFiles.Replace(output, stream =>

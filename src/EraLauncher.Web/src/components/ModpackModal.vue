@@ -31,7 +31,7 @@ const exportFormats = [
   {
     id: 'UniversalOfflineZip',
     title: '全能通用整合包 (.zip · 强烈推荐)',
-    desc: '单包同时内置 mcbbs.packmeta + manifest.json + 完整 Mod，拖进 PCL2 / HMCL / BakaXL / CurseForge / 纪元均可直接识别导入'
+    desc: '单包同时内置 mcbbs.packmeta + manifest.json + 完整 Mod，拖进 PCL2 / HMCL / BakaXL / CurseForge / 浮星均可直接识别导入'
   },
   {
     id: 'Pcl2LiteImport',

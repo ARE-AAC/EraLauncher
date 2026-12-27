@@ -1,4 +1,4 @@
-﻿; 纪元启动器 Era Launcher — Windows 安装程序脚本 (Inno Setup 6)
+﻿; 浮星启动器 StarEra Launcher — Windows 安装程序脚本 (Inno Setup 6)
 ; 用法：powershell -ExecutionPolicy Bypass -File scripts\build-installer.ps1
 
 #ifndef AppVersion
@@ -11,8 +11,8 @@
   #define OutputDir "..\publish"
 #endif
 
-#define AppName "纪元启动器"
-#define AppEnglishName "Era Launcher"
+#define AppName "浮星启动器"
+#define AppEnglishName "StarEra Launcher"
 #define AppPublisher "ARE-AAC"
 #define AppURL "https://github.com/ARE-AAC/EraLauncher"
 #define AppExeName "EraLauncher.exe"

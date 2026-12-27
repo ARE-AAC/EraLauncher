@@ -15,8 +15,8 @@ internal sealed class AppAndConfigRpcModule : RpcModule
         {
             return new
             {
-                name = "Era Launcher",
-                displayName = "纪元启动器",
+                name = "StarEra Launcher",
+                displayName = "浮星启动器",
                 version = UpdateService.CurrentVersion,
                 isPortable = Services.Paths.IsPortable,
                 dataRoot = Services.Paths.DataRoot

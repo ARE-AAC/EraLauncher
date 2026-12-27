@@ -50,14 +50,14 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDocClick))
     >
       <img
         src="/brand/era-icon.png"
-        alt="纪元启动器"
+        alt="浮星启动器"
         class="w-9 h-9 rounded-[11px] shadow-md transition-transform duration-300 group-hover:scale-105 group-hover:-rotate-3 shrink-0"
       />
       <div>
         <div class="font-bold text-[14px] tracking-tight leading-tight flex items-center gap-1.5">
-          <span>纪元启动器</span>
+          <span>浮星启动器</span>
         </div>
-        <div class="text-[10.5px] leading-tight mt-0.5" style="color: var(--text-muted);">Era Launcher</div>
+        <div class="text-[10.5px] leading-tight mt-0.5" style="color: var(--text-muted);">StarEra Launcher</div>
       </div>
     </button>
 

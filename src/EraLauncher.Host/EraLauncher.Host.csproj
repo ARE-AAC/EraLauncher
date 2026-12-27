@@ -2,6 +2,8 @@
 
   <PropertyGroup>
     <Version>0.6.5</Version>
+    <Product>浮星启动器 · StarEra Launcher</Product>
+    <AssemblyTitle>浮星启动器 · StarEra Launcher</AssemblyTitle>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0-windows</TargetFramework>
     <AssemblyName>EraLauncher</AssemblyName>

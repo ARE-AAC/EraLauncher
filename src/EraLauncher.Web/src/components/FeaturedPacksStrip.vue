@@ -82,7 +82,7 @@ onMounted(() => load(false))
     <div class="flex items-center justify-between gap-2 px-1">
       <div class="flex items-center gap-2">
         <Sparkles class="w-4 h-4" style="color: var(--accent);" />
-        <h3 class="text-sm font-bold">纪元精选 · 一键订阅整合包</h3>
+        <h3 class="text-sm font-bold">浮星精选 · 一键订阅整合包</h3>
         <span class="tag-badge">云端同步 · 差量更新</span>
       </div>
       <button

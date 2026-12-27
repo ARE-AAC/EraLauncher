@@ -140,7 +140,7 @@ public partial class MainWindow : Window
             {
                 WebView.NavigateToString("""
                     <html><body style="background:#0D0F14;color:#E8EAF0;font-family:Segoe UI,Microsoft YaHei;padding:48px;">
-                    <h2>Era Launcher 前端尚未构建</h2>
+                    <h2>浮星启动器（StarEra Launcher）前端尚未构建</h2>
                     <p>请在 <code>src/EraLauncher.Web</code> 运行 <code>npm run build</code> 生成 web 产物。</p>
                     </body></html>
                     """);
@@ -149,7 +149,7 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             MessageBox.Show($"初始化 WebView2 失败（请确认系统已安装 Microsoft Edge WebView2 Runtime）：\n{ex.Message}",
-                "Era Launcher", MessageBoxButton.OK, MessageBoxImage.Error);
+                "浮星启动器", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 

@@ -6,7 +6,7 @@ body:
   - type: input
     id: launcher-version
     attributes:
-      label: 纪元启动器版本
+      label: 浮星启动器版本
       placeholder: 例如 v0.6.1 (Portable / Setup / Lite)
     validations:
       required: true

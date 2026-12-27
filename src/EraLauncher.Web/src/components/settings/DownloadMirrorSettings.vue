@@ -100,7 +100,7 @@ const mirrorOptions = [
     </div>
 
     <div class="space-y-1.5">
-      <label class="text-xs font-medium" style="color: var(--text-muted);">精选整合包云端目录地址（留空可隐藏「纪元精选」推荐专区）</label>
+      <label class="text-xs font-medium" style="color: var(--text-muted);">精选整合包云端目录地址（留空可隐藏「浮星精选」推荐专区）</label>
       <input v-model="store.config.featuredPacksUrl" placeholder="https://raw.githubusercontent.com/ARE-AAC/EraLauncher/main/catalog/featured-packs.json" class="field-control w-full px-3.5 text-xs font-mono" />
     </div>
     <label class="block space-y-1.5">

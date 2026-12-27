@@ -1,10 +1,10 @@
-# 纪元启动器 · Era Launcher
+# 浮星启动器 · StarEra Launcher
 
 [![CI](https://github.com/ARE-AAC/EraLauncher/actions/workflows/ci.yml/badge.svg)](https://github.com/ARE-AAC/EraLauncher/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/ARE-AAC/EraLauncher?label=Release)](https://github.com/ARE-AAC/EraLauncher/releases/latest)
 [![License: MITNC-1.1](https://img.shields.io/badge/License-MITNC--1.1-red.svg)](./LICENSE)
 
-**面向现代玩家与整合包创作者的轻量 Minecraft Java 启动器**（Windows 10/11 x64），基于 `.NET 8 + WebView2 + Vue 3 + TypeScript` 构建，内置自动化架构守卫与 220+ 离线测试。
+**面向现代玩家与整合包创作者的轻量 Minecraft Java 启动器**（Windows 10/11 x64，原名纪元启动器），基于 `.NET 8 + WebView2 + Vue 3 + TypeScript` 构建，内置自动化架构守卫与 250+ 离线测试。
 
 ---
 
