@@ -1,0 +1,63 @@
+name: 精选地图投稿
+description: 向 catalog/featured-maps.json 推荐可一键下载的开源/直链 Java 版世界地图
+title: "[Map]: "
+labels: ["catalog", "map"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        欢迎向「资源 → 地图 → 精选地图」推荐优质 Java 版世界地图！
+        为了保障玩家安全与国内镜像加速体验，收录地图必须提供 **HTTPS 直链 ZIP**、**真实 SHA-256 校验值** 且包含合法 `level.dat`（不支持网盘跳转或带防盗链页面）。
+  - type: input
+    id: map-name
+    attributes:
+      label: 地图名称
+      placeholder: 例如 Voidblock 现代空岛生存
+    validations:
+      required: true
+  - type: dropdown
+    id: category
+    attributes:
+      label: 地图分类
+      options:
+        - 空岛
+        - 生存
+        - 冒险
+        - 跑酷
+        - 解密
+        - 建筑
+    validations:
+      required: true
+  - type: input
+    id: mc-version
+    attributes:
+      label: 适用 Minecraft Java 版本
+      placeholder: 例如 1.21.1 / 1.21+ / 1.20.4
+    validations:
+      required: true
+  - type: input
+    id: author
+    attributes:
+      label: 原作者与主页链接
+      placeholder: 例如 AuthorName - https://github.com/owner/repo
+    validations:
+      required: true
+  - type: input
+    id: download-url
+    attributes:
+      label: HTTPS 地图 ZIP 直链（推荐 GitHub Releases）
+      placeholder: https://github.com/owner/repo/releases/download/v1.0/World.zip
+    validations:
+      required: true
+  - type: input
+    id: checksum
+    attributes:
+      label: 文件字节大小（sizeBytes）与 SHA-256（可选，若不填维护者会代为核验）
+      placeholder: 例如 12414791 / 64 位小写 hex
+  - type: textarea
+    id: summary
+    attributes:
+      label: 简短中文介绍与授权确认
+      placeholder: 介绍地图玩法特色，并确认作者允许公开分发直链。
+    validations:
+      required: true

@@ -233,4 +233,15 @@ public sealed class MapTests : PackFixture
         Assert.False(File.Exists(PathIn(instance, ".era-dlc/state.json")));
         Assert.True(File.Exists(PathIn(instance, ".era-pack/ledger.json")));
     }
+
+    [Fact]
+    public void ShippedFeaturedMapsCatalogPassesValidation()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null && !File.Exists(Path.Combine(dir.FullName, "EraLauncher.sln"))) dir = dir.Parent;
+        Assert.NotNull(dir);
+        var path = Path.Combine(dir!.FullName, "catalog", "featured-maps.json");
+        var catalog = MapCatalogService.Validate(EraLauncher.Core.Infrastructure.EraJson.Read<MapCatalog>(File.ReadAllText(path)));
+        Assert.NotEmpty(catalog.Maps);
+    }
 }

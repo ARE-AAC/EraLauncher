@@ -1,0 +1,25 @@
+name: 功能建议
+description: 提出新功能想法、体验优化或生态适配建议
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: 你想解决什么问题？
+      placeholder: 描述当前使用场景中的痛点或缺失能力
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 期望的实现方案
+      placeholder: 简述你希望的交互方式、页面位置或兼容目标
+    validations:
+      required: true
+  - type: checkboxes
+    id: constraints
+    attributes:
+      label: 兼容与范围确认
+      options:
+        - label: 我已确认该建议未与现有已实现功能重复

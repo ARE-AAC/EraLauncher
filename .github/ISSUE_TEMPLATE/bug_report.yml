@@ -1,0 +1,42 @@
+name: Bug 反馈
+description: 报告启动器崩溃、下载失败、界面异常或功能错误
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: input
+    id: launcher-version
+    attributes:
+      label: 纪元启动器版本
+      placeholder: 例如 v0.6.1 (Portable / Setup / Lite)
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: 系统与游戏环境
+      placeholder: 例如 Windows 11 24H2 · Minecraft 1.21.1 NeoForge 21.1.268 · Java 21
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      description: 请列出能稳定触发问题的操作步骤
+      placeholder: |
+        1. 打开「资源 → 地图」
+        2. 点击……
+        3. 出现报错……
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 预期行为与实际结果
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: 报错信息或脱敏日志（可选）
+      description: 请勿粘贴个人 Token、Cookie 或隐私路径；可使用启动器内置「崩溃诊断 → 导出脱敏报告」。
+      render: text

@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 下载最新版本 (GitHub Releases)
+    url: https://github.com/ARE-AAC/EraLauncher/releases/latest
+    about: 下载 Windows 安装程序、Portable 绿色版或 Lite 轻量版
+  - name: 阅读架构与贡献指南
+    url: https://github.com/ARE-AAC/EraLauncher/blob/main/CONTRIBUTING.md
+    about: 查看开发环境配置、代码规范与架构护栏说明

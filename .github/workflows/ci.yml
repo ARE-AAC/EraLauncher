@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Build, Lint & Test (Windows)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: src/EraLauncher.Web/package-lock.json
+
+      - name: Install frontend dependencies
+        run: npm --prefix src/EraLauncher.Web ci
+
+      - name: Lint frontend (zero warnings)
+        run: npm --prefix src/EraLauncher.Web run lint
+
+      - name: Type-check & build frontend
+        run: npm --prefix src/EraLauncher.Web run build
+
+      - name: Restore .NET dependencies
+        run: dotnet restore EraLauncher.sln
+
+      - name: Build .NET solution (Release, zero warnings)
+        run: dotnet build EraLauncher.sln -c Release --no-restore -warnaserror
+
+      - name: Run full test suite & architecture guards
+        run: dotnet test EraLauncher.sln -c Release --no-build --verbosity normal

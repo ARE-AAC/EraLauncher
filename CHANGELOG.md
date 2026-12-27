@@ -1,0 +1,46 @@
+# 更新日志 · Changelog
+
+所有重要版本变更均记录于此。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
+
+## [0.6.1] - M5.1 (2026-12-27)
+
+### 新增
+- **实例安全卸载向导**（`instances.inspectStorage` / `instances.uninstall`）：实时统计 Mod、光影、资源包与存档体积；支持「仅移出列表」与「彻底卸载磁盘文件」两种模式；卸载前默认勾选将 `saves/` 备份为 ZIP；对外部纳管目录施加硬性防误删保护，并阻止在游戏运行或整合包同步期间执行删除。
+- **实例内容管理器**（`instances.contentList` / `contentToggle` / `contentDelete`）：按 Mod / 光影 / 资源包 / 世界存档四个分页集中浏览、搜索，支持一键启用/停用 Mod（`.jar` ↔ `.jar.disabled`）及单项二次确认删除。
+- **系统存储概览与清理**（`app.storageOverview` / `app.storageCleanup`）：在「设置 → 联机、诊断与系统」直观展示下载缓存、整合包备份、CAS 资产库、离线翻译模型与托管实例空间占用，并支持分项清理。
+- **精选地图首批开源目录与分类筛选**：在 `catalog/featured-maps.json` 收录经真实下载与 `level.dat` / SHA-256 核验的开源 Java 版地图，在「资源 → 地图」增加分类筛选胶囊、目录刷新与社区地图投稿入口。
+- **开源社区工程基建**：新增 GitHub Actions 自动 CI（Windows 构建、零警告检查、ESLint、全量测试与架构守卫）、Issue 表单模板（Bug / 功能建议 / 精选地图投稿）、PR 自查模板与独立 `CHANGELOG.md`。
+
+### 变更
+- 协议切换为 **MIT + No Capture License (`MITNC-1.1`)**（源码可用协议，保留 MIT 级自由使用与商用权限，排除对公众实施不对称研究封锁或 VIP 圈地并抓取公开作品训练的 AI 巨头）。
+- 升级 `scripts/smoke-release.ps1` 自动读取 `latest.json` 中的 Lite 发行包名称。
+
+## [0.6.0] - M5
+
+### 新增
+- **世界地图模块**：新增「资源 → 地图」频道，支持精选目录、本地 ZIP 导入、HTTPS 直链下载、自动剥离 1–2 层嵌套目录、UTF-8 / GB18030 中文文件名、GZip/NBT `level.dat` 校验、防路径穿越与 2 GiB 解压上限、同名自动编号以及世界 ZIP 备份导出。
+- **Windows 中文安装程序**：新增 Inno Setup 6 安装包构建脚本，免管理员权限安装、自动创建快捷方式。
+- **自动化架构护栏**：引入 `.editorconfig`、`Directory.Build.props`、ESLint `--max-warnings 0` 与 14 项架构守卫单元测试。
+
+### 重构
+- 后端 `RpcDispatcher` 拆分为 8 个领域 RPC 模块并由 `EraServices` 统一装配与释放；下载、镜像、哈希与原子文件替换收敛至 `Infrastructure/`。
+- 前端建立 `api/contracts.ts` 端到端强类型契约与领域 API，彻底清除业务层 `any` 与裸 `bridge.call`。
+
+## [0.5.0] - M4
+
+### 新增
+- **整合包增量更新**：支持 `owner/repo` 简写订阅、国内镜像回退、差量预览、SHA-256 校验、CAS 去重、受管文件账本保护、自动备份与回滚。
+- **免费 DLC 拓展中心**：支持独立存储、NTFS 硬链接挂载、冲突检测、Tier 1/2/3 分级安全策略与世界存档保险库。
+- **创作者发包引擎 & `era-pack` CLI**：支持全量/差量整合包与 DLC 打包、隐私清洗、Modrinth 公开模组哈希反查。
+- **专属整合包主推频道**：`catalog/featured-packs.json` 支持首页/下载中心一键订阅推荐整合包。
+
+## [0.4.0] - M3
+
+### 新增
+- **光影调参台**：解析光影 `shaders.properties` 预设、分类、开关、滑块与枚举，支持离线中文注释与无损配置保存。
+- **离线自动汉化**：内置术语词典 + CFPAOrg 社区词库同步 + SQLite 缓存 + 本地 `HY-MT1.5-1.8B GGUF` / `llama.cpp` 推理，无损输出独立 `EraAutoChinese.zip` 资源包。
+
+## [0.3.0] - M2
+
+### 新增
+- 陶瓦（Terracotta）P2P 免穿透联机、3D 角色皮肤实时试穿（`skinview3d` + LittleSkin）、全格式整合包双向导入导出、PCL 级崩溃日志自动诊断、国内 BMCLAPI 默认镜像与 GitHub Releases 一键热更新。

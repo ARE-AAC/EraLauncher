@@ -1,4 +1,103 @@
 {
   "schemaVersion": 1,
-  "maps": []
+  "maps": [
+    {
+      "id": "voidblock-1-21",
+      "name": "Voidblock 现代空岛生存 (1.21)",
+      "summary": "经典 SkyBlock 的现代重构版本：多岛屿地形、可再生资源机制与完整进度体验，适配 1.21 系列 Java 版。",
+      "author": "Loweredgames",
+      "mcVersion": "1.21 - 1.21.11",
+      "category": "空岛",
+      "downloadUrl": "https://github.com/Loweredgames/Voidblock/releases/download/1.21.11_JE-0/Voidblock.zip",
+      "sha256": "b12b3e7f710d5e7989539f70741966a71b1a5658b1ba8b802cc9ac28d9c63281",
+      "sizeBytes": 12414791,
+      "homepageUrl": "https://github.com/Loweredgames/Voidblock",
+      "coverImageUrl": null,
+      "tags": ["空岛", "经典生存", "1.21", "开源直链"]
+    },
+    {
+      "id": "voidblock-hardcore-1-21",
+      "name": "Voidblock 极限空岛生存 (1.21)",
+      "summary": "Voidblock 极限模式版本：仅有一条命的高压虚空生存挑战，适合进阶空岛玩家与联机开荒。",
+      "author": "Loweredgames",
+      "mcVersion": "1.21 - 1.21.11",
+      "category": "空岛",
+      "downloadUrl": "https://github.com/Loweredgames/Voidblock/releases/download/1.21.11_JE-0/Voidblock.Hardcore.zip",
+      "sha256": "6b6592e22801c658e7aed20f751fd1e9baff29c4f9eaba0a909de7e946b43c78",
+      "sizeBytes": 12468948,
+      "homepageUrl": "https://github.com/Loweredgames/Voidblock",
+      "coverImageUrl": null,
+      "tags": ["空岛", "极限模式", "1.21", "高难度"]
+    },
+    {
+      "id": "fetchr-bingo-5",
+      "name": "Fetchr 5x5 生存宾果挑战",
+      "summary": "开源经典的原版生存宾果地图（5x5 物品收集棋盘），支持单人竞速与多人联机分组对抗，含多种胜利模式。",
+      "author": "NeunEinser",
+      "mcVersion": "1.21",
+      "category": "生存",
+      "downloadUrl": "https://github.com/NeunEinser/bingo/releases/download/5.3.3/Fetchr-5.3.3.zip",
+      "sha256": "ea690f205c22f38f253d3d3f558003abbdb1b93fbf0b8b10aefc4cd89f3aea45",
+      "sizeBytes": 1053138,
+      "homepageUrl": "https://github.com/NeunEinser/bingo",
+      "coverImageUrl": null,
+      "tags": ["生存", "宾果", "联机小游戏", "1.21"]
+    },
+    {
+      "id": "llama-bastion-practice",
+      "name": "Llama 猪灵堡垒速通训练场",
+      "summary": "速通社区高赞的猪灵堡垒专项训练世界，可自由切换堡垒类型、配装与路线，专攻 1.16.1 速通实战。",
+      "author": "LlamaPag",
+      "mcVersion": "1.16.1",
+      "category": "冒险",
+      "downloadUrl": "https://github.com/LlamaPag/bastion/releases/download/3.15.0/LBP.3.15.0.zip",
+      "sha256": "aa6ca8dfcd22d4ebf28771722fc51e9cdc3022f684aa6aa7d37761fc2350c925",
+      "sizeBytes": 26327558,
+      "homepageUrl": "https://github.com/LlamaPag/bastion",
+      "coverImageUrl": null,
+      "tags": ["速通训练", "猪灵堡垒", "下界", "1.16.1"]
+    },
+    {
+      "id": "semperzz-portal-practice-v2",
+      "name": "熔岩池水桶速搭传送门训练",
+      "summary": "28 万+ 下载的经典速通身法与搭门练习地图，覆盖不同形状岩浆池与水桶搭建节奏，快速提升手速。",
+      "author": "Semperzz",
+      "mcVersion": "1.16.1",
+      "category": "跑酷",
+      "downloadUrl": "https://github.com/Semperzz/Portal-Practice/releases/download/v2.8/Portal.Practice.v2.zip",
+      "sha256": "8a6b8b994977ab73bbb0d9d5ab58058f7c5764639094ed0b0b56a9b8eb64afa4",
+      "sizeBytes": 27528302,
+      "homepageUrl": "https://github.com/Semperzz/Portal-Practice",
+      "coverImageUrl": null,
+      "tags": ["速通训练", "身法操作", "搭门", "1.16.1"]
+    },
+    {
+      "id": "semperzz-blaze-practice",
+      "name": "下界烈焰人刷怪笼对战训练",
+      "summary": "专注烈焰人走位、卡点与珍珠传送节奏的实战训练地图，帮助玩家稳定掌握要塞战斗技巧。",
+      "author": "Semperzz",
+      "mcVersion": "1.16.1",
+      "category": "冒险",
+      "downloadUrl": "https://github.com/Semperzz/Blaze-Practice/releases/download/v1.3/Blaze.Practice.zip",
+      "sha256": "4d8901233354d393290255131a991141df44725d211c391bb4fe297b0eadbfee",
+      "sizeBytes": 9187487,
+      "homepageUrl": "https://github.com/Semperzz/Blaze-Practice",
+      "coverImageUrl": null,
+      "tags": ["速通训练", "烈焰人", "战斗", "1.16.1"]
+    },
+    {
+      "id": "semperzz-crafting-practice-v2",
+      "name": "速通快捷合成与整理训练",
+      "summary": "超过 10 万下载的背包整理与快速合成训练场，支持自定义键位与工作台顺序练习，告别手忙脚乱。",
+      "author": "Semperzz",
+      "mcVersion": "1.16.1",
+      "category": "解密",
+      "downloadUrl": "https://github.com/Semperzz/Crafting-Practice-v2/releases/download/v2.1/Crafting.Practice.v2.zip",
+      "sha256": "8ca13f440d3cac32fc8db81fcb2a2ec2450bd6afb8c7dd824fcb136132c0ec72",
+      "sizeBytes": 6996894,
+      "homepageUrl": "https://github.com/Semperzz/Crafting-Practice-v2",
+      "coverImageUrl": null,
+      "tags": ["速通训练", "合成手速", "技巧训练", "1.16.1"]
+    }
+  ]
 }
