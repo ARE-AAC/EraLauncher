@@ -14,9 +14,9 @@
 
 | 版本 | 推荐人群 | 说明 |
 |---|---|---|
-| **`EraLauncher-v0.6.3-Setup-win-x64.exe`** | 新手与日常玩家（推荐） | 中文图形化安装向导，内置 `.NET 8` 运行环境，免管理员权限，自动建桌面图标与开始菜单，支持启动器内一键热更新 |
-| **`EraLauncher-M5.3-Portable-win-x64.zip`** | 绿色免安装 / U 盘便携 | 解压即用，自带完整 `.NET 8` 运行环境 |
-| **`EraLauncher-M5.3-Lite-win-x64.zip`** | 已有 `.NET 8 Desktop Runtime` 的进阶用户 | 约 3.8 MB 极简体积 |
+| **`EraLauncher-v0.6.4-Setup-win-x64.exe`** | 新手与日常玩家（推荐） | 中文图形化安装向导，内置 `.NET 8` 运行环境，免管理员权限，自动建桌面图标与开始菜单，支持启动器内一键热更新 |
+| **`EraLauncher-M5.4-Portable-win-x64.zip`** | 绿色免安装 / U 盘便携 | 解压即用，自带完整 `.NET 8` 运行环境 |
+| **`EraLauncher-M5.4-Lite-win-x64.zip`** | 已有 `.NET 8 Desktop Runtime` 的进阶用户 | 约 3.8 MB 极简体积 |
 
 ---
 
@@ -72,7 +72,7 @@ powershell -ExecutionPolicy Bypass -File scripts\build-release.ps1
 powershell -ExecutionPolicy Bypass -File scripts\smoke-release.ps1
 
 # 编译 Windows 中文安装程序（需本机安装 Inno Setup 6）
-powershell -ExecutionPolicy Bypass -File scripts\build-installer.ps1 -Version 0.6.3 -Label M5.3
+powershell -ExecutionPolicy Bypass -File scripts\build-installer.ps1 -Version 0.6.4 -Label M5.4
 ```
 
 ### 架构与贡献文档

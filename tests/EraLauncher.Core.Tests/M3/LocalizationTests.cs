@@ -181,6 +181,25 @@ public sealed class LocalTranslationServiceTests : Fixture
     }
 
     [Fact]
+    public async Task PromptUsesCompactJsonAndPreservesPartialValidBatch()
+    {
+        Archive(Jar, ("assets/demo/lang/en_us.json", """{"a":"Visual Style","b":"Camera Settings"}"""));
+        var prompts = new List<string>();
+        var model = new Model(prompt =>
+        {
+            prompts.Add(prompt);
+            // First call returns only k0 (partial); second retries only the remaining k0 ("Camera Settings")
+            return prompts.Count == 1 ? """{"k0":"视觉风格"}""" : """{"k0":"相机设置"}""";
+        });
+        var result = await new LocalTranslationService(Paths, model).TranslateModsAsync(Instance);
+        Assert.Equal(2, result.Counts.Tier2);
+        Assert.Equal(2, model.Calls);
+        // Must send compact single-line JSON (indented JSON makes HY-MT1.5-1.8B emit empty `{  }`)
+        Assert.Contains("""{"k0":"Visual Style","k1":"Camera Settings"}""", prompts[0]);
+        Assert.DoesNotContain("\n  \"k0\"", prompts[0]);
+    }
+
+    [Fact]
     public async Task ShaderCacheIsContentAddressedWithoutOverwritingPack()
     {
         Archive(Shader, ("shaders/main.glsl", "#define VOLUMETRIC_CLOUDS\n#define shadowDistance"),

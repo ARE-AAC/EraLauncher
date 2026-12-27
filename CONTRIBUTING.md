@@ -19,7 +19,7 @@ npm --prefix src/EraLauncher.Web run build
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\build-release.ps1
 powershell -ExecutionPolicy Bypass -File scripts\smoke-release.ps1
-powershell -ExecutionPolicy Bypass -File scripts\build-installer.ps1 -Version 0.6.3 -Label M5.3
+powershell -ExecutionPolicy Bypass -File scripts\build-installer.ps1 -Version 0.6.4 -Label M5.4
 ```
 
 `publish` 是输出目录，不要把自己的游戏实例放在这里。冒烟检查 Lite 的哈希、隔离窗口及临时目录清理，不等同于安装程序、网络或游戏实测。发版前复核版本、变更说明、两个 ZIP 的 SHA-256、安装程序和 latest.json；打包不代表已发布。
