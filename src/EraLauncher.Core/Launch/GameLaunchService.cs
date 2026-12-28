@@ -286,6 +286,7 @@ public sealed class GameLaunchService
 
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
+        GameWindowGuard.Watch(process);
 
         progress?.Report(new LaunchProgress("游戏运行中", 100, $"PID {process.Id}"));
         return new LaunchedGameHandle(process.Id, instance.Id, versionId, DateTimeOffset.UtcNow);
