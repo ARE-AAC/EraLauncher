@@ -2,6 +2,13 @@
 
 所有重要版本变更均记录于此。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [0.6.7] - M5.7 (2026-12-28)
+
+### 新增与修复
+- **离线账号自定义皮肤与手臂模型自动注入游戏（`LocalSkinServer` + `authlib-injector`）**：
+  - 彻底修复离线账号在启动器内导入或从 LittleSkin 皮肤库应用的皮肤仅在启动器 3D 预览显示、进游戏后仍为默认皮肤的问题（无需安装任何皮肤 Mod）；
+  - 启动时在 `127.0.0.1` 临时开启免管理员权限的本地 Yggdrasil 服务，通过 BMCLAPI 镜像自动拉取并校验 `authlib-injector.jar`（缓存一次后永久离线可用，首次断网自动优雅降级不阻断启动），支持 RSA-2048 签名、粗臂/细臂（`classic` / `slim`）模型与 `OfflinePlayer` UUIDv3，单人与陶瓦 P2P 离线联机均生效，游戏退出后自动清理释放。
+
 ## [0.6.6] - M5.6 (2026-12-28)
 
 ### 修复

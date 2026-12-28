@@ -170,14 +170,36 @@ public sealed class GameLaunchService
 
         var extraJvm = new List<MArgument>();
 
-        // Wire Authlib-Injector (LittleSkin / Yggdrasil external auth)
+        // Wire Authlib-Injector for external Yggdrasil accounts or local offline custom skins
+        LocalSkinServer? localSkinServer = null;
+        var preferOfficial = string.Equals(cfg.MirrorSource, "official", StringComparison.OrdinalIgnoreCase);
         if (account.Type == AccountType.AuthlibInjector && !string.IsNullOrWhiteSpace(account.AuthlibServerUrl))
         {
             progress?.Report(new LaunchProgress("准备 Authlib-Injector 外置认证", 84));
-            var preferOfficial = string.Equals(cfg.MirrorSource, "official", StringComparison.OrdinalIgnoreCase);
-            var agentJar = await EnsureAuthlibInjectorJarAsync(preferOfficial, ct);
+            var agentJar = await AuthlibInjectorSupport.EnsureJarAsync(_paths, _downloadHttp, preferOfficial, ct);
             extraJvm.Add(new MArgument($"-javaagent:{agentJar}={account.AuthlibServerUrl}"));
             extraJvm.Add(new MArgument("-Dauthlibinjector.side=client"));
+        }
+        else if (account.Type == AccountType.Offline && !string.IsNullOrWhiteSpace(account.SkinPath) && File.Exists(account.SkinPath))
+        {
+            try
+            {
+                progress?.Report(new LaunchProgress("准备离线自定义皮肤注入", 84));
+                var agentJar = await AuthlibInjectorSupport.EnsureJarAsync(_paths, _downloadHttp, preferOfficial, ct);
+                localSkinServer = LocalSkinServer.TryStart(account);
+                if (localSkinServer is not null)
+                {
+                    extraJvm.Add(new MArgument($"-javaagent:{agentJar}={localSkinServer.BaseUrl}"));
+                    extraJvm.Add(new MArgument("-Dauthlibinjector.side=client"));
+                    extraJvm.Add(new MArgument($"-Dauthlibinjector.yggdrasil.prefetched={localSkinServer.PrefetchedMetadataBase64}"));
+                }
+            }
+            catch (Exception ex)
+            {
+                localSkinServer?.Dispose();
+                localSkinServer = null;
+                onLogLine?.Invoke($"[EraLauncher] 离线皮肤注入已跳过（将使用默认皮肤）：{ex.Message}");
+            }
         }
 
         var defaultGcArgs = cfg.GcPreset?.ToLowerInvariant() switch
@@ -258,6 +280,7 @@ public sealed class GameLaunchService
             }
             onLogLine?.Invoke($"[EraLauncher] 游戏进程已退出 (ExitCode={code})");
             onExited?.Invoke(code);
+            try { localSkinServer?.Dispose(); } catch { }
             try { process.Dispose(); } catch { }
         };
 
@@ -266,6 +289,7 @@ public sealed class GameLaunchService
         {
             if (!process.Start())
             {
+                localSkinServer?.Dispose();
                 process.Dispose();
                 throw new InvalidOperationException("无法启动 Minecraft 进程。");
             }
@@ -326,60 +350,6 @@ public sealed class GameLaunchService
         }
         catch { }
         return instanceRecommendedMb > 0 ? instanceRecommendedMb : 4096;
-    }
-
-    private async Task<string> EnsureAuthlibInjectorJarAsync(bool preferOfficial, CancellationToken ct)
-    {
-        var dir = Path.Combine(_paths.RuntimeDir, "authlib");
-        Directory.CreateDirectory(dir);
-        var jarPath = Path.Combine(dir, "authlib-injector.jar");
-        if (File.Exists(jarPath) && new FileInfo(jarPath).Length > 100_000)
-            return jarPath;
-
-        var endpoints = MirrorPolicy.Sources("https://authlib-injector.yushi.moe/artifact/latest.json", preferOfficial ? "official" : "balanced", officialFallback: true);
-        foreach (var metaUrl in endpoints)
-        {
-            try
-            {
-                using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                cts.CancelAfter(TimeSpan.FromSeconds(30));
-                var metaJson = await _downloadHttp.GetStringAsync(metaUrl, cts.Token);
-                using var doc = JsonDocument.Parse(metaJson);
-                var dlUrl = doc.RootElement.GetProperty("download_url").GetString();
-                if (string.IsNullOrWhiteSpace(dlUrl) || !dlUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
-                    continue;
-
-                var tmp = jarPath + ".tmp";
-                using var resp = await _downloadHttp.GetAsync(dlUrl, HttpCompletionOption.ResponseHeadersRead, cts.Token);
-                resp.EnsureSuccessStatusCode();
-                await using (var src = await resp.Content.ReadAsStreamAsync(cts.Token))
-                await using (var dst = File.Create(tmp))
-                {
-                    await src.CopyToAsync(dst, cts.Token);
-                }
-
-                // Optional SHA-256 verification if checksum provided in metadata
-                if (doc.RootElement.TryGetProperty("checksums", out var cs) &&
-                    cs.TryGetProperty("sha256", out var sha256El) &&
-                    sha256El.GetString() is string expectedSha256 &&
-                    !string.IsNullOrWhiteSpace(expectedSha256))
-                {
-                    await using var verifyStream = File.OpenRead(tmp);
-                    var actual = Convert.ToHexString(await System.Security.Cryptography.SHA256.HashDataAsync(verifyStream, cts.Token));
-                    if (!actual.Equals(expectedSha256, StringComparison.OrdinalIgnoreCase))
-                    {
-                        File.Delete(tmp);
-                        continue;
-                    }
-                }
-
-                File.Move(tmp, jarPath, overwrite: true);
-                return jarPath;
-            }
-            catch { }
-        }
-
-        throw new InvalidOperationException("无法下载 authlib-injector.jar，请检查网络或手动放入 runtime/authlib/authlib-injector.jar。");
     }
 
     public static IReadOnlyList<string> TokenizeJvmArgs(string raw)
