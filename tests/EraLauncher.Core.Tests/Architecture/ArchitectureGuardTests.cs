@@ -149,4 +149,21 @@ public sealed class ArchitectureGuardTests
             }
         }
     }
+
+    [Fact]
+    public void ReleaseVersionsAreSynchronized()
+    {
+        var csproj = File.ReadAllText(Path.Combine(Root, "src", "EraLauncher.Host", "EraLauncher.Host.csproj"));
+        var buildScript = File.ReadAllText(Path.Combine(Root, "scripts", "build-release.ps1"));
+        var iss = File.ReadAllText(Path.Combine(Root, "installer", "EraLauncher.iss"));
+
+        var hostVer = Regex.Match(csproj, @"<Version>([^<]+)</Version>").Groups[1].Value.Trim();
+        var scriptVer = Regex.Match(buildScript, @"\$version\s*=\s*""([^""]+)""").Groups[1].Value.Trim();
+        var issVer = Regex.Match(iss, @"#define\s+AppVersion\s+""([^""]+)""").Groups[1].Value.Trim();
+
+        Assert.False(string.IsNullOrWhiteSpace(hostVer));
+        Assert.Equal(EraLauncher.Core.Updates.UpdateService.CurrentVersion, hostVer);
+        Assert.Equal(hostVer, scriptVer);
+        Assert.Equal(hostVer, issVer);
+    }
 }

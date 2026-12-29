@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO.Compression;
+using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -28,7 +29,23 @@ public sealed record UpdateCheckResult
 public sealed class UpdateService
 {
     public const string DefaultRepository = "ARE-AAC/EraLauncher";
-    public const string CurrentVersion = "0.8.3";
+    public const string CurrentVersion = "0.8.5";
+
+    /// <summary>
+    /// Reads the live host executable's assembly version so an updated binary can never misreport an older hardcoded version.
+    /// Falls back to <see cref="CurrentVersion"/> in unit tests or headless library hosts.
+    /// </summary>
+    public static string ResolveRunningVersion()
+    {
+        var entry = Assembly.GetEntryAssembly();
+        if (entry != null && string.Equals(entry.GetName().Name, "EraLauncher", StringComparison.OrdinalIgnoreCase))
+        {
+            var v = entry.GetName().Version;
+            if (v is { Major: >= 0, Minor: >= 0, Build: >= 0 })
+                return $"{v.Major}.{v.Minor}.{v.Build}";
+        }
+        return CurrentVersion;
+    }
 
     private static readonly Regex RepoPattern = new(@"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$", RegexOptions.Compiled);
 
@@ -307,6 +324,7 @@ public sealed class UpdateService
             $ErrorActionPreference = 'SilentlyContinue'
             $targetPid = {{pid}}
             $stageDir = '{{stageDir.Replace("'", "''")}}'
+            $zipPath = '{{zipPath.Replace("'", "''")}}'
             $installDir = '{{installDir.Replace("'", "''")}}'
             $exePath = '{{exePath.Replace("'", "''")}}'
             for ($i = 0; $i -lt 40; $i++) {
@@ -327,6 +345,7 @@ public sealed class UpdateService
                 Start-Process -FilePath $exePath -WorkingDirectory $installDir
             }
             Remove-Item -Recurse -Force $stageDir
+            Remove-Item -Force $zipPath
             Remove-Item -Force $MyInvocation.MyCommand.Path
             """;
 

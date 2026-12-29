@@ -2,6 +2,14 @@
 
 所有重要版本变更均记录于此。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [0.8.5] - M7.5 (2026-12-29)
+
+### 修复
+- **彻底根治「更新完成后仍一直提示有新版本」的死循环 Bug**：
+  - `UpdateService.ResolveRunningVersion()` 改为直接读取当前运行 `EraLauncher.exe` 的真实程序集版本号，不再依赖可能漂移的硬编码常量；
+  - 新增自动化架构守卫测试 `ReleaseVersionsAreSynchronized`，强制锁死 `.csproj` / `UpdateService` / `build-release.ps1` / `EraLauncher.iss` 四处版本号 100% 一致；
+  - 热更新完成并自动重启后顺手清理 `data/cache/era-update-*.zip` 临时更新包，避免反复占用磁盘空间。
+
 ## [0.8.4] - M7.4 (2026-12-29)
 
 ### 修复与优化

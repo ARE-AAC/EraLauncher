@@ -17,7 +17,7 @@ internal sealed class AppAndConfigRpcModule : RpcModule
             {
                 name = "StarEra Launcher",
                 displayName = "浮星启动器",
-                version = UpdateService.CurrentVersion,
+                version = UpdateService.ResolveRunningVersion(),
                 isPortable = Services.Paths.IsPortable,
                 dataRoot = Services.Paths.DataRoot
             };
@@ -27,7 +27,7 @@ internal sealed class AppAndConfigRpcModule : RpcModule
             var cfg = await Services.Config.LoadAsync(ct);
             var repo = GetStr(p, "repository") ?? cfg.UpdateRepository;
             return await Services.Updater.CheckForUpdatesAsync(
-                UpdateService.CurrentVersion,
+                UpdateService.ResolveRunningVersion(),
                 Services.Paths.IsPortable,
                 cfg.MirrorSource,
                 repo,
