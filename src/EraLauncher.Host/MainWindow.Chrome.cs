@@ -105,11 +105,9 @@ public partial class MainWindow : Window, IDisposable
         if (_closed) return;
         try
         {
-            var drain = Task.WhenAll(_calls.Append(_browser.DrainAsync()));
-            var finished = await Task.WhenAny(drain, Task.Delay(TimeSpan.FromSeconds(5)));
-            if (finished == drain) await drain;
-            else System.Diagnostics.Trace.TraceWarning("Window close drain timed out after 5s.");
+            await Task.WhenAll(_calls.Append(_browser.DrainAsync())).WaitAsync(TimeSpan.FromSeconds(5));
         }
+        catch (TimeoutException) { System.Diagnostics.Trace.TraceWarning("Window close drain timed out after 5s."); }
         catch (Exception ex) { System.Diagnostics.Trace.TraceWarning(ex.Message); }
         _drained = true;
         if (!_closed) Close();

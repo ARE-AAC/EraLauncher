@@ -2,6 +2,11 @@
 
 所有重要版本变更均记录于此。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [0.8.16] - M7.16 (2026-12-30)
+
+### 修复
+- **消除窗口关闭排空定时器泄漏并满足云端 CI `CA2027` 零警告门禁**：`MainWindow.Chrome.cs` 5 秒有界关闭排空由 `Task.WhenAny(drain, Task.Delay(...))` 升级为 `.WaitAsync(TimeSpan.FromSeconds(5))`，替代因云端 CI `CA2027` 未绿的 `v0.8.15` 成为双绿正式发布版本；完整包含 `v0.8.15` 全部安全加固、资源库、网页翻译守卫与三语实机验收修复。
+
 ## [0.8.15] - M7.15 (2026-12-30)
 
 ### 深度安全加固、架构治理与真实交互验收修复
