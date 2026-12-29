@@ -50,7 +50,8 @@ function browser(nodes) {
       }
     },
     querySelectorAll(selector) {
-      if (!selector.startsWith('[')) return nodes
+      if (selector === 'div,span,time') return nodes.filter(el => el.tagName === 'DIV' || el.tagName === 'SPAN' || el.tagName === 'TIME')
+      if (!selector.startsWith('[')) return nodes.filter(el => el.tagName !== 'DIV' && el.tagName !== 'SPAN' && el.tagName !== 'TIME')
       return nodes.filter(el => el.hasAttribute(selector.slice(1, -1)))
     },
     createTreeWalker(el) {
@@ -76,6 +77,47 @@ function browser(nodes) {
     }
   }
 }
+
+test('WebView injection: outer LI with nested UL translates leading text and inserts before UL', async t => {
+  const inserted = []
+  const nestedUl = { tagName: 'UL', nodeType: 1, parentNode: null }
+  const li = element('LI', 'Flexible Loot Retrieval: Right-click the grave. Quick Restore')
+  nestedUl.parentNode = li
+  li.childNodes = [
+    { nodeType: 1, tagName: 'STRONG', innerText: 'Flexible Loot Retrieval:', hasAttribute: () => false, getAttribute: () => null },
+    { nodeType: 3, nodeValue: ' Right-click the grave to open a clean GUI.' },
+    nestedUl
+  ]
+  li.querySelector = sel => sel.includes('ul') ? nestedUl : null
+  li.insertBefore = (node, ref) => { inserted.push({ node, ref }) }
+  li.appendChild = node => { inserted.push({ node, ref: null }) }
+  const ctx = browser([li])
+  t.after(ctx.stop)
+  ctx.start('nested-1', 'bilingual')
+  assert.deepEqual(ctx.queries.map(q => q.texts), [['Flexible Loot Retrieval: Right-click the grave to open a clean GUI.']])
+  await ctx.reply(ctx.queries[0], '灵活的战利品获取：右键点击墓碑打开界面。')
+  assert.equal(inserted.length, 1)
+  assert.equal(inserted[0].ref, nestedUl)
+  assert.equal(inserted[0].node.textContent, '灵活的战利品获取：右键点击墓碑打开界面。')
+})
+
+test('WebView injection: leaf sidebar div with link translates direct text node without mutating link', async t => {
+  const licText = { nodeType: 3, nodeValue: 'Licensed ' }
+  const mitLink = { nodeType: 1, tagName: 'A', innerText: 'MIT' }
+  const div = element('DIV', 'Licensed MIT')
+  div.childNodes = [licText, mitLink]
+  div.contains = n => n === licText || n === div.node
+  div.querySelector = sel => sel === 'a' ? mitLink : null
+  const ctx = browser([div])
+  t.after(ctx.stop)
+  ctx.start('meta-1', 'bilingual')
+  assert.deepEqual(ctx.queries.map(q => q.texts), [['Licensed']])
+  await ctx.reply(ctx.queries[0], '开源协议')
+  assert.equal(licText.nodeValue, '开源协议 ')
+  assert.equal(mitLink.innerText, 'MIT')
+  ctx.stop()
+  assert.equal(licText.nodeValue, 'Licensed ')
+})
 
 test('WebView injection: bilingual mode translates paragraphs with inline code without mutating original text', async t => {
   const appended = []

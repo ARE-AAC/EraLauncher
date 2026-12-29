@@ -21,22 +21,25 @@ public sealed class MultiLangAndBrowserTests : Fixture
     private sealed class OnlineTranslateStub : HttpMessageHandler
     {
         public int Calls { get; private set; }
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
             Calls++;
-            var query = request.RequestUri?.Query ?? "";
-            var qStart = query.IndexOf("q=", StringComparison.Ordinal);
-            var qEnd = query.IndexOf("&langpair=", StringComparison.Ordinal);
-            var rawQ = qStart >= 0 && qEnd > qStart ? Uri.UnescapeDataString(query[(qStart + 2)..qEnd]) : "";
-            var lines = rawQ.Split('\n');
-            var outText = lines.Length > 1
-                ? string.Join('\n', lines.Select((l, i) => $"译文{i}:{l}"))
-                : "Hello Bohemia";
-            var body = JsonSerializer.Serialize(new { responseData = new { translatedText = outText } });
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            if (request.RequestUri?.Host.Equals("clients5.google.com", StringComparison.OrdinalIgnoreCase) == true)
             {
-                Content = new StringContent(body, Encoding.UTF8, "application/json")
-            });
+                var form = request.Content != null ? await request.Content.ReadAsStringAsync(ct) : "";
+                var items = form.Split('&', StringSplitOptions.RemoveEmptyEntries)
+                    .Where(p => p.StartsWith("q=", StringComparison.Ordinal))
+                    .Select(p => Uri.UnescapeDataString(p[2..]))
+                    .ToArray();
+                var payload = items.Length == 1 && items[0].Contains("你好波西米亚", StringComparison.Ordinal)
+                    ? new[] { new[] { "Hello Bohemia", "zh-CN" } }
+                    : items.Select((s, i) => new[] { $"译文{i}:{s}", "en" }).ToArray();
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json")
+                };
+            }
+            return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
         }
     }
 

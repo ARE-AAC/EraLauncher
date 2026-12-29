@@ -2,6 +2,19 @@
 
 所有重要版本变更均记录于此。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [0.8.13] - M7.13 (2026-12-29)
+
+### 全面升级：内置网页翻译引擎与 DOM 全量覆盖
+- **翻译引擎从旧版 MyMemory 升级为三层神经网络翻译链路（`WebOnlineProviders`）**：
+  - **主引擎**：Google `clients5` 原生多段 JSON 数组 POST 批量翻译（无 480 字节截断、无行标错位、专业术语准确率大幅跃升，如 `despawns` 准确译为「消失」而非「死亡」，保留 `Modrinth` / `CurseForge` 原名）；
+  - **二级容灾（国内直连无 VPN 可用）**：Bing Translator 神经网络翻译（内存缓存短时 Token，断网/无代理环境无缝接管）；
+  - **三级兜底**：MyMemory 行标对齐 + 多句分块 + 本地离线 AI 模型；缓存域升级至 `web:v3:`，旧版低质量译文自动失效重译。
+- **MC 社区词典与侧边栏元数据瞬时翻译（`WebTranslationGlossary`）**：新增 `Licensed MIT` →「开源协议：MIT」、`Published/Updated ... ago` →「发布于/更新于 ... 前」、`Creators` / `Member` 等零延迟精准翻译，并自动清理译文零宽字符与常见游戏术语（如 `物品栏槽位`）。
+- **彻底修复内置网页漏译与多级列表覆盖（`BrowserTranslateScript`）**：
+  - 修复嵌套列表外层 `<li>`（内含子 `<ul>`/`<ol>`）被整体跳过的问题，现精准提取父项引导文本并将双语译文插在子列表之前；
+  - 放宽 `overflow: hidden` 容器误判，修复 `[!NOTE]` / `[!TIP]` 提示框与圆角卡片内段落漏译；
+  - 新增侧边栏与卡片叶节点 `div`/`span`/`time` 翻译支持（保留 `<a>` 链接可点击性且关闭翻译时 100% 无损还原）。
+
 ## [0.8.12] - M7.12 (2026-12-29)
 
 ### 修复

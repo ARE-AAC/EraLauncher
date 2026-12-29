@@ -227,6 +227,64 @@ public sealed class RoutingAndBrowserTests : Fixture
     }
 
     [Fact]
+    public async Task WebTranslatorHandlesSidebarMetadataPatternsCleaningAndBingFallback()
+    {
+        using var cfg = new ConfigStore(Paths);
+        using var handler = new BingFallbackStub();
+        using var http = new HttpClient(handler);
+        using var tr = new WebPageTranslator(Paths, cfg, new ModelManager(Paths, http), http);
+
+        // Instant glossary & metadata patterns require 0 network calls
+        var instant = await tr.TranslateBatchAsync("zh-CN", [
+            "Licensed MIT",
+            "Published 8 months ago",
+            "Updated 5 minutes ago",
+            "Member",
+            "Creators"
+        ]);
+        Assert.Equal(["开源协议：MIT", "发布于 8 个月前", "更新于 5 分钟前", "成员", "创作者"], instant);
+        Assert.Equal(0, handler.BingCalls);
+
+        // When Google clients5 fails (e.g. China direct no-VPN), Bing neural MT translates cleanly + strips zero-width chars
+        var live = await tr.TranslateBatchAsync("zh-CN", [
+            "the time left until it despawns on Modrinth",
+            "restore all items to their original inventory slots"
+        ]);
+        Assert.Equal("在 Modrinth 上距离消失的剩余时间", live[0]);
+        Assert.Equal("将所有物品恢复到原有物品栏槽位", live[1]);
+        Assert.True(handler.BingCalls >= 1);
+    }
+
+    private sealed class BingFallbackStub : HttpMessageHandler
+    {
+        public int BingCalls { get; private set; }
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            var uri = request.RequestUri!.AbsoluteUri;
+            if (uri.Contains("clients5.google.com", StringComparison.Ordinal))
+                return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+            if (uri.Equals("https://www.bing.com/translator", StringComparison.Ordinal))
+            {
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("""<script>var params_AbusePreventionHelper = [123456,"tok-abc",3600000];IG:"IG999"</script>""")
+                };
+            }
+            if (uri.Contains("bing.com/ttranslatev3", StringComparison.Ordinal))
+            {
+                BingCalls++;
+                var body = await request.Content!.ReadAsStringAsync(ct);
+                var text = body.Contains("ERA0", StringComparison.Ordinal)
+                    ? "在 莫德林 上距离消失的剩余时间\u200B [ERA0]\n将所有物品恢复到原始库存位置 [ERA1]"
+                    : "在 莫德林 上距离消失的剩余时间";
+                var json = JsonSerializer.Serialize(new[] { new { translations = new[] { new { text } } } });
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
+            }
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        }
+    }
+
+    [Fact]
     public async Task NewsService_AggregatesJavaPatchNotesLoadersAndVisualChannels()
     {
         using var cfg = new ConfigStore(Paths);
@@ -286,6 +344,8 @@ public sealed class RoutingAndBrowserTests : Fixture
         public int Calls { get; private set; }
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
+            if (request.RequestUri?.Host.Equals("api.mymemory.translated.net", StringComparison.OrdinalIgnoreCase) != true)
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
             var n = ++Calls;
             var json = JsonSerializer.Serialize(new { responseData = new { translatedText = $"中文段{n}。" } });
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json) });
@@ -297,6 +357,8 @@ public sealed class RoutingAndBrowserTests : Fixture
         public int Calls { get; private set; }
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
+            if (request.RequestUri?.Host.Equals("api.mymemory.translated.net", StringComparison.OrdinalIgnoreCase) != true)
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
             Calls++;
             var query = Uri.UnescapeDataString(request.RequestUri!.Query);
             string value = query.Contains("[ERA0]", StringComparison.Ordinal) ? "飞鱼 [ERA1]\n水鸟 [ERA0]"

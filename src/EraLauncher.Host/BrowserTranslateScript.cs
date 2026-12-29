@@ -8,14 +8,18 @@ internal static class BrowserTranslateScript
           window.__eraWebTrInstalled = true;
 
           const SKIP_TAGS = new Set(['SCRIPT','STYLE','NOSCRIPT','CODE','PRE','KBD','SAMP','SVG','MATH','CANVAS','TEXTAREA','INPUT','SELECT','OPTION','IFRAME']);
+          const NESTED_BLOCK_TAGS = new Set(['H1','H2','H3','H4','H5','H6','P','LI','TD','TH','BLOCKQUOTE','UL','OL','TABLE','PRE','FIGCAPTION','SUMMARY','DT','DD','DIV','SECTION','ARTICLE']);
           const BLOCK_SELECTOR = 'h1,h2,h3,h4,h5,h6,p,li,td,th,blockquote,figcaption,summary,dt,dd';
           const INLINE_SELECTOR = 'a,button,label';
           const TARGET_SELECTOR = BLOCK_SELECTOR + ',' + INLINE_SELECTOR;
           const NESTED_BLOCK = 'h1,h2,h3,h4,h5,h6,p,li,td,th,blockquote,ul,ol,table,pre,figcaption,summary,dt,dd';
+          const LEAF_UI_GUARD = NESTED_BLOCK + ',div,section,article,nav,header,footer,aside,main,form,button,label,code,kbd,samp,input,textarea,select,option';
           const COMPACT_ANCESTOR = 'header,nav,footer,[role="navigation"],[role="menu"],[role="menubar"],[role="tablist"],[role="tab"],[role="menuitem"],button,th,summary,label';
           const COMPACT_CLASS_RE = /\b(nav|navbar|header|menu|dropdown|popover|tab|tabs|tablist|breadcrumb|badge|pill|chip|btn|button|toolbar|topbar|sidebar)\b/i;
           const PROTECTED_CONTENT = 'code,pre,kbd,samp,input,textarea,select,option,script,style,svg,math,[contenteditable],[translate=no],[aria-hidden=true]';
+          const INTERACTIVE_OR_CODE = 'a,button,code,kbd,samp,pre,input,textarea,select,option';
           const HARD_FORM_OR_EDIT = 'input,textarea,select,option,form,[contenteditable]';
+          const PROSE_WRAPPER_TAGS = new Set(['MAIN','ARTICLE','BLOCKQUOTE','UL','OL','LI','SECTION','TD','DD']);
           const pending = new Map();
           const savedTextNodes = new Map();
           let seq = 0;
@@ -50,6 +54,7 @@ internal static class BrowserTranslateScript
 
           function clearTranslations() {
             document.querySelectorAll('[data-era-tr-node="1"]').forEach(el => el.remove());
+            for (const el of Array.from(savedTextNodes.keys())) restoreElementText(el);
             document.querySelectorAll('[data-era-tr-orig]').forEach(el => restoreElementText(el));
             savedTextNodes.clear();
             document.querySelectorAll('[data-era-tr-done]').forEach(el => el.removeAttribute('data-era-tr-done'));
@@ -86,14 +91,24 @@ internal static class BrowserTranslateScript
           function isConstrainedBox(el) {
             const cs = getComputedStyle(el);
             if (cs.whiteSpace === 'nowrap') return true;
-            if (cs.overflow === 'hidden' || cs.overflowY === 'hidden' || cs.overflow === 'clip' || cs.overflowY === 'clip') return true;
+            const clamp = parseInt(cs.webkitLineClamp || cs.lineClamp || '', 10);
+            if (Number.isFinite(clamp) && clamp > 0) return true;
             const maxH = parseFloat(cs.maxHeight);
-            if (Number.isFinite(maxH) && maxH > 0 && maxH <= 64) return true;
+            if (Number.isFinite(maxH) && maxH > 0 && maxH <= 96) return true;
             const h = el.getBoundingClientRect().height;
+            if ((cs.overflow === 'hidden' || cs.overflowY === 'hidden' || cs.overflow === 'clip' || cs.overflowY === 'clip') && h > 0 && h <= 52) {
+              return true;
+            }
             if (h > 0 && h <= 46 && (cs.display === 'flex' || cs.display === 'inline-flex' || cs.display === 'grid' || cs.display === 'inline-block')) {
               return true;
             }
             return false;
+          }
+
+          function isProseWrapper(el) {
+            if (!el) return false;
+            if (PROSE_WRAPPER_TAGS.has(el.tagName)) return true;
+            return typeof el.className === 'string' && /\b(markdown|prose|callout|admonition)\b/i.test(el.className);
           }
 
           function canUseBilingualBlock(el, text) {
@@ -104,7 +119,7 @@ internal static class BrowserTranslateScript
             if (isConstrainedBox(el)) return false;
             const p = el.parentElement;
             if (p) {
-              if (isConstrainedBox(p)) return false;
+              if (!isProseWrapper(p) && isConstrainedBox(p)) return false;
               if (typeof p.className === 'string' && COMPACT_CLASS_RE.test(p.className) && !isHeading) return false;
               const p2 = p.parentElement;
               if (p2 && typeof p2.className === 'string' && /\b(dropdown|menu|tablist|navbar)\b/i.test(p2.className)) return false;
@@ -118,10 +133,39 @@ internal static class BrowserTranslateScript
             return /^(H[1-6]|P|LI|TD|TH|BLOCKQUOTE|FIGCAPTION|SUMMARY|DT|DD)$/.test(tag);
           }
 
-          function hasBlockingChild(el, isBlock, allowRichBlock) {
+          function findNestedListSplit(el) {
+            if (el.tagName !== 'LI' || !el.childNodes || !el.childNodes.length) return null;
+            for (const child of el.childNodes) {
+              if (child.nodeType !== 1) continue;
+              const tag = (child.tagName || '').toUpperCase();
+              if (tag === 'UL' || tag === 'OL') return child;
+              if (NESTED_BLOCK_TAGS.has(tag)) return null;
+            }
+            return null;
+          }
+
+          function extractText(el, stopNode) {
+            if (!stopNode) return (el.innerText || '').trim().replace(/\s+/g, ' ');
+            let buf = '';
+            for (const child of (el.childNodes || [])) {
+              if (child === stopNode) break;
+              if (child.nodeType === 3) {
+                buf += child.nodeValue || '';
+              } else if (child.nodeType === 1) {
+                const tag = (child.tagName || '').toUpperCase();
+                if (child.hasAttribute && (child.hasAttribute('data-era-tr-node') || child.getAttribute('aria-hidden') === 'true')) continue;
+                if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'SVG' || tag === 'NOSCRIPT') continue;
+                buf += (child.innerText || child.textContent || '');
+              }
+            }
+            return buf.trim().replace(/\s+/g, ' ');
+          }
+
+          function hasBlockingChild(el, isBlock, allowRichBlock, stopNode) {
             if (isBlock) {
-              if (el.querySelector(NESTED_BLOCK + ',' + HARD_FORM_OR_EDIT)) return true;
-              if (!allowRichBlock && el.querySelector(PROTECTED_CONTENT)) return true;
+              if (el.querySelector(HARD_FORM_OR_EDIT)) return true;
+              if (!stopNode && el.querySelector(NESTED_BLOCK)) return true;
+              if (!allowRichBlock && !stopNode && el.querySelector(PROTECTED_CONTENT)) return true;
               return false;
             }
             return !!el.querySelector(TARGET_SELECTOR + ',' + PROTECTED_CONTENT);
@@ -131,11 +175,33 @@ internal static class BrowserTranslateScript
             const parentBlock = el.closest('p,li,td,blockquote,figcaption,dd,h1,h2,h3,h4,h5,h6');
             if (!parentBlock || parentBlock === el) return false;
             if (isSkipped(parentBlock) || parentBlock.closest(COMPACT_ANCESTOR)) return false;
-            if (parentBlock.querySelector(NESTED_BLOCK + ',' + HARD_FORM_OR_EDIT)) return false;
-            return canUseBilingualBlock(parentBlock, (parentBlock.innerText || '').trim().replace(/\s+/g, ' '));
+            const split = findNestedListSplit(parentBlock);
+            if (!split && parentBlock.querySelector(NESTED_BLOCK + ',' + HARD_FORM_OR_EDIT)) return false;
+            return canUseBilingualBlock(parentBlock, extractText(parentBlock, split));
           }
 
-          function replaceTextInPlace(el, origText, translatedText) {
+          function isSkippableToken(raw) {
+            if (raw.length < 2 || raw.length > 1600) return true;
+            if (/^[\d\s.,:/%+\-–—()[\]#@!?*=_|~]+$/.test(raw)) return true;
+            if (/^(?:(?:v|mc|minecraft|version|forge|neoforge|fabric|quilt)\s*)?\d[\d.]*([+_-][\w.-]+)*$/i.test(raw)) return true;
+            return false;
+          }
+
+          function insertBilingualNode(el, translatedText, insertBeforeNode) {
+            const existing = el.querySelector(':scope > [data-era-tr-node="1"]');
+            if (existing) existing.remove();
+            const span = document.createElement('span');
+            span.setAttribute('data-era-tr-node', '1');
+            span.textContent = translatedText;
+            span.style.cssText = 'display:block;box-sizing:border-box;max-width:100%;word-break:break-word;margin-top:4px;padding:4px 8px;border-left:2px solid #818cf8;background:rgba(99,102,241,0.12);border-radius:6px;font-size:0.92em;line-height:1.5;font-weight:400;color:inherit;';
+            if (insertBeforeNode && insertBeforeNode.parentNode === el && typeof el.insertBefore === 'function') {
+              el.insertBefore(span, insertBeforeNode);
+            } else {
+              el.appendChild(span);
+            }
+          }
+
+          function replaceTextInPlace(el, origText, translatedText, allowRichFallback, insertBeforeNode) {
             if (!el.hasAttribute('data-era-tr-orig')) {
               el.setAttribute('data-era-tr-orig', origText);
             }
@@ -151,15 +217,39 @@ internal static class BrowserTranslateScript
                 textNodes.push(n);
               }
             }
-            if (textNodes.length !== 1) {
-              restoreElementText(el);
-              el.setAttribute('data-era-tr-done', activeTarget + ':' + activeMode);
+            if (textNodes.length === 1) {
+              const node = textNodes[0];
+              const orig = node.nodeValue;
+              const applied = orig.replace(/\S(?:[\s\S]*\S)?/, () => translatedText);
+              savedTextNodes.set(el, [{ node, orig, applied }]);
+              node.nodeValue = applied;
               return;
             }
-            const node = textNodes[0];
-            const orig = node.nodeValue;
+            if (textNodes.length > 1 && !el.querySelector(INTERACTIVE_OR_CODE)) {
+              const entries = [];
+              for (let idx = 0; idx < textNodes.length; idx++) {
+                const node = textNodes[idx];
+                const orig = node.nodeValue;
+                const applied = idx === 0 ? orig.replace(/\S(?:[\s\S]*\S)?/, () => translatedText) : '';
+                entries.push({ node, orig, applied });
+                node.nodeValue = applied;
+              }
+              savedTextNodes.set(el, entries);
+              return;
+            }
+            restoreElementText(el);
+            if (allowRichFallback) {
+              insertBilingualNode(el, translatedText, insertBeforeNode);
+            }
+            el.setAttribute('data-era-tr-done', activeTarget + ':' + activeMode);
+          }
+
+          function applyDirectTextNode(el, node, translatedText) {
+            const orig = node.nodeValue || '';
             const applied = orig.replace(/\S(?:[\s\S]*\S)?/, () => translatedText);
-            savedTextNodes.set(el, [{node, orig, applied}]);
+            const prev = savedTextNodes.get(el) || [];
+            prev.push({ node, orig, applied });
+            savedTextNodes.set(el, prev);
             node.nodeValue = applied;
           }
 
@@ -184,22 +274,54 @@ internal static class BrowserTranslateScript
             const nodes = Array.from(document.querySelectorAll(TARGET_SELECTOR));
             for (const el of nodes) {
               if (el.getAttribute('data-era-tr-done') === stamp) continue;
-              if (isSkipped(el) || !isVisible(el)) continue;
-              if (el.hasAttribute('data-era-tr-orig')) continue;
+              if (isSkipped(el) || !isVisible(el) || el.hasAttribute('data-era-tr-orig')) continue;
               const isBlock = isArticleBlockTag(el.tagName);
-              const raw = (el.getAttribute('data-era-tr-orig') || el.innerText || '').trim().replace(/\s+/g, ' ');
-              if (raw.length < 2 || raw.length > 1600) continue;
-              const allowRichBlock = isBlock && activeMode === 'bilingual' && canUseBilingualBlock(el, raw);
-              if (hasBlockingChild(el, isBlock, allowRichBlock)) continue;
+              const stopNode = isBlock ? findNestedListSplit(el) : null;
+              const raw = extractText(el, stopNode);
+              if (isSkippableToken(raw)) continue;
+              const allowRichBlock = isBlock && (activeMode === 'bilingual' || !!stopNode) && canUseBilingualBlock(el, raw);
+              if (hasBlockingChild(el, isBlock, allowRichBlock, stopNode)) continue;
               if (!isBlock && activeMode === 'bilingual' && isInlineInsideArticleBlock(el)) continue;
-              if (/^[\d\s.,:/%+\-–—()[\]#@!?*=_|~]+$/.test(raw)) continue;
-              if (/^(?:(?:v|mc|minecraft|version|forge|neoforge|fabric|quilt)\s*)?\d[\d.]*([+_-][\w.-]+)*$/i.test(raw)) continue;
               if (seen.has(el)) continue;
               seen.add(el);
-              list.push({ el, text: raw, isBlock, allowRichBlock, score: priorityScore(el) });
+              list.push({ el, text: raw, isBlock, allowRichBlock, stopNode, directNode: null, score: priorityScore(el) });
             }
+
+            function hasSeenAncestor(el) {
+              let cur = el.parentElement;
+              while (cur && cur.nodeType === 1) {
+                if (seen.has(cur)) return true;
+                cur = cur.parentElement;
+              }
+              return false;
+            }
+
+            // Second pass: compact leaf UI metadata in div/span/time (e.g. Modrinth sidebar "Licensed MIT", "Published 8 months ago", "Member")
+            const uiNodes = Array.from(document.querySelectorAll('div,span,time'));
+            for (const el of uiNodes) {
+              if (seen.has(el) || hasSeenAncestor(el) || el.getAttribute('data-era-tr-done') === stamp) continue;
+              if (isSkipped(el) || !isVisible(el) || el.hasAttribute('data-era-tr-orig')) continue;
+              if (el.closest(BLOCK_SELECTOR + ',' + INLINE_SELECTOR)) continue;
+              if (el.querySelector(LEAF_UI_GUARD)) continue;
+              const directTexts = Array.from(el.childNodes || []).filter(n => n.nodeType === 3 && /[A-Za-z\u3400-\u9fff]{2,}/.test(n.nodeValue || ''));
+              if (directTexts.length === 0) continue;
+              if (el.querySelector('a')) {
+                for (const tn of directTexts) {
+                  const trimmed = (tn.nodeValue || '').trim().replace(/\s+/g, ' ');
+                  if (trimmed.length < 2 || trimmed.length > 120 || isSkippableToken(trimmed)) continue;
+                  list.push({ el, text: trimmed, isBlock: false, allowRichBlock: false, stopNode: null, directNode: tn, score: priorityScore(el) - 50 });
+                }
+                seen.add(el);
+                continue;
+              }
+              const raw = extractText(el, null);
+              if (raw.length > 240 || isSkippableToken(raw)) continue;
+              seen.add(el);
+              list.push({ el, text: raw, isBlock: false, allowRichBlock: false, stopNode: null, directNode: null, score: priorityScore(el) - 50 });
+            }
+
             list.sort((a, b) => b.score - a.score);
-            return list.slice(0, 220);
+            return list.slice(0, 240);
           }
 
           function requestBatch(texts, targetLang) {
@@ -244,24 +366,26 @@ internal static class BrowserTranslateScript
                   for (let j = 0; j < slice.length; j++) {
                     const item = slice[j];
                     const el = item.el;
-                    if (!el.isConnected || isSkipped(el) || hasBlockingChild(el, item.isBlock, item.allowRichBlock) ||
-                        (el.innerText || '').trim().replace(/\s+/g, ' ') !== item.text) continue;
+                    if (!el.isConnected || isSkipped(el)) continue;
                     const tr = (translated[j] || '').trim();
-                    item.el.setAttribute('data-era-tr-done', stamp);
+                    if (item.directNode) {
+                      if (!el.contains(item.directNode) || (item.directNode.nodeValue || '').trim().replace(/\s+/g, ' ') !== item.text) continue;
+                      el.setAttribute('data-era-tr-done', stamp);
+                      if (!tr || tr.toLowerCase() === item.text.toLowerCase()) continue;
+                      applyDirectTextNode(el, item.directNode, tr);
+                      continue;
+                    }
+                    if (hasBlockingChild(el, item.isBlock, item.allowRichBlock, item.stopNode) ||
+                        extractText(el, item.stopNode) !== item.text) continue;
+                    el.setAttribute('data-era-tr-done', stamp);
                     if (!tr || tr.toLowerCase() === item.text.toLowerCase()) continue;
-                    const useInline = activeMode === 'replace' || !canUseBilingualBlock(item.el, item.text);
-                    if (useInline) {
-                      const existing = item.el.querySelector(':scope > [data-era-tr-node="1"]');
+                    const useBilingual = (activeMode === 'bilingual' || !!item.stopNode) && canUseBilingualBlock(el, item.text);
+                    if (!useBilingual) {
+                      const existing = el.querySelector(':scope > [data-era-tr-node="1"]');
                       if (existing) existing.remove();
-                      replaceTextInPlace(item.el, item.text, tr);
+                      replaceTextInPlace(el, item.text, tr, item.isBlock && canUseBilingualBlock(el, item.text), item.stopNode);
                     } else {
-                      const existing = item.el.querySelector(':scope > [data-era-tr-node="1"]');
-                      if (existing) existing.remove();
-                      const span = document.createElement('span');
-                      span.setAttribute('data-era-tr-node', '1');
-                      span.textContent = tr;
-                      span.style.cssText = 'display:block;box-sizing:border-box;max-width:100%;word-break:break-word;margin-top:4px;padding:4px 8px;border-left:2px solid #818cf8;background:rgba(99,102,241,0.12);border-radius:6px;font-size:0.92em;line-height:1.5;font-weight:400;color:inherit;';
-                      item.el.appendChild(span);
+                      insertBilingualNode(el, tr, item.stopNode);
                     }
                   }
                 }

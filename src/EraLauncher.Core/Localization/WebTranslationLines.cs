@@ -13,11 +13,11 @@ internal static class WebTranslationLines
     private static bool SingleLine(string s) =>
         !Regex.IsMatch(s, @"[\r\n\v\f\u0085\u2028\u2029]") && !MarkerAny.IsMatch(s);
 
-    internal static bool CanAppend(List<string> batch, string next)
+    internal static bool CanAppend(List<string> batch, string next, int maxUtf8Bytes = 480)
     {
         if (batch.Count >= 8 || !SingleLine(next) || !SingleLine(batch[0])) return false;
         if (Regex.IsMatch(batch[0], @"[\u3400-\u9fff]") != Regex.IsMatch(next, @"[\u3400-\u9fff]")) return false;
-        return Encoding.UTF8.GetByteCount(Join(batch.Append(next))) <= 480;
+        return Encoding.UTF8.GetByteCount(Join(batch.Append(next))) <= maxUtf8Bytes;
     }
 
     internal static string Join(IEnumerable<string> batch) =>
