@@ -41,6 +41,27 @@ internal static class MirrorPolicy
         return candidates.Distinct(StringComparer.Ordinal).ToArray();
     }
 
+    private static readonly string[] DomesticExtraHosts =
+    [
+        "bmclapi2.bangbang93.com",
+        "littleskin.cn",
+        "mod.mcimirror.top"
+    ];
+
+    internal static bool IsDomesticDirectHost(Uri? uri)
+    {
+        if (uri is null) return false;
+        var host = uri.Host;
+        if (DomesticExtraHosts.Any(h => host.Equals(h, StringComparison.OrdinalIgnoreCase) || host.EndsWith("." + h, StringComparison.OrdinalIgnoreCase)))
+            return true;
+        foreach (var proxy in GitHubProxies)
+        {
+            if (Uri.TryCreate(proxy, UriKind.Absolute, out var pUri) && host.Equals(pUri.Host, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+        return false;
+    }
+
     internal static string NodeLabel(string candidateUrl, string directUrl)
     {
         if (string.Equals(candidateUrl, directUrl, StringComparison.Ordinal)) return "官方节点";

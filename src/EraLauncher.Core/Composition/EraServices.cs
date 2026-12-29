@@ -13,6 +13,7 @@ using EraLauncher.Core.News;
 using EraLauncher.Core.Skins;
 using EraLauncher.Core.Updates;
 using EraLauncher.Core.Dlc;
+using EraLauncher.Core.Infrastructure;
 using EraLauncher.Core.Localization;
 using EraLauncher.Core.Maintenance;
 using EraLauncher.Core.Maps;
@@ -26,7 +27,7 @@ public sealed class EraServices : IDisposable
 {
     private readonly HttpClient? _ownedApi;
     private readonly HttpClient? _ownedDownload;
-    private readonly HttpClient _updateHttp = new() { Timeout = TimeSpan.FromSeconds(15) };
+    private readonly HttpClient _updateHttp = EraHttp.Create(TimeSpan.FromSeconds(15));
 
     public RpcDispatcher Dispatcher { get; }
     internal AppPaths Paths { get; }
@@ -68,8 +69,8 @@ public sealed class EraServices : IDisposable
 
     public static EraServices Create(AppPaths paths, NativeDialogHooks dialogs)
     {
-        var api = new HttpClient { Timeout = TimeSpan.FromSeconds(25) };
-        var download = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
+        var api = EraHttp.Create(TimeSpan.FromSeconds(25));
+        var download = EraHttp.Create(Timeout.InfiniteTimeSpan);
 
         var configStore = new ConfigStore(paths);
         var instanceManager = new InstanceManager(paths);

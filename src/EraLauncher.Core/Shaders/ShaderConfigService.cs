@@ -60,7 +60,7 @@ public sealed class ShaderConfigService(AppPaths paths, Action<Action>? whileSto
     {
         T result = default!;
         void Commit() { lock (Gate) result = operation(); }
-        if (!PackIo.Gate.Wait(TimeSpan.FromSeconds(15))) throw new IOException("整合包正在更新，请稍后重试。");
+        if (!PackIo.Gate.Wait(TimeSpan.FromSeconds(45))) throw new IOException("整合包正在更新，请稍后重试。");
         try
         {
             if (whileStopped == null) Commit();

@@ -127,4 +127,43 @@ public sealed class MultiLangAndBrowserTests : Fixture
         Assert.Contains("\"ok\":true", r2);
         Assert.Equal(("hide", null), browserCalls[1]);
     }
+
+    [Fact]
+    public async Task AutoDirectFallback_BypassesDeadLoopbackProxy_AndConnectsDirectly()
+    {
+        // Spin up a real local HTTP responder on loopback
+        using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        listener.Start();
+        int port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+        var acceptTask = Task.Run(async () =>
+        {
+            using var tcp = await listener.AcceptTcpClientAsync();
+            await using var stream = tcp.GetStream();
+            var buf = new byte[1024];
+            _ = await stream.ReadAsync(buf);
+            var resp = "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nOK"u8.ToArray();
+            await stream.WriteAsync(resp);
+        });
+
+        // Pick an unused dead loopback port to simulate a closed VPN proxy (e.g. 127.0.0.1:7892)
+        int deadPort;
+        using (var probe = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0))
+        {
+            probe.Start();
+            deadPort = ((System.Net.IPEndPoint)probe.LocalEndpoint).Port;
+        }
+
+        var deadProxyHandler = new SocketsHttpHandler
+        {
+            UseProxy = true,
+            Proxy = new WebProxy($"http://127.0.0.1:{deadPort}"),
+            ConnectTimeout = TimeSpan.FromSeconds(2)
+        };
+        var directHandler = new SocketsHttpHandler { UseProxy = false, ConnectTimeout = TimeSpan.FromSeconds(3) };
+        using var http = new HttpClient(new EraLauncher.Core.Infrastructure.EraHttp.AutoDirectFallbackHandler(deadProxyHandler, directHandler));
+
+        var body = await http.GetStringAsync($"http://127.0.0.1:{port}/health");
+        Assert.Equal("OK", body);
+        await acceptTask;
+    }
 }
