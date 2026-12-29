@@ -49,10 +49,11 @@ public sealed class ShaderConfigService(AppPaths paths, Action<Action>? whileSto
         }
     }
 
-    public string LanguagePath(string hash)
+    public string LanguagePath(string hash, string locale = "zh_cn")
     {
         if (!Regex.IsMatch(hash, "^[a-f0-9]{64}$")) throw new InvalidDataException("光影内容哈希无效。");
-        return PackIo.At(paths.DataRoot, "cache/shader-lang/" + hash + ".zh_cn.json");
+        var code = TranslationTarget.Resolve(locale).Code;
+        return PackIo.At(paths.DataRoot, $"cache/shader-lang/{hash}.{code}.json");
     }
 
     private T Mutate<T>(Func<T> operation)
@@ -164,6 +165,29 @@ public sealed class ShaderConfigService(AppPaths paths, Action<Action>? whileSto
         ct.ThrowIfCancellationRequested();
         copy.Publish(pack, labels, PackIo.Names.Equals(active, pack.Name) || PackIo.Names.Equals(active, copy.Name));
         foreach (var (key, value) in labels) cache[key] = value;
+        LocalFiles.Write(file, JsonSerializer.Serialize(cache, EraJson.Exact));
+        return file;
+    });
+
+    internal string PublishLocale(string game, ShaderPack initial, TranslationTarget target,
+        Dictionary<string, string> translated, List<string> warnings, CancellationToken ct) => Mutate(() =>
+    {
+        ct.ThrowIfCancellationRequested();
+        var pack = new ShaderPackParser().Parse(game, initial.Name);
+        if (pack.Invalid || pack.Hash != initial.Hash) throw new IOException("光影包已变化，请重新翻译。");
+        var file = LanguagePath(pack.Hash, target.Code);
+        var existingCache = LocalFiles.Read(file, 16 << 20);
+        var cache = string.IsNullOrWhiteSpace(existingCache) ? new Dictionary<string, string>() : NonDestructiveResourcePackWriter.Strings(existingCache);
+        foreach (var (k, v) in translated) cache[k] = v;
+        if (cache.Count == 0)
+        {
+            warnings.Add("没有可安全同步的新译文，原包未改动。");
+            return file;
+        }
+        var copy = new ShaderPublication(paths, game, pack.Name, target);
+        var active = Active(game);
+        ct.ThrowIfCancellationRequested();
+        copy.Publish(pack, cache, PackIo.Names.Equals(active, pack.Name) || PackIo.Names.Equals(active, copy.Name));
         LocalFiles.Write(file, JsonSerializer.Serialize(cache, EraJson.Exact));
         return file;
     });

@@ -1,4 +1,5 @@
 using EraLauncher.Core.Config;
+using EraLauncher.Core.Localization;
 using EraLauncher.Core.PackUpdates;
 
 namespace EraLauncher.Core.Shaders;
@@ -8,7 +9,7 @@ internal sealed record ShaderReceipt(string Name, string SourceHash, string Outp
 // The private receipt, never a suffix alone, authorizes replacing/deleting a generated ZIP.
 internal sealed class ShaderPublication
 {
-    private const string Suffix = ".EraZH.zip";
+    private readonly TranslationTarget _target;
     private readonly string _game;
     private readonly string _name;
     private readonly string _source;
@@ -22,18 +23,22 @@ internal sealed class ShaderPublication
     internal int LanguageKeys => _state?.LanguageKeys ?? 0;
     internal bool HasReceipt => _state != null;
     internal bool Owned => _state != null && File.Exists(_output);
-    internal static bool Reserved(string name) => name.EndsWith(Suffix, StringComparison.OrdinalIgnoreCase);
+    internal static bool Reserved(string name) => TranslationTarget.IsReservedShaderSuffix(name);
 
-    internal ShaderPublication(AppPaths paths, string game, string name)
+    internal ShaderPublication(AppPaths paths, string game, string name, TranslationTarget? target = null)
     {
+        _target = target ?? TranslationTarget.ZhCn;
         _game = game;
         _name = name;
         _source = ShaderPackParser.Resolve(game, name);
         var stem = File.Exists(_source) ? Path.GetFileNameWithoutExtension(name) : name;
-        _output = PackIo.At(game, "shaderpacks/" + PackIo.Segment(stem + Suffix));
+        _output = PackIo.At(game, "shaderpacks/" + PackIo.Segment(stem + _target.ShaderSuffix));
         _originalSettings = PackIo.At(game, "shaderpacks/" + name + ".txt");
         _translatedSettings = PackIo.At(game, "shaderpacks/" + Name + ".txt");
-        var key = LocalFiles.Hash(Path.GetFullPath(_source).ToUpperInvariant());
+        var receiptKeySource = _target.Code == "zh_cn"
+            ? Path.GetFullPath(_source).ToUpperInvariant()
+            : Path.GetFullPath(_source).ToUpperInvariant() + "|" + _target.Code;
+        var key = LocalFiles.Hash(receiptKeySource);
         _receipt = PackIo.At(paths.DataRoot, "shader-sync/" + key + ".json");
         _state = PackIo.Read<ShaderReceipt>(_receipt);
     }
@@ -114,24 +119,28 @@ internal sealed class ShaderPublication
         Guard();
         if (Directory.Exists(_source)) CheckLedger(_game, "shaderpacks/" + _name);
         if (pack.Invalid) throw new InvalidDataException(pack.Warning);
-        var merged = new Dictionary<string, string>(pack.Native);
-        foreach (var (k, v) in labels) merged.TryAdd(k, v);
+        var merged = _target.Code == "zh_cn"
+            ? new Dictionary<string, string>(pack.Native)
+            : (_target.Code == "en_us" ? new Dictionary<string, string>(pack.English) : new Dictionary<string, string>());
+        foreach (var (k, v) in labels) merged[k] = v;
         if (labels.Count == 0) throw new InvalidDataException("没有可安全同步的新译文。");
         var pull = PullSettings();
         ShaderMutation.Apply([_output, _translatedSettings, _receipt], () =>
         {
             LocalFiles.Replace(_output, stream =>
             {
-                ShaderArchive.Write(_source, stream, merged);
+                ShaderArchive.Write(_source, stream, merged, _target.Code);
                 if ((File.Exists(_source) ? PackIo.Hash(_source) : ShaderArchive.DirectoryHash(_source)) != pack.Hash)
                     throw new IOException("生成期间原光影已经更新，请重新读取。");
             }, overwrite: _state != null);
             var check = new ShaderPackParser().Parse(_game, Name);
-            if (check.Invalid || check.Native.Count != merged.Count ||
-                merged.Any(kv => check.Native.GetValueOrDefault(kv.Key) != kv.Value))
+            if (check.Invalid)
+                throw new InvalidDataException("派生光影的语言文件复检失败。");
+            if (_target.Code == "zh_cn" && (check.Native.Count != merged.Count ||
+                merged.Any(kv => check.Native.GetValueOrDefault(kv.Key) != kv.Value)))
                 throw new InvalidDataException("派生光影的语言文件复检失败。");
             if (pull) CopySettings(_originalSettings, _translatedSettings);
-            SaveReceipt(pack.Hash, check.Native.Count);
+            SaveReceipt(pack.Hash, _target.Code == "zh_cn" ? check.Native.Count : merged.Count);
             if (activate) ShaderConfigService.SetActive(_game, Name);
         });
     }

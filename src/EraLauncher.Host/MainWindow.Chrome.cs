@@ -8,6 +8,7 @@ public partial class MainWindow : Window
 {
     private const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
     private const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
+    private const int DWMWCP_DONOTROUND = 1;
     private const int DWMWCP_ROUND = 2;
     private const int WM_GETMINMAXINFO = 0x0024;
     private const int WM_NCLBUTTONDOWN = 0x00A1;
@@ -19,8 +20,28 @@ public partial class MainWindow : Window
         var hwnd = new WindowInteropHelper(this).Handle;
         HwndSource.FromHwnd(hwnd)?.AddHook(WndProc);
         ApplyDwmTheme(isDark: true);
-        var round = DWMWCP_ROUND;
-        _ = DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, ref round, sizeof(int));
+        StateChanged += (_, _) => UpdateWindowChromeForState();
+        UpdateWindowChromeForState();
+    }
+
+    private void UpdateWindowChromeForState()
+    {
+        var hwnd = new WindowInteropHelper(this).Handle;
+        var maximized = WindowState == WindowState.Maximized;
+        if (hwnd != IntPtr.Zero)
+        {
+            var pref = maximized ? DWMWCP_DONOTROUND : DWMWCP_ROUND;
+            _ = DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, ref pref, sizeof(int));
+        }
+        if (System.Windows.Shell.WindowChrome.GetWindowChrome(this) is { } chrome)
+        {
+            chrome.CornerRadius = maximized ? new CornerRadius(0) : new CornerRadius(16);
+        }
+        if (RootGrid is not null)
+        {
+            // Compensate invisible Win32 resize frame inset on maximized WindowChrome windows
+            RootGrid.Margin = maximized ? new Thickness(7, 7, 7, 7) : new Thickness(0);
+        }
     }
 
     private void ApplyDwmTheme(bool isDark)
@@ -52,10 +73,10 @@ public partial class MainWindow : Window
             {
                 var work = mi.rcWork;
                 var mon = mi.rcMonitor;
-                mmi.ptMaxPosition.x = Math.Abs(work.left - mon.left);
-                mmi.ptMaxPosition.y = Math.Abs(work.top - mon.top);
-                mmi.ptMaxSize.x = Math.Abs(work.right - work.left);
-                mmi.ptMaxSize.y = Math.Abs(work.bottom - work.top);
+                mmi.ptMaxPosition.x = work.left - mon.left;
+                mmi.ptMaxPosition.y = work.top - mon.top;
+                mmi.ptMaxSize.x = work.right - work.left;
+                mmi.ptMaxSize.y = work.bottom - work.top;
             }
         }
         Marshal.StructureToPtr(mmi, lParam, true);
@@ -85,9 +106,11 @@ public partial class MainWindow : Window
                 break;
             case "theme-dark":
                 ApplyDwmTheme(true);
+                _browser?.ApplyTheme(true);
                 break;
             case "theme-light":
                 ApplyDwmTheme(false);
+                _browser?.ApplyTheme(false);
                 break;
         }
     }

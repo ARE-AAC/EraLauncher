@@ -12,6 +12,7 @@ export function useTaskState() {
   const launchLogs = ref<string[]>([])
   const isLaunching = ref(false)
   const activeCrashReport = ref<CrashReport | null>(null)
+  const browserState = ref({ open: false, visible: false, url: '', title: '' })
   const notice = ref<{ type: 'info' | 'error' | 'success'; text: string } | null>(null)
   function showNotice(text: string, type: 'info' | 'error' | 'success' = 'info') {
     notice.value = { text, type }
@@ -46,10 +47,13 @@ export function useTaskState() {
       activeCrashReport.value = report
       showNotice(`检测到「${report.instanceName || '游戏'}」异常退出，已自动打开崩溃诊断`, 'error')
     })
+    bridge.on('browser.state', (state) => {
+      browserState.value = state
+    })
   }
 
   return {
     subscribe, packProgress, localizationProgress, taskProgress, launchLogs, launchProgress,
-    shaderTarget, isLaunching, activeCrashReport, notice, showNotice
+    shaderTarget, isLaunching, activeCrashReport, browserState, notice, showNotice
   }
 }

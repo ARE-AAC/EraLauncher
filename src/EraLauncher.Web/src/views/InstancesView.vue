@@ -76,7 +76,7 @@ function openContent(inst: EraInstance) {
 
 <template>
   <div class="h-full overflow-y-auto px-6 pb-6 pt-1">
-    <div class="max-w-[1220px] mx-auto space-y-5">
+    <div class="max-w-[1480px] mx-auto space-y-5">
       <div class="flex items-center justify-between flex-wrap gap-3">
         <nav class="inline-flex items-center gap-1 p-1.5 rounded-full border backdrop-blur-xl shadow-sm" style="background:var(--bg-surface); border-color:var(--border-subtle)">
           <button v-for="(item, index) in sections" :key="item" class="h-8 px-4 rounded-full text-xs font-medium transition hover:bg-[var(--bg-hover)]"

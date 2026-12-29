@@ -2,6 +2,20 @@
 
 所有重要版本变更均记录于此。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [0.8.0] - M7.0 (2026-12-29)
+
+### 新增与优化
+- **内置非阻塞网页浏览器（后台保活 + 一键自动翻译）**：
+  - 顶栏新增「网页 / Web」标签（打开网页时点亮绿点指示），使用独立无 RPC 权限的原生 Chromium WebView2 沙箱直接打开 Modrinth、CurseForge、MC 百科、LittleSkin、GitHub 等外链，不受 `X-Frame-Options` 限制；
+  - 切换回「启动」「资源」「光影」等页面下载或启动游戏时，网页自动隐藏并在后台保持原样，再次点击「网页」零延迟恢复；
+  - 内置工具栏自带「自动翻译（简中 / 繁中 / EN）」与「双语对照 / 原地替换」模式切换，优先复用本机离线 `HY-MT1.5-1.8B` 模型并支持免模型在线翻译兜底。
+- **Mod、资源包与光影多语种双向离线翻译（简中 / 繁中 / 英文）**：
+  - 扩展 `NonDestructiveResourcePackWriter`、`LocalTranslationService` 与 `ShaderPublication`，全面支持 **汉化（`zh_cn`）、繁化（`zh_tw`）与英化（`en_us`）**；
+  - 支持扫描并翻译含 `assets/*/lang/*.json` 的第三方资源包（ZIP 与解压目录），智能识别中文 Mod 混写在 `en_us.json` 内的中文键，按目标语种独立输出至 `EraAutoChinese.zip` / `EraAutoTraditional.zip` / `EraAutoEnglish.zip` 与 `*.EraZH.zip` / `*.EraTW.zip` / `*.EraEN.zip`，互不覆盖。
+- **修复双击最大化显示异常与宽屏自适应布局**：
+  - 修复 WPF `WindowChrome` 最大化时的四边 7px 溢出裁切、圆角间隙与多屏副屏偏移问题；
+  - 拓宽宽屏容器上限并优化首页 Hero 与下方卡片的垂直弹性伸展，最大化后视觉饱满协调。
+
 ## [0.7.0] - M6.0 (2026-12-29)
 
 ### 新增与优化

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { appApi } from '../api/app'
 import { computed, ref, onMounted, onBeforeUnmount } from 'vue'
-import { Play, SlidersHorizontal, Compass, Globe, Languages, Layers, Newspaper, Settings, Minus, Square, X, Palette, Check, ArrowUpCircle } from 'lucide-vue-next'
+import { Play, SlidersHorizontal, Compass, Globe, Globe2, Languages, Layers, Newspaper, Settings, Minus, Square, X, Palette, Check, ArrowUpCircle } from 'lucide-vue-next'
 import { useAppStore, THEME_PRESETS, type MainTab } from '../stores/appStore'
 import { bridge } from '../api/bridge'
 import { useI18n, type LocaleId, type MessageKey } from '../i18n'
@@ -20,6 +20,7 @@ const mainTabs = computed<{ id: MainTab; label: string; icon: import("vue").Comp
   { id: 'multiplayer', label: t('nav.multiplayer'), icon: Globe },
   { id: 'instances', label: t('nav.instances'), icon: Layers },
   { id: 'news', label: t('nav.news'), icon: Newspaper },
+  { id: 'browser', label: t('nav.browser'), icon: Globe2 },
   { id: 'settings', label: t('nav.settings'), icon: Settings }
 ])
 
@@ -98,6 +99,10 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDocClick))
       >
         <component :is="tab.icon" class="w-3.5 h-3.5" />
         <span>{{ tab.label }}</span>
+        <span
+          v-if="tab.id === 'browser' && store.browserState.open"
+          class="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0"
+        />
       </button>
     </nav>
 

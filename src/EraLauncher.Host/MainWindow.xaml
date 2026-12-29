@@ -16,7 +16,30 @@
                       ResizeBorderThickness="6"
                       UseAeroCaptionButtons="False" />
     </WindowChrome.WindowChrome>
-    <Grid Background="#F3F4FA">
+    <Grid x:Name="RootGrid" Background="#F3F4FA">
         <wv2:WebView2 x:Name="WebView" DefaultBackgroundColor="#F3F4FA" />
+        <Grid x:Name="BrowserPanel" Margin="0,60,0,0" Visibility="Collapsed">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="44" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+            <Border x:Name="BrowserToolbar" Grid.Row="0" Padding="10,6" BorderThickness="0,1,0,1" Background="#121622" BorderBrush="#2C344A">
+                <DockPanel LastChildFill="True">
+                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" Margin="0,0,8,0">
+                        <Button x:Name="BrowserBackBtn" Content="←" Width="30" Height="28" Margin="0,0,4,0" BorderThickness="1" Cursor="Hand" ToolTip="后退" />
+                        <Button x:Name="BrowserFwdBtn" Content="→" Width="30" Height="28" Margin="0,0,4,0" BorderThickness="1" Cursor="Hand" ToolTip="前进" />
+                        <Button x:Name="BrowserReloadBtn" Content="↻" Width="30" Height="28" BorderThickness="1" Cursor="Hand" ToolTip="刷新" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" Margin="8,0,0,0">
+                        <Button x:Name="BrowserTranslateBtn" Content="自动翻译: 关" Padding="10,0" Height="28" Margin="0,0,6,0" BorderThickness="1" Cursor="Hand" ToolTip="切换网页自动翻译语言" />
+                        <Button x:Name="BrowserModeBtn" Content="双语" Padding="8,0" Height="28" Margin="0,0,6,0" BorderThickness="1" Cursor="Hand" ToolTip="切换双语对照 / 原地替换" Visibility="Collapsed" />
+                        <Button x:Name="BrowserExternalBtn" Content="外部打开" Padding="10,0" Height="28" Margin="0,0,6,0" BorderThickness="1" Cursor="Hand" ToolTip="使用系统浏览器打开当前网页" />
+                        <Button x:Name="BrowserCloseBtn" Content="关闭网页" Padding="10,0" Height="28" BorderThickness="1" Cursor="Hand" ToolTip="关闭内置网页" />
+                    </StackPanel>
+                    <TextBox x:Name="BrowserUrlBox" Height="28" Padding="8,4" VerticalContentAlignment="Center" BorderThickness="1" FontFamily="Consolas" FontSize="12" />
+                </DockPanel>
+            </Border>
+            <wv2:WebView2 x:Name="BrowserWebView" Grid.Row="1" DefaultBackgroundColor="#0F1320" />
+        </Grid>
     </Grid>
 </Window>

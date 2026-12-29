@@ -32,6 +32,7 @@ const status = computed(() => {
 const confirmReset = ref(false)
 const summary = ref('')
 const chosenProfile = ref('')
+const shaderTargetLang = ref<'zh_cn' | 'zh_tw' | 'en_us'>('zh_cn')
 const busy = computed(() => pending.value || !!store.localizationProgress)
 
 function label(key: string, alt = '') {
@@ -173,7 +174,7 @@ function publish(mode: 'translate' | 'sync' | 'restore' | 'activate') {
     let message = ''
     switch (mode) {
       case 'translate':
-        message = await translate(id, 'shader', name)
+        message = await translate(id, 'shader', name, shaderTargetLang.value)
         break
       case 'sync':
         await shadersApi.syncChinese(request)
@@ -208,7 +209,7 @@ function write(reset = false) {
 
 <template>
   <div class="h-full overflow-y-auto px-6 pb-6 pt-1 text-xs">
-    <div class="max-w-[1220px] mx-auto space-y-4">
+    <div class="max-w-[1480px] mx-auto space-y-4">
       <div class="flex items-center gap-3">
         <SlidersHorizontal class="w-5 h-5 accent" />
         <h2 class="text-lg font-bold">光影调参台</h2>
@@ -225,7 +226,18 @@ function write(reset = false) {
         <div class="flex items-center gap-2 flex-wrap">
           <EraSelect :model-value="selection" :groups="[{options:packs.map(value => ({ value, label:value }))}]" width-class="w-64" pill @update:model-value="switchPack"/>
           <button class="btn-secondary px-4 py-2" :disabled="busy || !pack || !!dirty" @click="publish('activate')">{{ active === selection ? '关闭光影' : '启用此包' }}</button>
-          <button class="btn-secondary px-4 py-2 inline-flex items-center gap-1.5" :disabled="busy || !pack || !!dirty" @click="publish('translate')"><Languages class="w-4 h-4"/>补全中文 · 预览 {{ language }}</button>
+          <div class="inline-flex items-center gap-1 p-0.5 rounded-full border" style="background: var(--bg-subtle); border-color: var(--border-subtle);">
+            <button
+              v-for="opt in [{ id: 'zh_cn', label: '简中' }, { id: 'zh_tw', label: '繁中' }, { id: 'en_us', label: 'EN' }]"
+              :key="opt.id"
+              type="button"
+              class="px-2.5 py-1 rounded-full text-[11px] font-medium transition"
+              :style="shaderTargetLang === opt.id ? { background: 'var(--bg-active)', color: 'var(--accent)', fontWeight: 600 } : { color: 'var(--text-secondary)' }"
+              :disabled="busy"
+              @click="shaderTargetLang = opt.id as 'zh_cn' | 'zh_tw' | 'en_us'"
+            >{{ opt.label }}</button>
+          </div>
+          <button class="btn-secondary px-4 py-2 inline-flex items-center gap-1.5" :disabled="busy || !pack || !!dirty" @click="publish('translate')"><Languages class="w-4 h-4"/>翻译光影 · 预览 {{ language }}</button>
           <button class="btn-ghost ml-auto px-3 py-2 inline-flex items-center gap-1.5" :disabled="busy || !pack" @click="confirmReset = true"><RotateCcw class="w-3.5 h-3.5"/>还原默认</button>
           <button v-if="dirty" class="btn-ghost px-3 py-2" @click="changes = {}; chosenProfile = ''">放弃更改</button>
           <button class="btn-primary px-5 py-2 inline-flex items-center gap-1.5" :disabled="busy || !dirty" @click="write()"><Save class="w-3.5 h-3.5"/>保存{{ dirty ? ' ('+dirty+')' : '' }}</button>

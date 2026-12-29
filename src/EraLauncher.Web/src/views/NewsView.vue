@@ -59,7 +59,7 @@ onMounted(() => loadNews(false))
 
 <template>
   <div class="h-full overflow-y-auto px-6 pb-6 pt-1">
-    <div class="max-w-[1220px] mx-auto space-y-5">
+    <div class="max-w-[1480px] mx-auto space-y-5">
       <div class="flex items-center justify-between gap-4 flex-wrap">
         <div
           class="inline-flex items-center gap-1 p-1.5 rounded-full border backdrop-blur-xl shadow-sm"

@@ -106,8 +106,9 @@ internal static class ShaderArchive
         return Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant();
     }
 
-    internal static void Write(string source, Stream output, Dictionary<string, string> labels)
+    internal static void Write(string source, Stream output, Dictionary<string, string> labels, string targetLocale = "zh_cn")
     {
+        var langRelPath = $"lang/{targetLocale}.lang";
         using var zip = new ZipArchive(output, ZipArchiveMode.Create, true, Encoding.UTF8);
         var buffer = new byte[81920];
         string? root = null;
@@ -122,7 +123,7 @@ internal static class ShaderArchive
                 root ??= prefix;
                 if (root != prefix) throw new InvalidDataException("发现多个 shaders 根目录，未生成副本。");
                 var relative = part.Name[root.Length..];
-                if (relative.Equals("lang/zh_cn.lang", StringComparison.OrdinalIgnoreCase)) continue;
+                if (relative.Equals(langRelPath, StringComparison.OrdinalIgnoreCase)) continue;
                 if (relative.Equals("lang", StringComparison.OrdinalIgnoreCase) ||
                     (relative.StartsWith("lang/", StringComparison.OrdinalIgnoreCase) &&
                      !relative.StartsWith("lang/", StringComparison.Ordinal)))
@@ -140,7 +141,7 @@ internal static class ShaderArchive
         if (!directory) zip.CreateEntry(root + "lang/");
         var bytes = ShaderPropertiesText.Language(labels);
         if (bytes.Length > (4 << 20)) throw new InvalidDataException("光影语言表过大。");
-        using var lang = zip.CreateEntry(root + "lang/zh_cn.lang").Open();
+        using var lang = zip.CreateEntry(root + langRelPath).Open();
         lang.Write(bytes);
     }
 }

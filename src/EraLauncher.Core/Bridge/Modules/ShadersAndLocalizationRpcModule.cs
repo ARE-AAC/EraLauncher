@@ -78,7 +78,10 @@ internal sealed class ShadersAndLocalizationRpcModule : RpcModule
             if (method == "i18n.downloadModel")
                 return await manager.InstallAsync(cfg, (stage, percent, detail) => Progress(stage, percent, detail), token);
             var inst = await InstanceAsync(p, token);
-            if (method == "i18n.scanInstanceMods") return NonDestructiveResourcePackWriter.Scan(inst.GameDir, token);
+            var targetLang = GetStr(p, "targetLang") ?? "zh_cn";
+            var includeResourcePacks = GetBool(p, "includeResourcePacks") ?? true;
+            if (method == "i18n.scanInstanceMods")
+                return NonDestructiveResourcePackWriter.Scan(inst.GameDir, targetLang, includeResourcePacks, token);
             var catalog = Services.Community;
             if (method == "i18n.syncCommunity")
             {
@@ -95,9 +98,9 @@ internal sealed class ShadersAndLocalizationRpcModule : RpcModule
             string RequiredName() => GetStr(p, "name") ?? throw new ArgumentException("请选择需要翻译的资源。");
             return method switch
             {
-                "i18n.translateMod" => await service.TranslateModsAsync(inst, RequiredName(), Update, token),
-                "i18n.translateInstanceMods" => await service.TranslateModsAsync(inst, null, Update, token),
-                "i18n.translateShader" => await service.TranslateShaderAsync(inst.GameDir, RequiredName(), Update, token),
+                "i18n.translateMod" => await service.TranslateModsAsync(inst, RequiredName(), targetLang, includeResourcePacks, Update, token),
+                "i18n.translateInstanceMods" => await service.TranslateModsAsync(inst, null, targetLang, includeResourcePacks, Update, token),
+                "i18n.translateShader" => await service.TranslateShaderAsync(inst.GameDir, RequiredName(), targetLang, Update, token),
                 _ => throw new NotSupportedException(method)
             };
         }

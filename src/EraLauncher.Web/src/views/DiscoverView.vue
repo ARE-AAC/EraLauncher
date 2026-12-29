@@ -29,7 +29,7 @@ const channelTabs = computed<{ id: DownloadChannel; label: string; icon: import(
 
 <template>
   <div class="h-full overflow-y-auto px-6 pb-6 pt-1">
-    <div class="max-w-[1220px] mx-auto space-y-4">
+    <div class="max-w-[1480px] mx-auto space-y-4">
       <!-- TOP HORIZONTAL FLOATING CHANNEL RIBBON (Zero Cramped Left Sidebar!) -->
       <div class="flex items-center justify-between gap-4 flex-wrap">
         <div

@@ -59,9 +59,12 @@ public sealed class EraServices : IDisposable
     internal MapArchiveInstaller Worlds { get; }
     internal InstanceMaintenanceService InstanceMaintenance { get; }
     internal StorageMaintenanceService StorageMaintenance { get; }
+    private readonly WebPageTranslator _webTranslator;
     internal event Action<string, object?>? Notification;
     internal void Emit(string name, object? data) => Notification?.Invoke(name, data);
     internal LocalTranslationService Translation(LlamaSidecar? engine) => new(Paths, engine, Community, Shaders);
+    public Task<string[]> TranslateWebBatchAsync(string targetLang, IReadOnlyList<string> texts, CancellationToken ct = default)
+        => _webTranslator.TranslateBatchAsync(targetLang, texts, ct);
 
     public static EraServices Create(AppPaths paths, NativeDialogHooks dialogs)
     {
@@ -141,6 +144,7 @@ public sealed class EraServices : IDisposable
         Worlds = new();
         InstanceMaintenance = new(paths, instances);
         StorageMaintenance = new(paths);
+        _webTranslator = new(paths, config, Models, ownedApi ?? DownloadHttp);
         Dispatcher = dispatcher ?? new RpcDispatcher(this);
     }
 
@@ -161,6 +165,7 @@ public sealed class EraServices : IDisposable
     {
         Dispatcher.CancelLocalization();
         Dispatcher.CancelPackTask();
+        _webTranslator.Dispose();
         if (_ownedApi != null)
         {
             _ = Terracotta.ShutdownAsync();

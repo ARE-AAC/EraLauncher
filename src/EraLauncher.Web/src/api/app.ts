@@ -4,6 +4,7 @@ export const appApi = {
   info: endpoint('app.info'),
   window: endpoint('app.window'),
   openExternalUrl: endpoint('app.openExternalUrl'),
+  browser: endpoint('app.browser'),
   openDataDir: endpoint('app.openDataDir'),
   clearCache: endpoint('app.clearCache'),
   storageOverview: endpoint('app.storageOverview'),

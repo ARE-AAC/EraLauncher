@@ -6,4 +6,5 @@ public sealed record NativeDialogHooks
     public Func<string, Task<string?>>? PickFolderAsync { get; init; }
     public Func<string, string, string, Task<string?>>? SaveFileAsync { get; init; }
     public Action<string>? WindowCommand { get; init; }
+    public Action<string, string?>? BrowserCommand { get; init; }
 }

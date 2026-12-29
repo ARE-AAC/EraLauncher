@@ -1,0 +1,291 @@
+using System.Diagnostics;
+using System.IO;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using EraLauncher.Core.Composition;
+using EraLauncher.Core.Config;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.Wpf;
+
+namespace EraLauncher.Host;
+
+internal sealed class InAppBrowserController
+{
+    private readonly Grid _panel;
+    private readonly Border _toolbar;
+    private readonly TextBox _urlBox;
+    private readonly Button _backBtn;
+    private readonly Button _fwdBtn;
+    private readonly Button _reloadBtn;
+    private readonly Button _translateBtn;
+    private readonly Button _modeBtn;
+    private readonly Button _externalBtn;
+    private readonly Button _closeBtn;
+    private readonly WebView2 _webView;
+    private readonly EraServices _services;
+    private readonly AppPaths _paths;
+    private readonly Action<string, object> _emit;
+
+    private CoreWebView2Environment? _env;
+    private bool _initialized;
+    private bool _isOpen;
+    private string _currentUrl = "";
+    private string _currentTitle = "";
+    private string _translateTarget = "off"; // off | zh-CN | zh-TW | en-US
+    private string _translateMode = "bilingual"; // bilingual | replace
+
+    internal InAppBrowserController(
+        Grid panel, Border toolbar, TextBox urlBox,
+        Button backBtn, Button fwdBtn, Button reloadBtn,
+        Button translateBtn, Button modeBtn, Button externalBtn, Button closeBtn,
+        WebView2 webView, EraServices services, AppPaths paths, Action<string, object> emit)
+    {
+        _panel = panel;
+        _toolbar = toolbar;
+        _urlBox = urlBox;
+        _backBtn = backBtn;
+        _fwdBtn = fwdBtn;
+        _reloadBtn = reloadBtn;
+        _translateBtn = translateBtn;
+        _modeBtn = modeBtn;
+        _externalBtn = externalBtn;
+        _closeBtn = closeBtn;
+        _webView = webView;
+        _services = services;
+        _paths = paths;
+        _emit = emit;
+
+        _backBtn.Click += (_, _) => { if (_webView.CoreWebView2?.CanGoBack == true) _webView.CoreWebView2.GoBack(); };
+        _fwdBtn.Click += (_, _) => { if (_webView.CoreWebView2?.CanGoForward == true) _webView.CoreWebView2.GoForward(); };
+        _reloadBtn.Click += (_, _) => _webView.CoreWebView2?.Reload();
+        _translateBtn.Click += (_, _) => CycleTranslateTarget();
+        _modeBtn.Click += (_, _) => ToggleTranslateMode();
+        _externalBtn.Click += (_, _) => OpenCurrentExternally();
+        _closeBtn.Click += (_, _) => Close();
+        _urlBox.KeyDown += (_, e) =>
+        {
+            if (e.Key != Key.Enter) return;
+            var raw = _urlBox.Text.Trim();
+            if (!raw.StartsWith("https://", StringComparison.OrdinalIgnoreCase) && !raw.Contains("://", StringComparison.Ordinal))
+                raw = "https://" + raw;
+            if (Uri.TryCreate(raw, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps)
+                _ = OpenAsync(uri.AbsoluteUri);
+        };
+        UpdateTranslateLabels();
+    }
+
+    internal void HandleCommand(string action, string? url)
+    {
+        switch (action)
+        {
+            case "open":
+                if (!string.IsNullOrWhiteSpace(url)) _ = OpenAsync(url);
+                break;
+            case "show":
+                if (_isOpen) Show();
+                break;
+            case "hide":
+                Hide();
+                break;
+            case "close":
+                Close();
+                break;
+        }
+    }
+
+    private async Task EnsureInitAsync()
+    {
+        if (_initialized) return;
+        var dataDir = Path.Combine(_paths.CacheDir, "webview2-browser");
+        _env ??= await CoreWebView2Environment.CreateAsync(userDataFolder: dataDir);
+        await _webView.EnsureCoreWebView2Async(_env);
+        var core = _webView.CoreWebView2;
+        core.Settings.AreDevToolsEnabled = false;
+        core.Settings.IsStatusBarEnabled = true;
+
+        core.NewWindowRequested += (_, args) =>
+        {
+            args.Handled = true;
+            if (Uri.TryCreate(args.Uri, UriKind.Absolute, out var u) && u.Scheme == Uri.UriSchemeHttps)
+                core.Navigate(u.AbsoluteUri);
+        };
+        core.SourceChanged += (_, _) =>
+        {
+            _currentUrl = core.Source ?? "";
+            _urlBox.Text = _currentUrl;
+            _backBtn.IsEnabled = core.CanGoBack;
+            _fwdBtn.IsEnabled = core.CanGoForward;
+            EmitState();
+        };
+        core.DocumentTitleChanged += (_, _) =>
+        {
+            _currentTitle = core.DocumentTitle ?? "";
+            EmitState();
+        };
+        core.NavigationCompleted += async (_, _) =>
+        {
+            _backBtn.IsEnabled = core.CanGoBack;
+            _fwdBtn.IsEnabled = core.CanGoForward;
+            if (_translateTarget != "off") await InjectAndApplyTranslationAsync();
+        };
+        core.WebMessageReceived += (_, args) => _ = HandleWebMessageAsync(args);
+        _initialized = true;
+    }
+
+    private async Task OpenAsync(string url)
+    {
+        try
+        {
+            await EnsureInitAsync();
+            _isOpen = true;
+            _currentUrl = url;
+            _urlBox.Text = url;
+            _panel.Visibility = Visibility.Visible;
+            _webView.CoreWebView2.Navigate(url);
+            EmitState();
+        }
+        catch
+        {
+            OpenExternally(url);
+        }
+    }
+
+    private void Show()
+    {
+        if (!_isOpen) return;
+        _panel.Visibility = Visibility.Visible;
+        EmitState();
+    }
+
+    private void Hide()
+    {
+        if (_panel.Visibility == Visibility.Visible)
+        {
+            _panel.Visibility = Visibility.Collapsed;
+            EmitState();
+        }
+    }
+
+    private void Close()
+    {
+        _isOpen = false;
+        _currentUrl = "";
+        _currentTitle = "";
+        _panel.Visibility = Visibility.Collapsed;
+        if (_initialized && _webView.CoreWebView2 != null)
+            _webView.CoreWebView2.Navigate("about:blank");
+        EmitState();
+    }
+
+    private void OpenCurrentExternally()
+    {
+        if (!string.IsNullOrWhiteSpace(_currentUrl)) OpenExternally(_currentUrl);
+    }
+
+    private static void OpenExternally(string url)
+    {
+        if (Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps)
+            try { Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true }); } catch { }
+    }
+
+    private void CycleTranslateTarget()
+    {
+        _translateTarget = _translateTarget switch
+        {
+            "off" => "zh-CN",
+            "zh-CN" => "zh-TW",
+            "zh-TW" => "en-US",
+            _ => "off"
+        };
+        UpdateTranslateLabels();
+        _ = InjectAndApplyTranslationAsync();
+    }
+
+    private void ToggleTranslateMode()
+    {
+        _translateMode = _translateMode == "bilingual" ? "replace" : "bilingual";
+        UpdateTranslateLabels();
+        if (_translateTarget != "off") _ = InjectAndApplyTranslationAsync();
+    }
+
+    private void UpdateTranslateLabels()
+    {
+        _translateBtn.Content = _translateTarget switch
+        {
+            "zh-CN" => "译: 简中",
+            "zh-TW" => "译: 繁中",
+            "en-US" => "Tr: EN",
+            _ => "自动翻译: 关"
+        };
+        _modeBtn.Content = _translateMode == "bilingual" ? "双语" : "替换";
+        _modeBtn.Visibility = _translateTarget == "off" ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private async Task InjectAndApplyTranslationAsync()
+    {
+        if (!_initialized || _webView.CoreWebView2 == null) return;
+        try
+        {
+            await _webView.CoreWebView2.ExecuteScriptAsync(BrowserTranslateScript.InstallScript);
+            var js = $"window.__eraSetWebTranslate && window.__eraSetWebTranslate({JsonSerializer.Serialize(_translateTarget)}, {JsonSerializer.Serialize(_translateMode)});";
+            await _webView.CoreWebView2.ExecuteScriptAsync(js);
+        }
+        catch { }
+    }
+
+    private async Task HandleWebMessageAsync(CoreWebView2WebMessageReceivedEventArgs args)
+    {
+        try
+        {
+            var raw = args.TryGetWebMessageAsString();
+            if (string.IsNullOrWhiteSpace(raw)) return;
+            using var doc = JsonDocument.Parse(raw);
+            var root = doc.RootElement;
+            if (!root.TryGetProperty("type", out var tEl) || tEl.GetString() != "era-web-translate") return;
+            var reqId = root.GetProperty("reqId").GetInt32();
+            var target = root.TryGetProperty("targetLang", out var lEl) ? lEl.GetString() ?? "zh-CN" : "zh-CN";
+            var texts = root.GetProperty("texts").EnumerateArray().Select(e => e.GetString() ?? "").ToArray();
+            var translated = await _services.TranslateWebBatchAsync(target, texts);
+            var payload = JsonSerializer.Serialize(translated);
+            await _panel.Dispatcher.InvokeAsync(async () =>
+            {
+                if (_webView.CoreWebView2 != null)
+                    await _webView.CoreWebView2.ExecuteScriptAsync($"window.__eraReceiveTranslation && window.__eraReceiveTranslation({reqId}, {payload});");
+            });
+        }
+        catch { }
+    }
+
+    internal void ApplyTheme(bool isDark)
+    {
+        var barBg = isDark ? Color.FromRgb(18, 22, 34) : Color.FromRgb(244, 245, 251);
+        var border = isDark ? Color.FromRgb(44, 52, 74) : Color.FromRgb(220, 224, 238);
+        var inputBg = isDark ? Color.FromRgb(28, 34, 52) : Colors.White;
+        var fg = isDark ? Color.FromRgb(236, 240, 250) : Color.FromRgb(28, 32, 46);
+        _toolbar.Background = new SolidColorBrush(barBg);
+        _toolbar.BorderBrush = new SolidColorBrush(border);
+        _urlBox.Background = new SolidColorBrush(inputBg);
+        _urlBox.Foreground = new SolidColorBrush(fg);
+        _urlBox.BorderBrush = new SolidColorBrush(border);
+        foreach (var b in new[] { _backBtn, _fwdBtn, _reloadBtn, _translateBtn, _modeBtn, _externalBtn, _closeBtn })
+        {
+            b.Background = new SolidColorBrush(inputBg);
+            b.Foreground = new SolidColorBrush(fg);
+            b.BorderBrush = new SolidColorBrush(border);
+        }
+    }
+
+    private void EmitState()
+    {
+        _emit("browser.state", new
+        {
+            open = _isOpen,
+            visible = _panel.Visibility == Visibility.Visible,
+            url = _currentUrl,
+            title = _currentTitle
+        });
+    }
+}

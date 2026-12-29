@@ -5,15 +5,14 @@ using EraLauncher.Core.Instances;
 
 namespace EraLauncher.Core.Localization;
 
-public record ModLanguage(string FileName, string Domain, int Total, int Missing, string? Warning = null);
+public record ModLanguage(string FileName, string Domain, int Total, int Missing, string? Warning = null, string Kind = "mod");
 internal record LanguageSource(ModLanguage Status, Dictionary<string, string> Missing, string[] Native);
 
 public static class NonDestructiveResourcePackWriter
 {
     public const string Name = "EraAutoChinese.zip";
-    private const string Item = "file/" + Name;
     private static readonly object Gate = new();
-    private static readonly Regex Lang = new(@"^assets/([a-z0-9_.-]+)/lang/(en_us|zh_cn)\.json$",
+    private static readonly Regex Lang = new(@"^assets/([a-z0-9_.-]+)/lang/([a-z0-9_]+)\.json$",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
 
     internal static Dictionary<string, string> Strings(string json)
@@ -27,7 +26,7 @@ public static class NonDestructiveResourcePackWriter
         return values;
     }
 
-    private static Dictionary<string, Dictionary<string, string>> ReadLanguages(string path, string locale)
+    private static Dictionary<string, Dictionary<string, string>> ReadZipLanguages(string path, string locale)
     {
         using var zip = ZipFile.OpenRead(path);
         var result = new Dictionary<string, Dictionary<string, string>>();
@@ -44,41 +43,141 @@ public static class NonDestructiveResourcePackWriter
         return result;
     }
 
-    internal static IEnumerable<LanguageSource> Sources(string game, string? name, CancellationToken ct)
+    private static Dictionary<string, Dictionary<string, string>> ReadDirLanguages(string dir, string locale)
     {
-        var folder = LocalFiles.Child(game, "mods");
-        if (name != null && !name.EndsWith(".jar", StringComparison.OrdinalIgnoreCase))
-            throw new ArgumentException("请选择已安装的 Mod JAR。");
-        if (!Directory.Exists(folder) && name == null) yield break;
-        IEnumerable<string> files = name == null
-            ? Directory.EnumerateFiles(folder, "*.jar").Select(p => Path.GetFileName(p)!).Order(StringComparer.Ordinal)
-            : [name];
-        foreach (var file in files)
+        var result = new Dictionary<string, Dictionary<string, string>>();
+        var assetsDir = Path.Combine(dir, "assets");
+        if (!Directory.Exists(assetsDir)) return result;
+        foreach (var nsDir in Directory.EnumerateDirectories(assetsDir))
         {
-            ct.ThrowIfCancellationRequested();
-            var sources = new List<LanguageSource>();
-            try
+            var domain = Path.GetFileName(nsDir).ToLowerInvariant();
+            if (domain is "." or ".." || !Regex.IsMatch(domain, @"\A[a-z0-9_.-]+\z")) continue;
+            var langDir = Path.Combine(nsDir, "lang");
+            if (!Directory.Exists(langDir)) continue;
+            var file = Directory.EnumerateFiles(langDir, "*.json")
+                .FirstOrDefault(f => Path.GetFileNameWithoutExtension(f).Equals(locale, StringComparison.OrdinalIgnoreCase));
+            if (file == null) continue;
+            var raw = LocalFiles.Read(file, 8 << 20);
+            if (!string.IsNullOrWhiteSpace(raw)) result[domain] = Strings(raw);
+        }
+        return result;
+    }
+
+    private static Dictionary<string, Dictionary<string, string>> ReadLanguages(string path, string locale)
+        => Directory.Exists(path) ? ReadDirLanguages(path, locale) : ReadZipLanguages(path, locale);
+
+    private static List<LanguageSource> InspectArchive(string path, string fileName, string kind, TranslationTarget target)
+    {
+        var sources = new List<LanguageSource>();
+        try
+        {
+            var primary = ReadLanguages(path, target.SourceLocale);
+            var fallback = ReadLanguages(path, target.FallbackSourceLocale);
+            var existing = ReadLanguages(path, target.Code);
+
+            var domains = primary.Keys.Concat(fallback.Keys).Concat(existing.Keys).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal);
+            foreach (var domain in domains)
             {
-                var path = LocalFiles.Child(folder, file);
-                var en = ReadLanguages(path, "en_us");
-                var zh = ReadLanguages(path, "zh_cn");
-                foreach (var (domain, values) in en)
+                var srcMap = new Dictionary<string, string>();
+                if (fallback.TryGetValue(domain, out var fb))
+                    foreach (var kv in fb) srcMap[kv.Key] = kv.Value;
+                if (primary.TryGetValue(domain, out var pr))
+                    foreach (var kv in pr) srcMap[kv.Key] = kv.Value;
+
+                var nativeMap = existing.GetValueOrDefault(domain) ?? [];
+                if (target.Code == "en_us")
                 {
-                    var native = zh.GetValueOrDefault(domain) ?? [];
-                    var missing = values.Where(x => !native.ContainsKey(x.Key)).ToDictionary();
-                    sources.Add(new(new(file, domain, values.Count, missing.Count), missing, native.Keys.ToArray()));
+                    foreach (var kv in nativeMap)
+                        if (!srcMap.ContainsKey(kv.Key) && target.LooksLikeSourceText(kv.Value))
+                            srcMap[kv.Key] = kv.Value;
+                }
+
+                if (srcMap.Count == 0) continue;
+
+                var missing = new Dictionary<string, string>();
+                var keptNative = new List<string>();
+                foreach (var (key, srcText) in srcMap)
+                {
+                    nativeMap.TryGetValue(key, out var existingVal);
+                    if (target.NeedsTranslation(srcText, existingVal))
+                    {
+                        if (target.LooksLikeSourceText(srcText)) missing[key] = srcText;
+                    }
+                    else
+                    {
+                        keptNative.Add(key);
+                    }
+                }
+                sources.Add(new(new(fileName, domain, srcMap.Count, missing.Count, null, kind), missing, keptNative.ToArray()));
+            }
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or JsonException or UnauthorizedAccessException or NotSupportedException)
+        {
+            sources.Add(new(new(fileName, "", 0, 0, ex.Message, kind), [], []));
+        }
+        return sources;
+    }
+
+    internal static IEnumerable<LanguageSource> Sources(string game, string? name, CancellationToken ct,
+        string? targetLang = null, bool includeResourcePacks = false)
+    {
+        var target = TranslationTarget.Resolve(targetLang);
+        var modsFolder = LocalFiles.Child(game, "mods");
+        if (name != null)
+        {
+            var isJar = name.EndsWith(".jar", StringComparison.OrdinalIgnoreCase);
+            var isZip = name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase);
+            var rpFolder = LocalFiles.Child(game, "resourcepacks");
+            var rpCandidate = Path.Combine(rpFolder, name);
+            if (!isJar && (isZip || Directory.Exists(rpCandidate)))
+            {
+                if (TranslationTarget.IsGeneratedPack(name)) yield break;
+                foreach (var s in InspectArchive(LocalFiles.Child(rpFolder, name), name, "resourcepack", target))
+                    yield return s;
+                yield break;
+            }
+            if (!isJar) throw new ArgumentException("请选择已安装的 Mod JAR 或资源包。");
+            foreach (var s in InspectArchive(LocalFiles.Child(modsFolder, name), name, "mod", target))
+                yield return s;
+            yield break;
+        }
+
+        if (Directory.Exists(modsFolder))
+        {
+            foreach (var file in Directory.EnumerateFiles(modsFolder, "*.jar").Select(Path.GetFileName).Order(StringComparer.Ordinal))
+            {
+                if (file == null) continue;
+                ct.ThrowIfCancellationRequested();
+                foreach (var s in InspectArchive(LocalFiles.Child(modsFolder, file), file, "mod", target))
+                    yield return s;
+            }
+        }
+
+        if (includeResourcePacks)
+        {
+            var rpFolder = LocalFiles.Child(game, "resourcepacks");
+            if (Directory.Exists(rpFolder))
+            {
+                var rpEntries = Directory.EnumerateFiles(rpFolder, "*.zip")
+                    .Concat(Directory.EnumerateDirectories(rpFolder))
+                    .Select(Path.GetFileName)
+                    .Where(n => !string.IsNullOrWhiteSpace(n) && !TranslationTarget.IsGeneratedPack(n!))
+                    .Order(StringComparer.Ordinal);
+                foreach (var entry in rpEntries)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    foreach (var s in InspectArchive(LocalFiles.Child(rpFolder, entry!), entry!, "resourcepack", target))
+                        yield return s;
                 }
             }
-            catch (Exception ex) when (ex is IOException or InvalidDataException or JsonException or UnauthorizedAccessException or NotSupportedException)
-            {
-                sources.Add(new(new(file, "", 0, 0, ex.Message), [], []));
-            }
-            foreach (var source in sources) yield return source;
         }
     }
 
     public static ModLanguage[] Scan(string game, CancellationToken ct = default)
-        => Sources(game, null, ct).Select(x => x.Status).ToArray();
+        => Sources(game, null, ct, "zh_cn", includeResourcePacks: false).Select(x => x.Status).ToArray();
+
+    public static ModLanguage[] Scan(string game, string? targetLang, bool includeResourcePacks = true, CancellationToken ct = default)
+        => Sources(game, null, ct, targetLang, includeResourcePacks).Select(x => x.Status).ToArray();
 
     public static int Format(string version)
     {
@@ -96,7 +195,7 @@ public static class NonDestructiveResourcePackWriter
         };
     }
 
-    private static string Mount(string raw)
+    private static string Mount(string raw, string item)
     {
         const string prefix = "resourcePacks:";
         var nl = raw.Contains("\r\n") ? "\r\n" : "\n";
@@ -106,8 +205,8 @@ public static class NonDestructiveResourcePackWriter
             throw new InvalidDataException("options.txt 含多个资源包列表，未修改。");
         var packs = row < 0 ? [] : JsonSerializer.Deserialize<List<string>>(lines[row][prefix.Length..])
             ?? throw new InvalidDataException("现有资源包列表无效。");
-        packs.RemoveAll(p => p == Item);
-        packs.Add(Item);
+        packs.RemoveAll(p => p == item);
+        packs.Add(item);
         var setting = prefix + JsonSerializer.Serialize(packs);
         if (row >= 0) lines[row] = setting;
         else lines.Insert(lines[^1] == "" ? lines.Count - 1 : lines.Count, setting);
@@ -115,12 +214,14 @@ public static class NonDestructiveResourcePackWriter
     }
 
     public static string? Write(EraInstance instance, Dictionary<string, Dictionary<string, string>> translations,
-        Dictionary<string, HashSet<string>>? native = null)
+        Dictionary<string, HashSet<string>>? native = null, string? targetLang = null)
     {
+        var target = TranslationTarget.Resolve(targetLang);
+        var item = "file/" + target.PackName;
         lock (Gate)
         {
             var folder = LocalFiles.Child(instance.GameDir, "resourcepacks");
-            var output = LocalFiles.Child(folder, Name);
+            var output = LocalFiles.Child(folder, target.PackName);
             var options = LocalFiles.Child(instance.GameDir, "options.txt");
             if (File.Exists(output))
             {
@@ -129,7 +230,7 @@ public static class NonDestructiveResourcePackWriter
                     !LocalFiles.Read(credit, 65536).Contains(CommunityCatalog.Repo, StringComparison.Ordinal))
                     throw new InvalidDataException("检测到非纪元生成的同名资源包，请先备份并移走。");
             }
-            var all = File.Exists(output) ? ReadLanguages(output, "zh_cn") : [];
+            var all = File.Exists(output) ? ReadZipLanguages(output, target.Code) : [];
             foreach (var (domain, entries) in translations)
             {
                 if (domain is "." or ".." || !Regex.IsMatch(domain, @"\A[a-z0-9_.-]+\z"))
@@ -142,9 +243,9 @@ public static class NonDestructiveResourcePackWriter
                     foreach (var key in keys) current.Remove(key);
             if (all.Values.All(x => x.Count == 0) && !File.Exists(output)) return null;
             var before = LocalFiles.Read(options);
-            var mounted = Mount(before); // validate before touching either file
+            var mounted = Mount(before, item);
             var format = Format(instance.McVersion);
-            const string description = "浮星 · 本地简体中文补全";
+            var description = target.Description;
             object meta = format >= 65 ? new { min_format = format, max_format = format, description }
                 : new { pack_format = format, description };
             LocalFiles.Replace(output, stream =>
@@ -158,10 +259,16 @@ public static class NonDestructiveResourcePackWriter
                     JsonSerializer.Serialize(writer, value);
                 }
                 Put("pack.mcmeta", new { pack = meta });
-                Put("credits.json", new { notice = CommunityCatalog.Credit, source = CommunityCatalog.Repo,
-                    license = "https://creativecommons.org/licenses/by-nc-sa/4.0/", changes = "按键筛选、合并，缺失项由本地词典或模型补齐" });
+                Put("credits.json", new
+                {
+                    notice = CommunityCatalog.Credit,
+                    source = CommunityCatalog.Repo,
+                    license = "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+                    target = target.Code,
+                    changes = "按键筛选、合并，缺失项由本地词典或模型补齐"
+                });
                 foreach (var kv in all.OrderBy(x => x.Key))
-                    Put($"assets/{kv.Key}/lang/zh_cn.json", kv.Value);
+                    Put($"assets/{kv.Key}/lang/{target.Code}.json", kv.Value);
             });
             if (before != mounted)
             {

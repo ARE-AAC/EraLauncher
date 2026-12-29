@@ -15,6 +15,7 @@ public partial class MainWindow : Window
 {
     private readonly AppPaths _paths;
     private readonly RpcDispatcher _dispatcher;
+    private readonly InAppBrowserController _browser;
     private string _allowedOriginPrefix = "https://app.era.local/";
 
     public MainWindow()
@@ -41,23 +42,31 @@ public partial class MainWindow : Window
                 var dlg = new SaveFileDialog { Title = title, FileName = defaultName, Filter = filter };
                 return dlg.ShowDialog(this) == true ? dlg.FileName : null;
             }).Task,
-            WindowCommand = action => Dispatcher.Invoke(() => HandleWindowCommand(action))
+            WindowCommand = action => Dispatcher.Invoke(() => HandleWindowCommand(action)),
+            BrowserCommand = (action, url) => Dispatcher.Invoke(() => _browser?.HandleCommand(action, url))
         };
 
         var services = EraServices.Create(_paths, dialogHooks);
         _dispatcher = services.Dispatcher;
-        _dispatcher.NotificationEmitted += (eventName, payload) =>
-        {
-            var msg = JsonSerializer.Serialize(new { @event = eventName, data = payload }, EraJson.Web);
-            _ = Dispatcher.BeginInvoke(() =>
-            {
-                try { WebView.CoreWebView2?.PostWebMessageAsString(msg); } catch { }
-            });
-        };
+        _browser = new InAppBrowserController(
+            BrowserPanel, BrowserToolbar, BrowserUrlBox,
+            BrowserBackBtn, BrowserFwdBtn, BrowserReloadBtn,
+            BrowserTranslateBtn, BrowserModeBtn, BrowserExternalBtn, BrowserCloseBtn,
+            BrowserWebView, services, _paths, EmitToUi);
+        _dispatcher.NotificationEmitted += (eventName, payload) => EmitToUi(eventName, payload);
 
         SourceInitialized += OnSourceInitialized;
         Loaded += OnLoaded;
         Closed += (_, _) => services.Dispose();
+    }
+
+    private void EmitToUi(string eventName, object? payload)
+    {
+        var msg = JsonSerializer.Serialize(new { @event = eventName, data = payload }, EraJson.Web);
+        _ = Dispatcher.BeginInvoke(() =>
+        {
+            try { WebView.CoreWebView2?.PostWebMessageAsString(msg); } catch { }
+        });
     }
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
@@ -86,14 +95,14 @@ public partial class MainWindow : Window
                     !navArgs.Uri.StartsWith("about:blank", StringComparison.OrdinalIgnoreCase))
                 {
                     navArgs.Cancel = true;
-                    TryOpenHttpsBrowser(navArgs.Uri);
+                    _browser.HandleCommand("open", navArgs.Uri);
                 }
             };
 
             WebView.CoreWebView2.NewWindowRequested += (_, newWinArgs) =>
             {
                 newWinArgs.Handled = true;
-                TryOpenHttpsBrowser(newWinArgs.Uri);
+                _browser.HandleCommand("open", newWinArgs.Uri);
             };
 
             WebView.CoreWebView2.WebMessageReceived += async (_, args) =>
@@ -150,15 +159,6 @@ public partial class MainWindow : Window
         {
             MessageBox.Show($"初始化 WebView2 失败（请确认系统已安装 Microsoft Edge WebView2 Runtime）：\n{ex.Message}",
                 "浮星启动器", MessageBoxButton.OK, MessageBoxImage.Error);
-        }
-    }
-
-    private static void TryOpenHttpsBrowser(string? url)
-    {
-        if (string.IsNullOrWhiteSpace(url)) return;
-        if (Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps)
-        {
-            try { Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true }); } catch { }
         }
     }
 

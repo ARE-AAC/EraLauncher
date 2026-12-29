@@ -4,10 +4,10 @@ $webDir = Join-Path $root "src\EraLauncher.Web"
 $hostProj = Join-Path $root "src\EraLauncher.Host\EraLauncher.Host.csproj"
 $outRoot = Join-Path $root "publish"
 
-$version = "0.7.0"
+$version = "0.8.0"
 $tag = "v$version"
 $repo = "ARE-AAC/EraLauncher"
-$label = "M6.0"
+$label = "M7.0"
 
 Write-Host "[1/5] Building Vue 3 frontend..."
 Push-Location $webDir
@@ -96,7 +96,7 @@ $manifestObj = [ordered]@{
     tag = $tag
     publishedAt = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
     releaseUrl = "https://github.com/$repo/releases/tag/$tag"
-    notes = "浮星启动器 v$version ($label)`n- 新增全界面多语言支持（简体中文 / 繁體中文 / English），顶栏一键实时切换并持久化保存。`n- 全面提速自动更新：新增 5 节点 EdgeOne/CDN 国内高速镜像自动容灾 + 6 线程分片并发下载 + 绿色便携版增量热更包（约 4 MB 替代 70 MB 全量包，提速数十倍）。`n- 修复皮肤下载分页体验：支持滑动可点页码窗、+5/+10 快捷跨页、精准跳页防竞态与空页一键返回。"
+    notes = "浮星启动器 v$version ($label)`n- 新增内置 Chromium 网页浏览器（支持后台保活不关闭，随时切回「启动」「资源」下载与启动游戏），工具栏自带一键网页自动翻译（支持双语对照 / 原地替换，优先复用本地离线 AI 并支持在线极速兜底）。`n- 离线翻译升级为多语种双向引擎：同时支持 Mod、资源包与光影包的简中汉化、繁中化与英化（各自生成独立无损包 EraAutoChinese / EraAutoTraditional / EraAutoEnglish 及 .EraZH/.EraTW/.EraEN 光影副本，互不覆盖）。`n- 修复双击最大化窗口四边裁切问题，优化 1080p/2K 宽屏最大化布局留白。"
     lite = [ordered]@{
         url = "https://github.com/$repo/releases/download/$tag/$liteZipName"
         sha256 = $liteHash

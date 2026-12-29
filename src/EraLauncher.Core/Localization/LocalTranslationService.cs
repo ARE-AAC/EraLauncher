@@ -45,22 +45,35 @@ public sealed class LocalTranslationService(AppPaths paths, ILocalInference? eng
         ["Default"]="默认", ["Enabled"]="启用", ["Disabled"]="禁用", ["On"]="开", ["Off"]="关", ["Custom"]="自定义"
     };
 
-    private static string? Term(string source)
+    private static readonly Dictionary<string, string> ReverseTerms = BuildReverseTerms();
+
+    private static Dictionary<string, string> BuildReverseTerms()
     {
+        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (en, zh) in Terms) map.TryAdd(zh, en);
+        return map;
+    }
+
+    private static string? Term(string source, TranslationTarget target)
+    {
+        var dict = target.Code == "en_us" ? ReverseTerms : (target.Code == "zh_cn" ? Terms : null);
+        if (dict == null) return null;
         var shield = new PlaceholderShield(source);
         var core = Regex.Replace(shield.Masked, @"\[\[P\d+\]\]", "").Trim(' ', ':', '-', '\t');
         if (core.Length == 0 || !shield.Masked.Contains(core, StringComparison.Ordinal)) return null;
-        if (!Terms.TryGetValue(core, out var zh)) return null;
-        var result = shield.Restore(shield.Masked.Replace(core, zh));
+        if (!dict.TryGetValue(core, out var mapped)) return null;
+        var result = shield.Restore(shield.Masked.Replace(core, mapped));
         return result != source ? result : null;
     }
 
-    private static string Prompt(Dictionary<string, string> fields)
+    private static string Prompt(Dictionary<string, string> fields, TranslationTarget target)
     {
-        var glossary = Terms.Where(t => fields.Values.Any(s => s.Contains(t.Key, StringComparison.OrdinalIgnoreCase)))
+        var dict = target.Code == "en_us" ? ReverseTerms : Terms;
+        var glossary = dict.Where(t => fields.Values.Any(s => s.Contains(t.Key, StringComparison.OrdinalIgnoreCase)))
+            .Take(24)
             .Select(t => $"{t.Key}={t.Value}").ToArray();
         var hint = glossary.Length > 0 ? "参考术语：" + string.Join("，", glossary) + "。" : "";
-        return "将下面 JSON 对象中每个 Minecraft 游戏文本值翻译为简体中文，只返回同键 JSON 对象，不要增删键，按原顺序保留所有 [[P数字]] 占位符。"
+        return $"将下面 JSON 对象中每个 Minecraft 游戏文本值翻译为{target.PromptLanguage}，只返回同键 JSON 对象，不要增删键，按原顺序保留所有 [[P数字]] 占位符。"
             + hint + "\n" + JsonSerializer.Serialize(fields, CompactJson);
     }
 
@@ -108,7 +121,7 @@ public sealed class LocalTranslationService(AppPaths paths, ILocalInference? eng
         if (batch.Count > 0) yield return batch.ToArray();
     }
 
-    private async Task<Dictionary<string, string>> InferAsync(string[] batch, CancellationToken ct)
+    private async Task<Dictionary<string, string>> InferAsync(string[] batch, TranslationTarget target, CancellationToken ct)
     {
         var translated = new Dictionary<string, string>();
         for (var attempt = 0; attempt < 2; attempt++)
@@ -119,12 +132,12 @@ public sealed class LocalTranslationService(AppPaths paths, ILocalInference? eng
             var fields = shields.Select((s, i) => (Key: $"k{i}", s.Masked)).ToDictionary(x => x.Key, x => x.Masked);
             try
             {
-                var json = await engine!.CompleteAsync(Prompt(fields), ct);
+                var json = await engine!.CompleteAsync(Prompt(fields, target), ct);
                 var result = Parse(json, fields);
                 for (int i = 0; i < pending.Length; i++)
                 {
                     var value = shields[i].Restore(result.GetValueOrDefault($"k{i}"));
-                    if (value != pending[i] && Regex.IsMatch(value, @"[\u3400-\u9fff]")) translated[pending[i]] = value;
+                    if (target.IsValidOutput(pending[i], value)) translated[pending[i]] = value;
                 }
             }
             catch (JsonException) { /* Malformed completions are retried once, then left untranslated. */ }
@@ -133,6 +146,7 @@ public sealed class LocalTranslationService(AppPaths paths, ILocalInference? eng
     }
 
     private async Task<TranslationResult> RunAsync(Dictionary<string, Dictionary<string, string>> work, string? version,
+        TranslationTarget langTarget,
         Func<Dictionary<string, Dictionary<string, string>>, string?> publish, List<string> warnings,
         Action<TranslationProgress>? report, CancellationToken ct)
     {
@@ -149,8 +163,9 @@ public sealed class LocalTranslationService(AppPaths paths, ILocalInference? eng
             {
                 ct.ThrowIfCancellationRequested();
                 var target = output[domain] = new();
-                var cfpa = version == null ? null : community?.Lookup(version, domain);
-                var known = cache.Lookup(domain, raw.Values);
+                var cfpa = langTarget.UseCfpa && version != null ? community?.Lookup(version, domain) : null;
+                var cacheDomain = langTarget.CacheDomain(domain);
+                var known = cache.Lookup(cacheDomain, raw.Values);
                 var fresh = new Dictionary<string, string>();
                 var pending = new Dictionary<string, List<string>>();
                 foreach (var (key, text) in raw)
@@ -165,7 +180,7 @@ public sealed class LocalTranslationService(AppPaths paths, ILocalInference? eng
                         target[key] = hit;
                         cached++;
                     }
-                    else if (Term(text) is { } mapped)
+                    else if (Term(text, langTarget) is { } mapped)
                     {
                         target[key] = fresh[text] = mapped;
                         tier1++;
@@ -178,7 +193,7 @@ public sealed class LocalTranslationService(AppPaths paths, ILocalInference? eng
                     }
                     processed++;
                 }
-                cache.Save(domain, fresh);
+                cache.Save(cacheDomain, fresh);
                 report?.Invoke(Counts());
                 if (useModel)
                 {
@@ -186,7 +201,7 @@ public sealed class LocalTranslationService(AppPaths paths, ILocalInference? eng
                     {
                         ct.ThrowIfCancellationRequested();
                         Dictionary<string, string> translated;
-                        try { translated = await InferAsync(batch, ct); }
+                        try { translated = await InferAsync(batch, langTarget, ct); }
                         catch (Exception ex) when (!ct.IsCancellationRequested && ex is IOException or HttpRequestException
                             or OperationCanceledException or System.ComponentModel.Win32Exception or InvalidOperationException or KeyNotFoundException)
                         {
@@ -194,13 +209,13 @@ public sealed class LocalTranslationService(AppPaths paths, ILocalInference? eng
                             useModel = false;
                             break;
                         }
-                        cache.Save(domain, translated);
+                        cache.Save(cacheDomain, translated);
                         foreach (var text in batch)
                         {
                             var keys = pending[text];
-                            if (translated.TryGetValue(text, out var zh))
+                            if (translated.TryGetValue(text, out var tr))
                             {
-                                foreach (var k in keys) target[k] = zh;
+                                foreach (var k in keys) target[k] = tr;
                                 tier2 += keys.Count;
                             }
                             processed += keys.Count;
@@ -220,11 +235,17 @@ public sealed class LocalTranslationService(AppPaths paths, ILocalInference? eng
 
     public Task<TranslationResult> TranslateModsAsync(EraInstance instance, string? name = null,
         Action<TranslationProgress>? report = null, CancellationToken ct = default)
+        => TranslateModsAsync(instance, name, "zh_cn", false, report, ct);
+
+    public Task<TranslationResult> TranslateModsAsync(EraInstance instance, string? name,
+        string? targetLang, bool includeResourcePacks = true,
+        Action<TranslationProgress>? report = null, CancellationToken ct = default)
     {
+        var target = TranslationTarget.Resolve(targetLang);
         var work = new Dictionary<string, Dictionary<string, string>>();
         var native = new Dictionary<string, HashSet<string>>();
         var warnings = new List<string>();
-        foreach (var src in NonDestructiveResourcePackWriter.Sources(instance.GameDir, name, ct))
+        foreach (var src in NonDestructiveResourcePackWriter.Sources(instance.GameDir, name, ct, target.Code, includeResourcePacks))
         {
             var domain = src.Status.Domain;
             if (src.Status.Warning != null) { warnings.Add(src.Status.FileName + "：" + src.Status.Warning); continue; }
@@ -234,28 +255,48 @@ public sealed class LocalTranslationService(AppPaths paths, ILocalInference? eng
         }
         foreach (var (domain, keys) in native)
             foreach (var key in keys) work[domain].Remove(key);
-        return RunAsync(work, instance.McVersion, output =>
+        return RunAsync(work, instance.McVersion, target, output =>
         {
-            // A mod update may change format arguments. Drop old overrides for unresolved
-            // keys rather than keeping translations that no longer pass the shield.
             foreach (var (domain, fields) in work)
                 native[domain].UnionWith(fields.Keys.Except(output[domain].Keys));
-            return work.Count == 0 ? null : NonDestructiveResourcePackWriter.Write(instance, output, native);
+            return work.Count == 0 ? null : NonDestructiveResourcePackWriter.Write(instance, output, native, target.Code);
         },
             warnings, report, ct);
     }
 
     public Task<TranslationResult> TranslateShaderAsync(string game, string name,
         Action<TranslationProgress>? report = null, CancellationToken ct = default)
+        => TranslateShaderAsync(game, name, "zh_cn", report, ct);
+
+    public Task<TranslationResult> TranslateShaderAsync(string game, string name,
+        string? targetLang, Action<TranslationProgress>? report = null, CancellationToken ct = default)
     {
+        var target = TranslationTarget.Resolve(targetLang);
         var service = shaders ?? new ShaderConfigService(paths);
         var pack = new ShaderPackParser().Parse(game, name);
-        if (pack.Invalid || (pack.Options.Length == 0 && pack.English.Count == 0))
+        if (pack.Invalid || (pack.Options.Length == 0 && pack.English.Count == 0 && pack.Native.Count == 0))
             throw new InvalidDataException(pack.Warning ?? "光影包中没有可翻译的选项。");
-        var labels = ShaderLabels.Merge(pack, service.Cache(pack));
-        var work = ShaderLabels.Missing(pack, labels);
         var warnings = new List<string>();
-        return RunAsync(new() { ["shader"] = work }, null,
-            output => service.Publish(game, pack, output["shader"], warnings, ct), warnings, report, ct);
+        if (target.Code == "zh_cn")
+        {
+            var labels = ShaderLabels.Merge(pack, service.Cache(pack));
+            var work = ShaderLabels.Missing(pack, labels);
+            return RunAsync(new() { ["shader"] = work }, null, target,
+                output => service.Publish(game, pack, output["shader"], warnings, ct), warnings, report, ct);
+        }
+
+        // Multi-language shader translation (zh_tw / en_us)
+        var sourceMap = target.Code == "en_us"
+            ? pack.Native.Where(kv => target.LooksLikeSourceText(kv.Value)).ToDictionary(kv => kv.Key, kv => kv.Value)
+            : (pack.Native.Count > 0 ? new Dictionary<string, string>(pack.Native) : new Dictionary<string, string>(pack.English));
+        if (sourceMap.Count == 0)
+            throw new InvalidDataException(target.Code == "en_us" ? "该光影包未找到待英化的中文语言表。" : "光影包中没有可翻译的选项。");
+
+        var existingTarget = target.Code == "en_us" ? pack.English : new Dictionary<string, string>();
+        var pending = sourceMap
+            .Where(kv => target.NeedsTranslation(kv.Value, existingTarget.GetValueOrDefault(kv.Key)))
+            .ToDictionary(kv => kv.Key, kv => kv.Value);
+        return RunAsync(new() { ["shader"] = pending }, null, target,
+            output => service.PublishLocale(game, pack, target, output["shader"], warnings, ct), warnings, report, ct);
     }
 }

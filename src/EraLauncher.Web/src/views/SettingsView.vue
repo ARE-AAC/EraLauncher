@@ -22,7 +22,7 @@ const sectionTabs = computed(() => [
 
 <template>
   <div class="h-full overflow-y-auto px-6 pb-8 pt-1">
-    <div class="max-w-5xl mx-auto space-y-5">
+    <div class="max-w-6xl mx-auto space-y-5">
       <!-- Top Segmented Capsule Tabs -->
       <div class="flex items-center justify-between gap-4 flex-wrap">
         <div

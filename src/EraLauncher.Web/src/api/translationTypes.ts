@@ -11,6 +11,7 @@ export interface ModLanguage {
   total: number
   missing: number
   warning?: string
+  kind?: string
 }
 export type TranslationResult = {
   counts: { total: number; tier1: number; tier2: number; cached: number; missing: number }

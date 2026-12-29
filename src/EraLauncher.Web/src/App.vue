@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { appApi } from './api/app'
 import { i18nApi } from './api/localization'
 import { packUpdateApi } from './api/packs'
 import { onMounted, ref } from 'vue'
@@ -19,6 +20,21 @@ import SettingsView from './views/SettingsView.vue'
 const store = useAppStore()
 const modpackModalMode = ref<'import' | 'export' | null>(null)
 const showAccounts = ref(false)
+const quickUrl = ref('')
+const bookmarks = [
+  { name: 'Modrinth', url: 'https://modrinth.com/mods' },
+  { name: 'CurseForge', url: 'https://www.curseforge.com/minecraft' },
+  { name: 'MC 百科 (MCMOD)', url: 'https://www.mcmod.cn/' },
+  { name: 'LittleSkin', url: 'https://littleskin.cn/skinlib' },
+  { name: 'Minecraft Official', url: 'https://www.minecraft.net/' },
+  { name: 'GitHub EraLauncher', url: 'https://github.com/ARE-AAC/EraLauncher' }
+]
+function openWebUrl(raw?: string) {
+  let u = (raw ?? quickUrl.value).trim()
+  if (!u) return
+  if (!u.startsWith('https://')) u = 'https://' + u.replace(/^http:\/\//i, '')
+  appApi.browser({ action: 'open', url: u }).catch(() => {})
+}
 
 onMounted(() => {
   store.init()
@@ -56,6 +72,31 @@ onMounted(() => {
         />
 
         <NewsView v-else-if="store.nav === 'news'" key="news" />
+
+        <div v-else-if="store.nav === 'browser'" key="browser" class="h-full overflow-y-auto px-6 py-8">
+          <div class="max-w-3xl mx-auto surface-card p-6 space-y-5">
+            <div>
+              <h2 class="text-base font-bold">{{ t('browser.title') }}</h2>
+              <p class="text-xs mt-1" style="color: var(--text-muted);">{{ t('browser.desc') }}</p>
+            </div>
+            <div class="flex gap-2">
+              <input v-model="quickUrl" @keyup.enter="openWebUrl()" :placeholder="t('browser.urlPlaceholder')" class="field-control flex-1 px-3.5 text-xs font-mono" />
+              <button @click="openWebUrl()" class="btn-primary px-5 text-xs">{{ t('browser.open') }}</button>
+            </div>
+            <div class="grid grid-cols-3 gap-2.5">
+              <button
+                v-for="b in bookmarks"
+                :key="b.url"
+                @click="openWebUrl(b.url)"
+                class="p-3 rounded-2xl border text-left transition hover:-translate-y-0.5 hover:border-[var(--accent)]"
+                style="background: var(--bg-subtle); border-color: var(--border-subtle);"
+              >
+                <div class="text-xs font-semibold">{{ b.name }}</div>
+                <div class="text-[10.5px] font-mono truncate mt-0.5" style="color: var(--text-muted);">{{ b.url }}</div>
+              </button>
+            </div>
+          </div>
+        </div>
 
         <SettingsView v-else key="settings" />
       </Transition>

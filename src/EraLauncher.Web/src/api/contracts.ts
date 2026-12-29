@@ -103,6 +103,7 @@ export interface EventMap {
   'launch.log': { instanceId: string; line: string }
   'launch.crashed': CrashReport
   'auth.deviceCode': { userCode: string; verificationUrl: string; message: string }
+  'browser.state': { open: boolean; visible: boolean; url: string; title: string }
 }
 
 type Instance = { instanceId: string }
@@ -119,7 +120,8 @@ type Rpc<Input, Output> = { input: Input; output: Output }
 export interface RpcContractMap {
   'app.info': Rpc<void, { name:string; displayName:string; version:string; isPortable:boolean; dataRoot:string }>
   'app.window': Rpc<{ action:string }, { done:boolean }>
-  'app.openExternalUrl': Rpc<{ url:string }, { opened:string }>
+  'app.openExternalUrl': Rpc<{ url:string; external?:boolean }, { opened:string }>
+  'app.browser': Rpc<{ action:'open'|'show'|'hide'|'close'|'external'; url?:string }, { done:boolean }>
   'app.openDataDir': Rpc<void, { opened:string }>
   'app.clearCache': Rpc<void, { freedMb:number }>
   'app.storageOverview': Rpc<void, StorageOverview>
@@ -188,11 +190,11 @@ export interface RpcContractMap {
   'shaders.resetConfig': Rpc<ShaderEdit, Inspection>
   'i18n.status': Rpc<void, ModelStatus>
   'i18n.downloadModel': Rpc<void, ModelStatus>
-  'i18n.scanInstanceMods': Rpc<Instance, ModLanguage[]>
+  'i18n.scanInstanceMods': Rpc<Instance & {targetLang?:string; includeResourcePacks?:boolean}, ModLanguage[]>
   'i18n.syncCommunity': Rpc<Instance, {synced:number}>
-  'i18n.translateInstanceMods': Rpc<Instance & {name?:string}, TranslationResult>
-  'i18n.translateShader': Rpc<Instance & {name?:string}, TranslationResult>
-  'i18n.translateMod': Rpc<Instance & {name?:string}, TranslationResult>
+  'i18n.translateInstanceMods': Rpc<Instance & {name?:string; targetLang?:string; includeResourcePacks?:boolean}, TranslationResult>
+  'i18n.translateShader': Rpc<Instance & {name?:string; targetLang?:string}, TranslationResult>
+  'i18n.translateMod': Rpc<Instance & {name?:string; targetLang?:string; includeResourcePacks?:boolean}, TranslationResult>
   'i18n.cancel': Rpc<void, {cancelled:boolean}>
   'packUpdate.cancel': Rpc<void, {cancelled:boolean}>
   'packPublish.buildManifest': Rpc<Publish, PublishReport>

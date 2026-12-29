@@ -105,9 +105,9 @@ onMounted(async () => {
 
 <template>
   <div class="h-full w-full overflow-y-auto px-6 pb-6 pt-1">
-    <div class="max-w-[1220px] mx-auto space-y-5">
+    <div class="max-w-[1480px] min-h-full mx-auto flex flex-col gap-5">
       <!-- ==================== FULL-BLEED SCENIC HERO STAGE ==================== -->
-      <section class="relative rounded-[28px] overflow-hidden shadow-2xl border border-white/15 min-h-[416px] flex flex-col justify-between p-6 text-white">
+      <section class="relative rounded-[28px] overflow-hidden shadow-2xl border border-white/15 min-h-[416px] xl:min-h-[476px] flex-1 flex flex-col justify-between p-6 xl:p-7 text-white">
         <!-- Animated Scenic Twilight Backdrop (Supports Custom User Hero Image!) -->
         <img
           :src="store.customHeroDataUrl || '/brand/era-hero-bg.jpg'"

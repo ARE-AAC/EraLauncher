@@ -3,7 +3,7 @@ import { appApi, configApi, updateApi } from '../api/app'
 import { instancesApi, launchApi, crashApi } from '../api/instances'
 import { accountsApi } from '../api/accounts'
 import { defineStore } from 'pinia'
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import { bridge } from '../api/bridge'
 
 import type { MainTab, DownloadChannel, LauncherConfig } from './models'
@@ -57,7 +57,7 @@ export const useAppStore = defineStore('app', () => {
     translationEngine: 'hy-mt1.5-1.8b',
     customNewsRssUrls: []
   })
-  const appInfo = ref({ name: 'StarEra Launcher', displayName: '浮星启动器', version: '0.7.0', isPortable: false, dataRoot: '' })
+  const appInfo = ref({ name: 'StarEra Launcher', displayName: '浮星启动器', version: '0.8.0', isPortable: false, dataRoot: '' })
   const updateInfo = ref<UpdateInfo | null>(null)
   const checkingUpdate = ref(false)
   const applyingUpdate = ref(false)
@@ -69,8 +69,15 @@ export const useAppStore = defineStore('app', () => {
   } = useInstanceState(config, saveConfig, applyVisualTheme)
   const {
     subscribe, packProgress, localizationProgress, taskProgress, launchLogs, launchProgress,
-    shaderTarget, isLaunching, activeCrashReport, notice, showNotice
+    shaderTarget, isLaunching, activeCrashReport, browserState, notice, showNotice
   } = useTaskState()
+
+  watch(nav, (next) => {
+    if (!bridge.isHostAvailable) return
+    if (next === 'browser' && browserState.value.open) appApi.browser({ action: 'show' }).catch(() => {})
+    else if (browserState.value.visible) appApi.browser({ action: 'hide' }).catch(() => {})
+  })
+  watch(() => browserState.value.visible, (vis) => { if (vis) nav.value = 'browser' })
 
   function openDownloadChannel(channel: DownloadChannel) {
     downloadChannel.value = channel
@@ -205,7 +212,7 @@ export const useAppStore = defineStore('app', () => {
     nav, downloadChannel, config, appInfo, updateInfo, checkingUpdate, applyingUpdate, instances, accounts,
     officialReleaseVersions, activeInstance, activeAccount, activeSkinDataUrl, customHeroDataUrl,
     taskProgress, localizationProgress, shaderTarget, packProgress, launchProgress, launchLogs, isLaunching,
-    activeCrashReport, notice, init, saveConfig, reloadInstances, reloadAccounts, setActiveInstance,
+    activeCrashReport, browserState, notice, init, saveConfig, reloadInstances, reloadAccounts, setActiveInstance,
     setActiveAccount, setThemePreset, openDownloadChannel, refreshSkin, refreshCustomHero,
     analyzeInstanceCrash, checkForUpdates, applyAvailableUpdate, showNotice, launchActiveInstance
   }

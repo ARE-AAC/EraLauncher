@@ -24,11 +24,20 @@ export const i18nApi = {
 
 export type * from './translationTypes'
 
-export async function translate(instanceId: string, kind: 'mod' | 'all' | 'shader', name?: string) {
+export async function translate(
+  instanceId: string,
+  kind: 'mod' | 'all' | 'shader',
+  name?: string,
+  targetLang = 'zh_cn',
+  includeResourcePacks = true
+) {
   const store = useAppStore()
   const method = ({ mod: 'translateMod', all: 'translateInstanceMods', shader: 'translateShader' } as const)[kind]
   try {
-    const result = await i18nApi[method]({ instanceId, name })
+    const payload = kind === 'shader'
+      ? { instanceId, name, targetLang }
+      : { instanceId, name, targetLang, includeResourcePacks }
+    const result = await i18nApi[method](payload)
     const { tier1, tier2, cached, missing, total } = result.counts
     const summary = total ? `词库 ${tier1} · 模型 ${tier2} · 缓存 ${cached} · 保留原文 ${missing}` : '没有待补全的词条'
     store.showNotice(result.warnings[0] || summary, result.warnings.length || missing ? 'info' : 'success')

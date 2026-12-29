@@ -122,11 +122,39 @@ internal sealed class AppAndConfigRpcModule : RpcModule
         Sync("app.openExternalUrl", p =>
         {
             var url = GetStr(p, "url") ?? "";
+            var external = GetBool(p, "external") == true;
             if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps)
                 throw new ArgumentException("出于安全限制，仅允许打开标准 HTTPS 网页链接。");
+            var forceExternal = external
+                || uri.Host.Equals("microsoft.com", StringComparison.OrdinalIgnoreCase)
+                || uri.Host.EndsWith(".microsoft.com", StringComparison.OrdinalIgnoreCase)
+                || uri.Host.EndsWith(".live.com", StringComparison.OrdinalIgnoreCase);
+            if (!forceExternal && Services.Dialogs.BrowserCommand is { } openInApp)
+            {
+                openInApp("open", uri.AbsoluteUri);
+                return new { opened = uri.AbsoluteUri };
+            }
             if (!Services.OpenExternalUrl(uri.AbsoluteUri))
                 throw new InvalidOperationException("无法调用系统浏览器打开链接。");
             return new { opened = uri.AbsoluteUri };
+        });
+        Sync("app.browser", p =>
+        {
+            var action = (GetStr(p, "action") ?? "").Trim().ToLowerInvariant();
+            var url = GetStr(p, "url");
+            if (action is "open" or "external")
+            {
+                if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps)
+                    throw new ArgumentException("仅允许打开标准 HTTPS 网页链接。");
+                if (action == "external")
+                {
+                    Services.OpenExternalUrl(uri.AbsoluteUri);
+                    return new { done = true };
+                }
+                url = uri.AbsoluteUri;
+            }
+            Services.Dialogs.BrowserCommand?.Invoke(action, url);
+            return new { done = true };
         });
         Register("config.get", async (p, ct) =>
         {

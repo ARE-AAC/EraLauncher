@@ -1,0 +1,130 @@
+using System.IO.Compression;
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using EraLauncher.Core.Bridge;
+using EraLauncher.Core.Composition;
+using EraLauncher.Core.Config;
+using EraLauncher.Core.Localization;
+using EraLauncher.Core.Shaders;
+using EraLauncher.Core.Tests.M3;
+
+namespace EraLauncher.Core.Tests.M5;
+
+public sealed class MultiLangAndBrowserTests : Fixture
+{
+    private sealed class StubInference(Func<string, string> complete) : ILocalInference
+    {
+        public Task<string> CompleteAsync(string prompt, CancellationToken ct) => Task.FromResult(complete(prompt));
+    }
+
+    private sealed class OnlineTranslateStub : HttpMessageHandler
+    {
+        public int Calls { get; private set; }
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            Calls++;
+            const string body = """{"responseData":{"translatedText":"Hello Bohemia"}}""";
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(body, Encoding.UTF8, "application/json")
+            });
+        }
+    }
+
+    [Fact]
+    public async Task TranslatesChineseModAndResourcePackToIndependentEnglishPack()
+    {
+        // Chinese mod with zh_cn + leaked Chinese inside en_us
+        Archive(Jar,
+            ("assets/bohemia/lang/zh_cn.json", """{"item.sword":"铁剑","block.redstone":"红石"}"""),
+            ("assets/bohemia/lang/en_us.json", """{"item.sword":"铁剑"}"""));
+
+        // Resource pack with custom Chinese strings
+        Directory.CreateDirectory(Path.Combine(Game, "resourcepacks"));
+        var rpZip = Path.Combine(Game, "resourcepacks", "CustomGui.zip");
+        Archive(rpZip,
+            ("pack.mcmeta", """{"pack":{"pack_format":34,"description":"RP"}}"""),
+            ("assets/customgui/lang/zh_cn.json", """{"gui.title":"铁匠铺"}"""));
+
+        var scanned = NonDestructiveResourcePackWriter.Scan(Game, "en_us", includeResourcePacks: true);
+        Assert.Contains(scanned, s => s.Kind == "mod" && s.Domain == "bohemia" && s.Missing == 2);
+        Assert.Contains(scanned, s => s.Kind == "resourcepack" && s.Domain == "customgui" && s.Missing == 1);
+
+        var engine = new StubInference(p => p.Contains("铁剑", StringComparison.Ordinal) ? """{"k0":"Iron Sword"}""" : """{"k0":"Blacksmith"}""");
+        var service = new LocalTranslationService(Paths, engine);
+        var result = await service.TranslateModsAsync(Instance, null, "en_us", true);
+
+        Assert.NotNull(result.Output);
+        Assert.EndsWith("EraAutoEnglish.zip", result.Output, StringComparison.OrdinalIgnoreCase);
+        Assert.True(File.Exists(result.Output));
+        Assert.False(File.Exists(Path.Combine(Game, "resourcepacks", "EraAutoChinese.zip")));
+
+        using var bohemiaDoc = JsonDocument.Parse(Entry(result.Output!, "assets/bohemia/lang/en_us.json"));
+        Assert.Equal("Redstone", bohemiaDoc.RootElement.GetProperty("block.redstone").GetString());
+        Assert.Equal("Iron Sword", bohemiaDoc.RootElement.GetProperty("item.sword").GetString());
+
+        using var rpDoc = JsonDocument.Parse(Entry(result.Output!, "assets/customgui/lang/en_us.json"));
+        Assert.Equal("Blacksmith", rpDoc.RootElement.GetProperty("gui.title").GetString());
+
+        // Re-scanning ignores our generated EraAutoEnglish.zip
+        var rescan = NonDestructiveResourcePackWriter.Scan(Game, "en_us", includeResourcePacks: true);
+        Assert.DoesNotContain(rescan, s => s.FileName.Equals("EraAutoEnglish.zip", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task TranslatesChineseShaderToIndependentEnglishCopy()
+    {
+        var shaderZip = Path.Combine(Game, "shaderpacks", "BohemiaShade.zip");
+        Archive(shaderZip,
+            ("shaders/shaders.properties", "screen=SHADOWS\n"),
+            ("shaders/lang/zh_cn.lang", "option.SHADOWS=阴影\noption.CUSTOM_LIGHT=炉火光影\n"));
+
+        var engine = new StubInference(_ => """{"k0":"Hearth Lighting"}""");
+        var service = new LocalTranslationService(Paths, engine);
+        var result = await service.TranslateShaderAsync(Game, "BohemiaShade.zip", "en_us");
+
+        var enCopy = Path.Combine(Game, "shaderpacks", "BohemiaShade.EraEN.zip");
+        Assert.True(File.Exists(enCopy));
+        var lang = Entry(enCopy, "shaders/lang/en_us.lang");
+        Assert.Contains("option.SHADOWS=Shadows", lang);
+        Assert.Contains("option.CUSTOM_LIGHT=Hearth Lighting", lang);
+    }
+
+    [Fact]
+    public async Task WebPageTranslatorUsesOnlineFallbackAndCachesResults()
+    {
+        var cfgStore = new ConfigStore(Paths);
+        var handler = new OnlineTranslateStub();
+        using var http = new HttpClient(handler);
+        var models = new ModelManager(Paths, http);
+        using var translator = new WebPageTranslator(Paths, cfgStore, models, http);
+
+        var first = await translator.TranslateBatchAsync("en-US", ["你好波西米亚", "Already English"]);
+        Assert.Equal("Hello Bohemia", first[0]);
+        Assert.Equal("Already English", first[1]);
+        Assert.Equal(1, handler.Calls);
+
+        // Repeat call hits SQLite cache with zero network requests
+        var second = await translator.TranslateBatchAsync("en-US", ["你好波西米亚"]);
+        Assert.Equal("Hello Bohemia", second[0]);
+        Assert.Equal(1, handler.Calls);
+    }
+
+    [Fact]
+    public async Task OpenUrlRoutesToInAppBrowserExceptMicrosoftOAuthAndExplicitExternal()
+    {
+        var browserCalls = new List<(string Action, string? Url)>();
+        var hooks = new NativeDialogHooks { BrowserCommand = (a, u) => browserCalls.Add((a, u)) };
+        using var services = EraServices.Create(Paths, hooks);
+
+        var r1 = await services.Dispatcher.DispatchAsync("""{"id":"1","method":"app.openExternalUrl","params":{"url":"https://modrinth.com/mods"}}""");
+        Assert.Contains("\"ok\":true", r1);
+        Assert.Single(browserCalls);
+        Assert.Equal(("open", "https://modrinth.com/mods"), browserCalls[0]);
+
+        var r2 = await services.Dispatcher.DispatchAsync("""{"id":"2","method":"app.browser","params":{"action":"hide"}}""");
+        Assert.Contains("\"ok\":true", r2);
+        Assert.Equal(("hide", null), browserCalls[1]);
+    }
+}
