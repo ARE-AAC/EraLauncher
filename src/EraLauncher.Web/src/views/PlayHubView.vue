@@ -11,6 +11,7 @@ import { onMounted, ref, computed, watch } from 'vue'
 import { Play, FolderOpen, Share2, Download, User, ChevronRight, Globe, Newspaper, ExternalLink, Plus, Layers, Terminal, AlertTriangle, PackagePlus, Sparkles, Compass } from 'lucide-vue-next'
 import { useAppStore } from '../stores/appStore'
 import { bridge } from '../api/bridge'
+import { t, type MessageKey } from '../i18n'
 import SkinViewer3D from '../components/SkinViewer3D.vue'
 import EraSelect, { type SelectOptionGroup } from '../components/EraSelect.vue'
 
@@ -46,17 +47,12 @@ const failedImages = ref<Record<string, boolean>>({})
 const showLogs = ref(false)
 const tipIndex = ref(0)
 
-const mascotWhispers = [
-  '星光罗盘就绪，今天想去哪片大陆冒险？',
-  '加 Mod 时我会自动帮你把前置模组都补齐哦~',
-  '想和朋友联机？点上方「联机」用陶瓦一键开房！',
-  '游戏不小心闪退了？点右上角「崩溃诊断」立刻定位元凶。'
-]
+const mascotKeys: MessageKey[] = ['play.mascotTip0', 'play.mascotTip1', 'play.mascotTip2', 'play.mascotTip3']
 
 const currentWhisper = computed(() => {
-  if (store.isLaunching) return '正在为你点亮传送门，请稍等片刻...'
-  if (!store.activeInstance) return '可以导入已有整合包，或直接下载一个新版本开始游玩~'
-  return mascotWhispers[tipIndex.value % mascotWhispers.length]
+  if (store.isLaunching) return t('play.mascotLaunching')
+  if (!store.activeInstance) return t('play.mascotNoInstance')
+  return t(mascotKeys[tipIndex.value % mascotKeys.length])
 })
 
 const heroDimAlpha = computed(() => Math.min(0.9, Math.max(0.2, (store.config.heroDimStrength ?? 55) / 100)))
@@ -143,9 +139,9 @@ onMounted(async () => {
                 <User class="w-3.5 h-3.5 text-white" />
               </div>
               <div class="text-left leading-tight">
-                <div class="text-xs font-semibold">{{ store.activeAccount?.username || '点击登录' }}</div>
+                <div class="text-xs font-semibold">{{ store.activeAccount?.username || t('play.clickLogin') }}</div>
                 <div class="text-[10px] text-white/70">
-                  {{ store.activeAccount?.type === 'Microsoft' ? '微软正版' : store.activeAccount?.type === 'AuthlibInjector' ? '外置皮肤站' : '离线模式' }}
+                  {{ store.activeAccount?.type === 'Microsoft' ? t('play.accountMicrosoft') : store.activeAccount?.type === 'AuthlibInjector' ? t('play.accountAuthlib') : t('play.accountOffline') }}
                 </div>
               </div>
               <ChevronRight class="w-3.5 h-3.5 text-white/60" />
@@ -153,7 +149,7 @@ onMounted(async () => {
 
             <button v-if="updateHint" :disabled="checkingPack" @click="previewPack"
               class="rounded-full bg-indigo-400/25 border border-indigo-100/40 backdrop-blur-xl shadow-[0_0_22px_#a5b4fc55] px-4 py-2 text-xs font-semibold truncate hover:bg-indigo-400/40">
-              {{ checkingPack ? '正在计算差量…' : '整合包可更新 v'+updateHint.currentVersion+' → v'+updateHint.version }}
+              {{ checkingPack ? t('play.calculatingDelta') : t('play.packUpdateAvailable', { current: updateHint.currentVersion || '', next: updateHint.version }) }}
             </button>
             <PackPlanModal v-if="packPlan" :plan="packPlan" @close="packPlan = undefined" @updated="updateHint = undefined" />
             <!-- Interactive Original Mascot Companion Bubble -->
@@ -161,11 +157,11 @@ onMounted(async () => {
               v-if="store.config.showMascotGuide && !updateHint"
               @click="nextWhisper"
               class="hidden md:flex items-center gap-2 pl-1.5 pr-4 py-1 rounded-full bg-white/12 hover:bg-white/20 backdrop-blur-xl border border-white/18 transition group"
-              title="点我换一条小提示"
+              :title="t('play.mascotHint')"
             >
               <img
                 src="/brand/era-mascot.png"
-                alt="星光小猫向导"
+                alt=""
                 class="w-9 h-9 -my-1.5 object-contain drop-shadow-md shrink-0"
                 :class="store.config.enableAnimations ? 'animate-mascot-float' : ''"
               />
@@ -176,16 +172,16 @@ onMounted(async () => {
           <!-- Compact Hero Action Pills -->
           <div class="flex items-center gap-1.5 shrink-0">
             <button @click="emit('open-import')" class="h-8 px-3 rounded-full bg-white/12 hover:bg-white/22 backdrop-blur-md border border-white/18 text-[11px] font-medium flex items-center gap-1.5 transition">
-              <PackagePlus class="w-3.5 h-3.5" /> 导入
+              <PackagePlus class="w-3.5 h-3.5" /> {{ t('common.import') }}
             </button>
             <button @click="emit('open-export')" :disabled="!store.activeInstance" class="h-8 px-3 rounded-full bg-white/12 hover:bg-white/22 backdrop-blur-md border border-white/18 text-[11px] font-medium flex items-center gap-1.5 transition disabled:opacity-40">
-              <Share2 class="w-3.5 h-3.5" /> 导出
+              <Share2 class="w-3.5 h-3.5" /> {{ t('common.export') }}
             </button>
             <button @click="openInstanceFolder" :disabled="!store.activeInstance" class="h-8 px-3 rounded-full bg-white/12 hover:bg-white/22 backdrop-blur-md border border-white/18 text-[11px] font-medium flex items-center gap-1.5 transition disabled:opacity-40">
-              <FolderOpen class="w-3.5 h-3.5" /> 目录
+              <FolderOpen class="w-3.5 h-3.5" /> {{ t('common.folder') }}
             </button>
             <button @click="store.analyzeInstanceCrash()" :disabled="!store.activeInstance" class="h-8 px-3 rounded-full bg-white/12 hover:bg-white/22 backdrop-blur-md border border-white/18 text-[11px] font-medium flex items-center gap-1.5 transition disabled:opacity-40">
-              <AlertTriangle class="w-3.5 h-3.5 text-amber-300" /> 崩溃诊断
+              <AlertTriangle class="w-3.5 h-3.5 text-amber-300" /> {{ t('play.crashDiag') }}
             </button>
             <button @click="showLogs = !showLogs" class="h-8 px-3 rounded-full bg-white/12 hover:bg-white/22 backdrop-blur-md border border-white/18 text-[11px] font-medium flex items-center gap-1.5 transition">
               <Terminal class="w-3.5 h-3.5" /> {{ store.launchLogs.length }}
@@ -200,19 +196,19 @@ onMounted(async () => {
               <div class="flex items-center gap-2 flex-wrap">
                 <span class="px-3 py-1 rounded-full bg-indigo-400/28 border border-indigo-200/35 backdrop-blur-md text-[11px] font-semibold">
                   <template v-if="store.activeInstance">MC {{ store.activeInstance.mcVersion }} · {{ store.activeInstance.loaderType }} {{ store.activeInstance.loaderVersion || '' }}</template>
-                  <template v-else>现代轻量 · 全生态互通启动器</template>
+                  <template v-else>{{ t('play.badgeDefault') }}</template>
                 </span>
                 <span v-if="store.activeInstance" class="px-2.5 py-1 rounded-full bg-white/12 border border-white/15 backdrop-blur-md text-[11px] text-white/85">
-                  {{ store.activeInstance.modCount }} Mod · {{ store.activeInstance.shaderCount }} 光影 · {{ (store.activeInstance.memoryMb / 1024).toFixed(1) }}G 内存
+                  {{ t('play.instanceStats', { mods: store.activeInstance.modCount, shaders: store.activeInstance.shaderCount, memory: (store.activeInstance.memoryMb / 1024).toFixed(1) }) }}
                 </span>
               </div>
 
               <h1 class="text-[32px] font-extrabold tracking-tight leading-tight drop-shadow-sm truncate">
-                {{ store.activeInstance ? store.activeInstance.name : '开启你的方块纪元' }}
+                {{ store.activeInstance ? store.activeInstance.name : t('play.heroTitleDefault') }}
               </h1>
 
               <p class="text-xs text-white/80 max-w-xl leading-relaxed">
-                {{ store.activeInstance?.theme?.tagline || '支持 100+ 官方版本、国内高速镜像加速、Mod 自动补前置、陶瓦 P2P 联机与跨启动器通用整合包导入导出。' }}
+                {{ store.activeInstance?.theme?.tagline || t('play.heroTaglineDefault') }}
               </p>
             </div>
 
@@ -246,26 +242,26 @@ onMounted(async () => {
                   class="btn-primary h-11 px-8 text-sm flex items-center gap-2"
                 >
                   <Play class="w-4 h-4 fill-current" />
-                  <span>{{ store.isLaunching ? '正在启动...' : '启动游戏' }}</span>
+                  <span>{{ store.isLaunching ? t('play.launching') : t('play.launchGame') }}</span>
                 </button>
 
                 <button
                   @click="store.openDownloadChannel('mod')"
                   class="h-11 px-4 rounded-full bg-white/14 hover:bg-white/24 backdrop-blur-md border border-white/20 text-xs font-semibold flex items-center gap-1.5 transition"
                 >
-                  <Download class="w-3.5 h-3.5" /> 添加 Mod
+                  <Download class="w-3.5 h-3.5" /> {{ t('play.addMod') }}
                 </button>
               </template>
 
               <template v-else>
                 <button @click="emit('open-import')" class="btn-primary h-11 px-6 text-xs flex items-center gap-2">
-                  <Plus class="w-4 h-4" /> 导入 / 纳管整合包
+                  <Plus class="w-4 h-4" /> {{ t('play.importOrAdopt') }}
                 </button>
                 <button @click="store.openDownloadChannel('vanilla')" class="h-11 px-5 rounded-full bg-white/15 hover:bg-white/25 backdrop-blur-md border border-white/20 text-xs font-semibold flex items-center gap-1.5 transition">
-                  <Download class="w-4 h-4" /> 下载原版游戏
+                  <Download class="w-4 h-4" /> {{ t('play.downloadVanilla') }}
                 </button>
                 <button @click="store.openDownloadChannel('modpack')" class="h-11 px-5 rounded-full bg-white/12 hover:bg-white/22 backdrop-blur-md border border-white/18 text-xs font-medium flex items-center gap-1.5 transition">
-                  <Compass class="w-4 h-4" /> 浏览在线整合包
+                  <Compass class="w-4 h-4" /> {{ t('play.browseModpacks') }}
                 </button>
               </template>
             </div>
@@ -281,16 +277,16 @@ onMounted(async () => {
       <!-- Optional Live Console -->
       <div v-if="showLogs" class="surface-card p-4 space-y-2.5">
         <div class="flex items-center justify-between text-xs">
-          <span class="font-semibold">实时运行输出</span>
+          <span class="font-semibold">{{ t('play.liveLogs') }}</span>
           <button @click="store.analyzeInstanceCrash()" class="text-xs font-medium hover:underline" style="color: var(--accent);">
-            打开崩溃诊断与报告导出
+            {{ t('play.openCrashExport') }}
           </button>
         </div>
         <div
           class="rounded-2xl p-3 max-h-40 overflow-y-auto font-mono text-[11px] space-y-0.5 border"
           style="background: var(--bg-subtle); border-color: var(--border-subtle); color: var(--text-secondary);"
         >
-          <div v-if="store.launchLogs.length === 0" style="color: var(--text-muted);">尚未产生运行日志。</div>
+          <div v-if="store.launchLogs.length === 0" style="color: var(--text-muted);">{{ t('play.noLogsYet') }}</div>
           <div v-for="(line, i) in store.launchLogs.slice(-60)" :key="i" class="truncate">{{ line }}</div>
         </div>
       </div>
@@ -302,15 +298,15 @@ onMounted(async () => {
           <div class="flex items-center justify-between">
             <div class="font-semibold text-sm flex items-center gap-2">
               <Newspaper class="w-4 h-4" style="color: var(--accent);" />
-              <span>Minecraft 社区精选</span>
+              <span>{{ t('play.communityNews') }}</span>
             </div>
             <button @click="store.nav = 'news'" class="text-xs font-medium hover:underline" style="color: var(--accent);">
-              更多动态 →
+              {{ t('play.moreNews') }}
             </button>
           </div>
 
           <div v-if="recentNews.length === 0" class="text-xs py-8 text-center" style="color: var(--text-muted);">
-            正在同步 Mojang 官方新闻与 Modrinth 热门更新...
+            {{ t('play.loadingNews') }}
           </div>
 
           <div v-else class="grid grid-cols-2 gap-3">
@@ -354,10 +350,10 @@ onMounted(async () => {
             <div class="flex items-center justify-between">
               <div class="font-semibold text-sm flex items-center gap-2">
                 <Layers class="w-4 h-4" style="color: var(--accent);" />
-                <span>我的世界实例</span>
+                <span>{{ t('play.myInstances') }}</span>
               </div>
               <button @click="store.nav = 'instances'" class="text-xs font-medium hover:underline" style="color: var(--accent);">
-                全部 ({{ store.instances.length }})
+                {{ t('play.allCount', { count: store.instances.length }) }}
               </button>
             </div>
 
@@ -386,8 +382,8 @@ onMounted(async () => {
               style="background: var(--bg-subtle); border-color: var(--border-strong);"
             >
               <div>
-                <div class="text-xs font-semibold">选择本机已有整合包目录（零拷贝纳管）</div>
-                <div class="text-[11px] mt-0.5" style="color: var(--text-muted);">直接识别 PCL2 / HMCL / .minecraft 目录，不重复占硬盘</div>
+                <div class="text-xs font-semibold">{{ t('play.adoptLocalTitle') }}</div>
+                <div class="text-[11px] mt-0.5" style="color: var(--text-muted);">{{ t('play.adoptLocalDesc') }}</div>
               </div>
               <FolderOpen class="w-4 h-4 shrink-0" style="color: var(--accent);" />
             </button>
@@ -404,8 +400,8 @@ onMounted(async () => {
                 <Globe class="w-4 h-4" />
               </div>
               <div class="min-w-0">
-                <div class="text-xs font-semibold truncate">陶瓦联机</div>
-                <div class="text-[10.5px] truncate" style="color: var(--text-muted);">P2P 开房入房</div>
+                <div class="text-xs font-semibold truncate">{{ t('play.terracottaTitle') }}</div>
+                <div class="text-[10.5px] truncate" style="color: var(--text-muted);">{{ t('play.terracottaDesc') }}</div>
               </div>
             </button>
 
@@ -418,8 +414,8 @@ onMounted(async () => {
                 <Sparkles class="w-4 h-4" />
               </div>
               <div class="min-w-0">
-                <div class="text-xs font-semibold truncate">3D 皮肤库</div>
-                <div class="text-[10.5px] truncate" style="color: var(--text-muted);">LittleSkin 海量</div>
+                <div class="text-xs font-semibold truncate">{{ t('play.skinLibraryTitle') }}</div>
+                <div class="text-[10.5px] truncate" style="color: var(--text-muted);">{{ t('play.skinLibraryDesc') }}</div>
               </div>
             </button>
           </div>

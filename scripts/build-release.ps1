@@ -4,10 +4,10 @@ $webDir = Join-Path $root "src\EraLauncher.Web"
 $hostProj = Join-Path $root "src\EraLauncher.Host\EraLauncher.Host.csproj"
 $outRoot = Join-Path $root "publish"
 
-$version = "0.6.7"
+$version = "0.7.0"
 $tag = "v$version"
 $repo = "ARE-AAC/EraLauncher"
-$label = "M5.7"
+$label = "M6.0"
 
 Write-Host "[1/5] Building Vue 3 frontend..."
 Push-Location $webDir
@@ -35,28 +35,68 @@ if ($LASTEXITCODE -ne 0) { throw "Portable dotnet publish failed with exit code 
 Copy-Item -Recurse -Force $distWeb (Join-Path $portDir "web")
 Set-Content -Path (Join-Path $portDir "portable.flag") -Value "1" -Encoding ASCII
 
-Write-Host "[4/5] Packaging release ZIPs..."
+Write-Host "[4/5] Packaging release ZIPs (Lite + Portable + PortablePatch)..."
 $liteZipName = "EraLauncher-$label-Lite-win-x64.zip"
 $portZipName = "EraLauncher-$label-Portable-win-x64.zip"
+$patchZipName = "EraLauncher-$label-PortablePatch-win-x64.zip"
 $liteZip = Join-Path $outRoot $liteZipName
 $portZip = Join-Path $outRoot $portZipName
+$patchZip = Join-Path $outRoot $patchZipName
 if (Test-Path $liteZip) { Remove-Item -Force $liteZip }
 if (Test-Path $portZip) { Remove-Item -Force $portZip }
+if (Test-Path $patchZip) { Remove-Item -Force $patchZip }
+
+$patchDir = Join-Path $outRoot "EraLauncher-$label-PortablePatch-win-x64"
+if (Test-Path $patchDir) { Remove-Item -Recurse -Force $patchDir }
+New-Item -ItemType Directory -Path $patchDir -Force | Out-Null
+
+$runtimeVersion = $null
+$runtimeFiles = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+$depsPath = Join-Path $portDir "EraLauncher.deps.json"
+if (Test-Path $depsPath) {
+    $deps = Get-Content -Path $depsPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    foreach ($tfmProp in $deps.targets.PSObject.Properties) {
+        if ($null -eq $tfmProp.Value) { continue }
+        foreach ($pkgProp in $tfmProp.Value.PSObject.Properties) {
+            if ($pkgProp.Name -like "runtimepack.Microsoft.NETCore.App.Runtime.win-x64/*") {
+                $runtimeVersion = $pkgProp.Name.Split('/')[1]
+            }
+            if ($pkgProp.Name -like "runtimepack.Microsoft.NETCore.App.Runtime.win-x64/*" -or
+                $pkgProp.Name -like "runtimepack.Microsoft.WindowsDesktop.App.Runtime.win-x64/*") {
+                if ($pkgProp.Value.runtime) {
+                    foreach ($f in $pkgProp.Value.runtime.PSObject.Properties) { [void]$runtimeFiles.Add([System.IO.Path]::GetFileName($f.Name)) }
+                }
+                if ($pkgProp.Value.native) {
+                    foreach ($f in $pkgProp.Value.native.PSObject.Properties) { [void]$runtimeFiles.Add([System.IO.Path]::GetFileName($f.Name)) }
+                }
+            }
+        }
+    }
+}
+Get-ChildItem -Path $portDir -Force | ForEach-Object {
+    if ($_.Name -ieq "portable.flag") { return }
+    if (-not $_.PSIsContainer -and $runtimeFiles.Contains($_.Name)) { return }
+    Copy-Item -Recurse -Force $_.FullName (Join-Path $patchDir $_.Name)
+}
+
 Compress-Archive -Path "$liteDir\*" -DestinationPath $liteZip -CompressionLevel Optimal
 Compress-Archive -Path "$portDir\*" -DestinationPath $portZip -CompressionLevel Optimal
+Compress-Archive -Path "$patchDir\*" -DestinationPath $patchZip -CompressionLevel Optimal
 
 Write-Host "[5/5] Generating latest.json update manifest with SHA-256 checksums..."
 $liteHash = (Get-FileHash $liteZip -Algorithm SHA256).Hash
 $portHash = (Get-FileHash $portZip -Algorithm SHA256).Hash
+$patchHash = (Get-FileHash $patchZip -Algorithm SHA256).Hash
 $liteSize = (Get-Item $liteZip).Length
 $portSize = (Get-Item $portZip).Length
+$patchSize = (Get-Item $patchZip).Length
 
 $manifestObj = [ordered]@{
     version = $version
     tag = $tag
     publishedAt = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
     releaseUrl = "https://github.com/$repo/releases/tag/$tag"
-    notes = "浮星启动器 v$version ($label)`n- 正式品牌升级为「浮星启动器 · StarEra Launcher」，全链路无损兼容升级。`n- 光影中文同步至独立 EraZH 副本（支持多光影永久保留）；在线地图默认直连 6,800+ 实时库并新增全下载频道自定义跳页。"
+    notes = "浮星启动器 v$version ($label)`n- 新增全界面多语言支持（简体中文 / 繁體中文 / English），顶栏一键实时切换并持久化保存。`n- 全面提速自动更新：新增 5 节点 EdgeOne/CDN 国内高速镜像自动容灾 + 6 线程分片并发下载 + 绿色便携版增量热更包（约 4 MB 替代 70 MB 全量包，提速数十倍）。`n- 修复皮肤下载分页体验：支持滑动可点页码窗、+5/+10 快捷跨页、精准跳页防竞态与空页一键返回。"
     lite = [ordered]@{
         url = "https://github.com/$repo/releases/download/$tag/$liteZipName"
         sha256 = $liteHash
@@ -67,8 +107,14 @@ $manifestObj = [ordered]@{
         sha256 = $portHash
         sizeBytes = $portSize
     }
+    portablePatch = [ordered]@{
+        url = "https://github.com/$repo/releases/download/$tag/$patchZipName"
+        sha256 = $patchHash
+        sizeBytes = $patchSize
+        runtimeVersion = $runtimeVersion
+    }
 }
 $manifestPath = Join-Path $outRoot "latest.json"
 $manifestObj | ConvertTo-Json -Depth 4 | Set-Content -Path $manifestPath -Encoding UTF8
 
-Get-Item $liteZip, $portZip, $manifestPath | Select-Object Name, @{N='SizeMB';E={[math]::Round($_.Length/1MB,2)}} | Format-Table -AutoSize
+Get-Item $liteZip, $portZip, $patchZip, $manifestPath | Select-Object Name, @{N='SizeMB';E={[math]::Round($_.Length/1MB,2)}} | Format-Table -AutoSize

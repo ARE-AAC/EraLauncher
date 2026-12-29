@@ -22,6 +22,8 @@ internal sealed class SkinGallery(HttpClient _http)
         var safeSort = sort.Equals("time", StringComparison.OrdinalIgnoreCase) ? "time" : "likes";
         var safeFilter = filter.Equals("cape", StringComparison.OrdinalIgnoreCase) ? "cape" : "skin";
         var hasMore = false;
+        int? totalPages = null;
+        int? totalCount = null;
 
         // Live LittleSkin public skin library API (20 rich Chinese community skins/page + 3D preview + raw PNG)
         try
@@ -29,7 +31,7 @@ internal sealed class SkinGallery(HttpClient _http)
             var kw = Uri.EscapeDataString((query ?? "").Trim());
             var url = $"https://littleskin.cn/skinlib/list?filter={safeFilter}&sort={safeSort}&page={safePage}&keyword={kw}";
             using var req = new HttpRequestMessage(HttpMethod.Get, url);
-            req.Headers.UserAgent.ParseAdd("EraLauncher/0.2.0 (https://github.com/era-launcher)");
+            req.Headers.UserAgent.ParseAdd($"StarEraLauncher/{Updates.UpdateService.CurrentVersion}");
             req.Headers.Accept.ParseAdd("application/json");
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             cts.CancelAfter(TimeSpan.FromSeconds(8));
@@ -38,7 +40,8 @@ internal sealed class SkinGallery(HttpClient _http)
             if (resp.IsSuccessStatusCode)
             {
                 using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync(cts.Token));
-                if (doc.RootElement.TryGetProperty("data", out var arr) && arr.ValueKind == JsonValueKind.Array)
+                var root = doc.RootElement;
+                if (root.TryGetProperty("data", out var arr) && arr.ValueKind == JsonValueKind.Array)
                 {
                     foreach (var el in arr.EnumerateArray())
                     {
@@ -51,7 +54,6 @@ internal sealed class SkinGallery(HttpClient _http)
                             : "LittleSkin 社区";
                         var isHd = el.TryGetProperty("hd", out var hdEl) && hdEl.ValueKind == JsonValueKind.True;
 
-                        // Skip HD skins that exceed 64x64 standard when browsing regular skins unless tagged
                         var isSlim = type.Equals("alex", StringComparison.OrdinalIgnoreCase);
                         var tags = new List<string> { isSlim ? "Alex 细臂" : "Steve 粗臂" };
                         if (isHd) tags.Add("高清皮肤");
@@ -71,19 +73,28 @@ internal sealed class SkinGallery(HttpClient _http)
                             Tags = tags
                         });
                     }
-                    hasMore = items.Count >= 16;
+                    if (root.TryGetProperty("last_page", out var lpEl) && lpEl.TryGetInt32(out var lp) && lp > 0)
+                        totalPages = lp;
+                    if (root.TryGetProperty("total", out var totEl) && totEl.TryGetInt32(out var tot) && tot >= 0)
+                        totalCount = tot;
+                    if (root.TryGetProperty("next_page_url", out var nextEl))
+                        hasMore = nextEl.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(nextEl.GetString());
+                    else if (totalPages.HasValue)
+                        hasMore = safePage < totalPages.Value;
+                    else
+                        hasMore = items.Count >= 16;
                 }
             }
         }
         catch { }
 
-        // Secondary fallback: MineSkin v2 live public gallery if LittleSkin is unreachable
-        if (items.Count == 0 && string.IsNullOrWhiteSpace(query))
+        // Secondary fallback: MineSkin v2 live public gallery if LittleSkin is unreachable on page 1
+        if (items.Count == 0 && safePage == 1 && string.IsNullOrWhiteSpace(query))
         {
             try
             {
                 using var req = new HttpRequestMessage(HttpMethod.Get, "https://api.mineskin.org/v2/skins?size=20");
-                req.Headers.UserAgent.ParseAdd("EraLauncher/0.2.0");
+                req.Headers.UserAgent.ParseAdd($"StarEraLauncher/{Updates.UpdateService.CurrentVersion}");
                 using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 cts.CancelAfter(TimeSpan.FromSeconds(6));
                 using var resp = await _http.SendAsync(req, cts.Token);
@@ -122,7 +133,7 @@ internal sealed class SkinGallery(HttpClient _http)
             catch { }
         }
 
-        return new SkinGalleryPage(safePage, hasMore, items);
+        return new SkinGalleryPage(safePage, hasMore, items, totalPages, totalCount);
     }
 
 }

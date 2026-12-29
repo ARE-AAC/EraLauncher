@@ -159,4 +159,65 @@ public sealed class SkinServiceTests : IDisposable
         Assert.Contains(feed.Items, i => i.Category == "official" && i.Title.Contains("1.21.5"));
         Assert.NotEmpty(feed.SourceWarnings); // Modrinth timeout captured softly
     }
+
+    private sealed class SkinGalleryStubHandler : HttpMessageHandler
+    {
+        public string? LastUrl { get; private set; }
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            LastUrl = request.RequestUri?.ToString();
+            var isPage5 = LastUrl?.Contains("page=5", StringComparison.Ordinal) == true;
+            var json = isPage5
+                ? """
+                  {
+                    "current_page": 5,
+                    "last_page": 12,
+                    "total": 240,
+                    "next_page_url": "https://littleskin.cn/skinlib/list?page=6",
+                    "data": [
+                      { "tid": 9001, "name": "Bohemia Knight", "type": "alex", "likes": 42, "nickname": "Henry", "hd": false }
+                    ]
+                  }
+                  """
+                : """
+                  {
+                    "current_page": 12,
+                    "last_page": 12,
+                    "total": 240,
+                    "next_page_url": null,
+                    "data": [
+                      { "tid": 9002, "name": "Last Skin", "type": "steve", "likes": 10, "nickname": "Hans", "hd": false }
+                    ]
+                  }
+                  """;
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(json, Encoding.UTF8, "application/json")
+            });
+        }
+    }
+
+    [Fact]
+    public async Task ListFeaturedSkins_ParsesPaginationMetadataAndNextPageUrl()
+    {
+        File.WriteAllText(Path.Combine(_tempDir, "portable.flag"), "1");
+        var paths = AppPaths.Resolve(_tempDir, _tempDir, false);
+        var accStore = new AccountStore(paths);
+        var handler = new SkinGalleryStubHandler();
+        using var http = new HttpClient(handler);
+        var svc = new SkinService(paths, accStore, http);
+
+        var p5 = await svc.ListFeaturedSkinsAsync(query: "knight", page: 5);
+        Assert.Contains("page=5", handler.LastUrl);
+        Assert.Equal(5, p5.Page);
+        Assert.True(p5.HasMore);
+        Assert.Equal(12, p5.TotalPages);
+        Assert.Equal(240, p5.TotalCount);
+        Assert.Single(p5.Items);
+        Assert.Equal("slim", p5.Items[0].Model);
+
+        var p12 = await svc.ListFeaturedSkinsAsync(query: "knight", page: 12);
+        Assert.Equal(12, p12.Page);
+        Assert.False(p12.HasMore);
+    }
 }

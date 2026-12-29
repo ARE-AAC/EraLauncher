@@ -11,8 +11,8 @@ namespace EraLauncher.Core.Tests.M5;
 public sealed class RefactorRegressionTests : PackFixture
 {
     [Theory]
-    [InlineData("https://github.com/sample/repo", "balanced", 2)]
-    [InlineData("https://raw.githubusercontent.com/sample/repo/main/pack.json", "bmclapi", 2)]
+    [InlineData("https://github.com/sample/repo", "balanced", 6)]
+    [InlineData("https://raw.githubusercontent.com/sample/repo/main/pack.json", "bmclapi", 6)]
     [InlineData("https://github.com/sample/repo", "official", 1)]
     [InlineData("https://github.com.example.org/sample/repo", "balanced", 1)]
     [InlineData("https://piston-meta.mojang.com/mc/game/version_manifest_v2.json", "bmclapi", 2)]
@@ -74,9 +74,11 @@ public sealed class RefactorRegressionTests : PackFixture
     {
         File.WriteAllText(Paths.ConfigFile, """{"mirrorSource":"official","activeAccountId":"A","activeInstanceId":"B","defaultMemoryMb":6144}""");
         var cfg = await Config.LoadAsync();
+        Assert.Equal("zh-CN", cfg.UiLanguage);
         Assert.EndsWith("/catalog/featured-maps.json", cfg.FeaturedMapsUrl);
-        await Config.SaveAsync(cfg with { FeaturedMapsUrl = "" });
+        await Config.SaveAsync(cfg with { FeaturedMapsUrl = "", UiLanguage = "en-US" });
         var saved = await Config.LoadAsync();
+        Assert.Equal("en-US", saved.UiLanguage);
         Assert.Equal("A", saved.ActiveAccountId);
         Assert.Equal("B", saved.ActiveInstanceId);
         Assert.Equal(6144, saved.DefaultMemoryMb);
@@ -102,7 +104,7 @@ public sealed class RefactorRegressionTests : PackFixture
         Assert.Equal("7", doc.RootElement.GetProperty("id").GetString());
         Assert.Contains("unknown", doc.RootElement.GetProperty("error").GetString());
         Assert.Equal(-32601, doc.RootElement.GetProperty("code").GetInt32());
-        Assert.Equal("0.6.7", UpdateService.CurrentVersion);
+        Assert.Equal("0.7.0", UpdateService.CurrentVersion);
     }
 
     [Fact]

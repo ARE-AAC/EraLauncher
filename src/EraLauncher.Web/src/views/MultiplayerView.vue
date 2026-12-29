@@ -12,6 +12,7 @@ import { ref, onMounted, onBeforeUnmount, computed } from 'vue'
 import { Download, Radio, LogIn, Copy, Check, RefreshCw, Play, Users, RotateCcw, AlertCircle, ExternalLink, Power } from 'lucide-vue-next'
 import { bridge } from '../api/bridge'
 import { useAppStore } from '../stores/appStore'
+import { t } from '../i18n'
 
 const store = useAppStore()
 const status = ref<ServerStatus>(lastKnownStatus ?? {
@@ -31,17 +32,17 @@ const isInRoom = computed(() =>
 )
 
 const stateLabel = computed(() => {
-  if (!statusChecked.value) return '检测中...'
+  if (!statusChecked.value) return t('multiplayer.stateChecking')
   switch (status.value.state) {
-    case 'stopped': return status.value.binaryInstalled ? '核心就绪' : '需下载核心'
-    case 'waiting': return '待机就绪'
-    case 'host-scanning': return '正在扫描局域网世界...'
-    case 'host-starting': return '正在创建 P2P 房间...'
-    case 'host-ok': return '房间已开放 · 等待好友加入'
-    case 'guest-connecting': return '正在连接房主节点...'
-    case 'guest-starting': return `建立 P2P 通道 (${status.value.difficulty || '评估中'})`
-    case 'guest-ok': return '已加入房间 · 可一键直连'
-    case 'exception': return '联机异常'
+    case 'stopped': return status.value.binaryInstalled ? t('multiplayer.stateReady') : t('multiplayer.stateNeedCore')
+    case 'waiting': return t('multiplayer.stateWaiting')
+    case 'host-scanning': return t('multiplayer.stateScanning')
+    case 'host-starting': return t('multiplayer.stateHostStarting')
+    case 'host-ok': return t('multiplayer.stateHostOk')
+    case 'guest-connecting': return t('multiplayer.stateGuestConnecting')
+    case 'guest-starting': return t('multiplayer.stateGuestStarting', { difficulty: status.value.difficulty || '...' })
+    case 'guest-ok': return t('multiplayer.stateGuestOk')
+    case 'exception': return t('multiplayer.stateException')
     default: return status.value.state
   }
 })
@@ -175,21 +176,21 @@ onBeforeUnmount(() => {
           />
           <div>
             <div class="flex items-center gap-2">
-              <h2 class="font-bold text-base">陶瓦 P2P 联机（Terracotta）</h2>
+              <h2 class="font-bold text-base">{{ t('multiplayer.title') }}</h2>
               <span class="tag-badge font-semibold" style="background: var(--bg-active); color: var(--accent);">{{ stateLabel }}</span>
             </div>
             <p class="text-xs mt-1" style="color: var(--text-muted);">
-              基于 EasyTier 开源点对点组网，免内网穿透、零费用、与最新版 HMCL / PCL-CE 跨启动器互通。
+              {{ t('multiplayer.subtitle') }}
             </p>
           </div>
         </div>
 
         <div class="flex items-center gap-2 shrink-0">
           <button v-if="status.daemonRunning" @click="shutdownCore" class="btn-secondary px-3.5 py-2 text-xs flex items-center gap-1.5">
-            <Power class="w-3.5 h-3.5" /> 停止服务
+            <Power class="w-3.5 h-3.5" /> {{ t('multiplayer.stopService') }}
           </button>
           <button @click="refreshStatus" class="btn-secondary px-3.5 py-2 text-xs flex items-center gap-1.5">
-            <RefreshCw class="w-3.5 h-3.5" /> 刷新
+            <RefreshCw class="w-3.5 h-3.5" /> {{ t('common.refresh') }}
           </button>
         </div>
       </div>
@@ -197,7 +198,7 @@ onBeforeUnmount(() => {
       <!-- Checking State (prevents flash of "need download" on launch) -->
       <div v-if="!statusChecked" class="surface-card p-10 text-center space-y-3">
         <RefreshCw class="w-6 h-6 mx-auto animate-spin" style="color: var(--accent);" />
-        <div class="text-sm font-semibold">正在检测本机陶瓦联机核心…</div>
+        <div class="text-sm font-semibold">{{ t('multiplayer.checking') }}</div>
       </div>
 
       <!-- Not Installed State -->
@@ -206,14 +207,14 @@ onBeforeUnmount(() => {
           <Download class="w-6 h-6" />
         </div>
         <div class="space-y-1.5 max-w-md mx-auto">
-          <div class="font-bold text-base">首次使用需下载官方陶瓦联机核心（约 7.8 MB）</div>
+          <div class="font-bold text-base">{{ t('multiplayer.needInstallTitle') }}</div>
           <p class="text-xs leading-relaxed" style="color: var(--text-muted);">
-            将自动从 GitHub Releases（含国内高速镜像回退）下载未经修改的官方 <code>terracotta-0.4.2-windows-x86_64</code> 独立二进制，保存在 <code>data/runtime</code> 数据目录中，后续启动与更新均永久复用、无需再次下载。
+            {{ t('multiplayer.needInstallDesc') }}
           </p>
         </div>
         <button @click="installCore" :disabled="busy" class="btn-primary px-7 py-2.5 text-xs inline-flex items-center gap-2">
           <Download class="w-4 h-4" />
-          <span>{{ busy ? '正在下载并解压...' : '一键下载并启用陶瓦联机' }}</span>
+          <span>{{ busy ? t('multiplayer.downloading') : t('multiplayer.installBtn') }}</span>
         </button>
       </div>
 
@@ -221,62 +222,62 @@ onBeforeUnmount(() => {
       <div v-else-if="isInRoom" class="surface-card p-6 space-y-5">
         <div class="flex items-center justify-between border-b pb-4" style="border-color: var(--border-subtle);">
           <div>
-            <div class="text-xs font-medium" style="color: var(--text-muted);">当前联机状态</div>
+            <div class="text-xs font-medium" style="color: var(--text-muted);">{{ t('multiplayer.currentStatus') }}</div>
             <div class="text-lg font-bold mt-0.5">{{ stateLabel }}</div>
           </div>
           <button @click="leaveRoom" :disabled="busy" class="btn-secondary px-4 py-2 text-xs flex items-center gap-1.5">
-            <RotateCcw class="w-3.5 h-3.5" /> 退出房间
+            <RotateCcw class="w-3.5 h-3.5" /> {{ t('multiplayer.leaveRoom') }}
           </button>
         </div>
 
         <div v-if="status.state === 'exception'" class="p-4 rounded-2xl border flex items-start gap-3" style="background: rgba(239,68,68,0.08); border-color: rgba(239,68,68,0.3);">
           <AlertCircle class="w-5 h-5 text-rose-500 shrink-0 mt-0.5" />
           <div class="text-xs space-y-1">
-            <div class="font-semibold text-rose-600">联机连接遇到问题</div>
+            <div class="font-semibold text-rose-600">{{ t('multiplayer.errorTitle') }}</div>
             <div style="color: var(--text-secondary);">{{ status.exceptionMessage }}</div>
           </div>
         </div>
 
         <div v-if="status.state === 'host-scanning'" class="p-4 rounded-2xl border text-xs space-y-1.5" style="background: var(--bg-subtle); border-color: var(--border-subtle);">
-          <div class="font-semibold">接下来只需 3 步：</div>
-          <div style="color: var(--text-secondary);">1. 启动你的 Minecraft 游戏并进入想联机的单人存档；</div>
-          <div style="color: var(--text-secondary);">2. 按 ESC → 点击「对局域网开放 (Open to LAN)」→ 确认开放；</div>
-          <div style="color: var(--text-secondary);">3. 陶瓦会自动扫描到端口并在几秒内生成邀请码！</div>
+          <div class="font-semibold">{{ t('multiplayer.hostStepsTitle') }}</div>
+          <div style="color: var(--text-secondary);">{{ t('multiplayer.hostStep1') }}</div>
+          <div style="color: var(--text-secondary);">{{ t('multiplayer.hostStep2') }}</div>
+          <div style="color: var(--text-secondary);">{{ t('multiplayer.hostStep3') }}</div>
         </div>
 
         <div v-if="status.roomCode" class="p-5 rounded-2xl border flex items-center justify-between gap-4" style="background: var(--bg-subtle); border-color: var(--border-strong);">
           <div>
-            <div class="text-[11px]" style="color: var(--text-muted);">房间邀请码（发给好友粘贴即可加入）</div>
+            <div class="text-[11px]" style="color: var(--text-muted);">{{ t('multiplayer.roomCodeLabel') }}</div>
             <div class="text-2xl font-mono font-bold tracking-wider mt-1 select-text" style="color: var(--accent);">{{ status.roomCode }}</div>
           </div>
           <button @click="copyText(status.roomCode)" class="btn-primary px-5 py-2.5 text-xs flex items-center gap-1.5">
             <Check v-if="copied" class="w-4 h-4" />
             <Copy v-else class="w-4 h-4" />
-            <span>{{ copied ? '已复制' : '复制邀请码' }}</span>
+            <span>{{ copied ? t('common.copied') : t('multiplayer.copyCode') }}</span>
           </button>
         </div>
 
         <div v-if="status.state === 'guest-ok' && status.guestJoinUrl" class="p-5 rounded-2xl border flex items-center justify-between gap-4" style="background: rgba(16,185,129,0.09); border-color: rgba(16,185,129,0.32);">
           <div>
-            <div class="text-[11px] font-semibold text-emerald-600">通道已打通！可直接进服或复制地址：</div>
+            <div class="text-[11px] font-semibold text-emerald-600">{{ t('multiplayer.tunnelReady') }}</div>
             <div class="text-lg font-mono font-bold mt-0.5 select-text">{{ status.guestJoinUrl }}</div>
           </div>
           <div class="flex items-center gap-2">
-            <button @click="copyText(status.guestJoinUrl)" class="btn-secondary px-4 py-2 text-xs">复制地址</button>
+            <button @click="copyText(status.guestJoinUrl)" class="btn-secondary px-4 py-2 text-xs">{{ t('multiplayer.copyAddress') }}</button>
             <button @click="launchDirectToRoom" class="btn-primary px-5 py-2 text-xs flex items-center gap-1.5">
-              <Play class="w-3.5 h-3.5 fill-current" /> 一键启动并直连
+              <Play class="w-3.5 h-3.5 fill-current" /> {{ t('multiplayer.launchDirect') }}
             </button>
           </div>
         </div>
 
         <div v-if="status.profiles?.length" class="space-y-2.5">
           <div class="text-xs font-semibold flex items-center gap-1.5" style="color: var(--text-muted);">
-            <Users class="w-3.5 h-3.5" /> 房间成员（{{ status.profiles.length }}）
+            <Users class="w-3.5 h-3.5" /> {{ t('multiplayer.members', { count: status.profiles.length }) }}
           </div>
           <div class="grid grid-cols-3 gap-2.5">
             <div v-for="p in status.profiles" :key="p.machineId" class="px-3.5 py-2.5 rounded-2xl border flex items-center justify-between" style="background: var(--bg-subtle); border-color: var(--border-subtle);">
               <span class="text-xs font-semibold truncate">{{ p.name }}</span>
-              <span class="tag-badge">{{ p.kind === 'HOST' ? '房主' : p.kind === 'LOCAL' ? '本机' : '好友' }}</span>
+              <span class="tag-badge">{{ p.kind === 'HOST' ? t('multiplayer.roleHost') : p.kind === 'LOCAL' ? t('multiplayer.roleLocal') : t('multiplayer.roleGuest') }}</span>
             </div>
           </div>
         </div>
@@ -289,13 +290,13 @@ onBeforeUnmount(() => {
             <div class="w-11 h-11 rounded-2xl flex items-center justify-center" style="background: var(--accent-soft); color: var(--accent);">
               <Radio class="w-5 h-5" />
             </div>
-            <h3 class="font-bold text-base">我要开房（作为房主）</h3>
+            <h3 class="font-bold text-base">{{ t('multiplayer.hostCardTitle') }}</h3>
             <p class="text-xs leading-relaxed" style="color: var(--text-muted);">
-              开启后在游戏存档内点击「对局域网开放」，陶瓦将自动探测端口并生成 P2P 邀请码，好友无需装虚拟网卡软件即可加入。
+              {{ t('multiplayer.hostCardDesc') }}
             </p>
           </div>
           <button @click="createHostRoom" :disabled="busy" class="btn-primary w-full py-2.5 text-xs">
-            {{ busy ? '正在启动陶瓦服务...' : '创建联机房间' }}
+            {{ busy ? t('multiplayer.startingService') : t('multiplayer.createRoom') }}
           </button>
         </div>
 
@@ -304,19 +305,19 @@ onBeforeUnmount(() => {
             <div class="w-11 h-11 rounded-2xl flex items-center justify-center bg-emerald-500/14 text-emerald-500">
               <LogIn class="w-5 h-5" />
             </div>
-            <h3 class="font-bold text-base">加入好友房间（作为访客）</h3>
+            <h3 class="font-bold text-base">{{ t('multiplayer.guestCardTitle') }}</h3>
             <p class="text-xs leading-relaxed" style="color: var(--text-muted);">
-              粘贴好友发来的陶瓦邀请码（如 <code>U/XXXX-XXXX-XXXX-XXXX</code>），自动打通通道并支持一键直连进服。
+              {{ t('multiplayer.guestCardDesc') }}
             </p>
             <input
               v-model="roomInput"
               @keyup.enter="joinFriendRoom"
-              placeholder="在此粘贴房间邀请码..."
+              :placeholder="t('multiplayer.roomCodePlaceholder')"
               class="field-control w-full px-3.5 font-mono text-xs mt-1"
             />
           </div>
           <button @click="joinFriendRoom" :disabled="busy || !roomInput.trim()" class="btn-primary w-full py-2.5 text-xs">
-            {{ busy ? '正在连接房间...' : '加入房间' }}
+            {{ busy ? t('multiplayer.connecting') : t('multiplayer.joinRoom') }}
           </button>
         </div>
       </div>
@@ -324,10 +325,10 @@ onBeforeUnmount(() => {
       <!-- AGPL-3.0 Attribution -->
       <div class="flex items-center justify-between text-[11px] px-2" style="color: var(--text-muted);">
         <span>
-          Powered by <b>Terracotta</b> ({{ status.version || 'v0.4.2' }}) &amp; <b>EasyTier</b> · 遵循 AGPL-3.0 开源集成豁免条款（独立未修改二进制 + 本地 HTTP IPC）
+          Powered by <b>Terracotta</b> ({{ status.version || 'v0.4.2' }}) &amp; <b>EasyTier</b> · AGPL-3.0 IPC
         </span>
         <button @click="openRepo" class="hover:underline inline-flex items-center gap-1" style="color: var(--accent);">
-          开源仓库 <ExternalLink class="w-3 h-3" />
+          {{ t('multiplayer.repoLink') }} <ExternalLink class="w-3 h-3" />
         </button>
       </div>
     </div>

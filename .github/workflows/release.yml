@@ -64,5 +64,6 @@ jobs:
             "publish/EraLauncher-v$ver-Setup-win-x64.exe" `
             "publish/EraLauncher-$lbl-Lite-win-x64.zip" `
             "publish/EraLauncher-$lbl-Portable-win-x64.zip" `
+            "publish/EraLauncher-$lbl-PortablePatch-win-x64.zip" `
             "publish/latest.json" `
             --clobber

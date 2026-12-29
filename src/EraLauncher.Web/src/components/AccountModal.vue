@@ -6,6 +6,7 @@ import { ref, onMounted, onBeforeUnmount } from 'vue'
 import { X, Trash2, Check, KeyRound, UserPlus, Shield, ExternalLink } from 'lucide-vue-next'
 import { bridge } from '../api/bridge'
 import { useAppStore } from '../stores/appStore'
+import { t } from '../i18n'
 
 const emit = defineEmits<{ (e: 'close'): void }>()
 const store = useAppStore()
@@ -108,7 +109,7 @@ async function removeAccount(id: string) {
       <div class="px-5 py-3.5 border-b flex items-center justify-between" style="border-color: var(--border-subtle);">
         <span class="font-semibold text-xs flex items-center gap-2">
           <Shield class="w-4 h-4" style="color: var(--accent);" />
-          账号管理（Windows DPAPI 加密存储）
+          {{ t('account.title') }}
         </span>
         <button @click="emit('close')" class="btn-ghost p-1.5">
           <X class="w-4 h-4" />
@@ -142,9 +143,9 @@ async function removeAccount(id: string) {
         <div class="flex gap-1.5 border-t pt-4" style="border-color: var(--border-subtle);">
           <button
             v-for="m in [
-              { id: 'offline', label: '离线账号' },
-              { id: 'authlib', label: '外置登录 (LittleSkin)' },
-              { id: 'msa', label: '微软正版' }
+              { id: 'offline', label: t('account.offline') },
+              { id: 'authlib', label: t('account.authlib') },
+              { id: 'msa', label: t('account.msa') }
             ]"
             :key="m.id"
             @click="mode = m.id as typeof mode"
@@ -156,17 +157,17 @@ async function removeAccount(id: string) {
         </div>
 
         <div v-if="mode === 'offline'" class="flex gap-2">
-          <input v-model="offlineName" @keyup.enter="addOffline" placeholder="输入离线角色名..." class="field-control flex-1 px-3 text-xs" />
+          <input v-model="offlineName" @keyup.enter="addOffline" :placeholder="t('account.offlinePlaceholder')" class="field-control flex-1 px-3 text-xs" />
           <button @click="addOffline" :disabled="busy" class="btn-primary px-4 text-xs flex items-center gap-1">
-            <UserPlus class="w-3.5 h-3.5" /> 添加
+            <UserPlus class="w-3.5 h-3.5" /> {{ t('account.add') }}
           </button>
         </div>
 
         <div v-else-if="mode === 'authlib'" class="space-y-2">
-          <input v-model="authServer" placeholder="Yggdrasil API 地址" class="field-control w-full px-3 text-xs" />
-          <input v-model="authEmail" placeholder="账号邮箱" class="field-control w-full px-3 text-xs" />
-          <input v-model="authPass" type="password" placeholder="密码" class="field-control w-full px-3 text-xs" />
-          <button @click="loginAuthlib" :disabled="busy" class="btn-primary w-full py-2 text-xs">登录外置皮肤站</button>
+          <input v-model="authServer" placeholder="Yggdrasil API URL" class="field-control w-full px-3 text-xs" />
+          <input v-model="authEmail" placeholder="Email" class="field-control w-full px-3 text-xs" />
+          <input v-model="authPass" type="password" placeholder="Password" class="field-control w-full px-3 text-xs" />
+          <button @click="loginAuthlib" :disabled="busy" class="btn-primary w-full py-2 text-xs">{{ t('account.loginAuthlib') }}</button>
         </div>
 
         <div v-else class="space-y-3">
@@ -184,7 +185,7 @@ async function removeAccount(id: string) {
           </div>
           <div v-if="msaHint" class="p-3 rounded-lg border text-xs" style="background: rgba(245,158,11,0.08); border-color: rgba(245,158,11,0.3); color: #b45309;">{{ msaHint }}</div>
           <button @click="loginMicrosoft" :disabled="busy" class="btn-primary w-full py-2 text-xs flex items-center justify-center gap-1.5">
-            <KeyRound class="w-3.5 h-3.5" /> {{ busy ? '等待微软授权中...' : '开始微软正版设备码登录' }}
+            <KeyRound class="w-3.5 h-3.5" /> {{ busy ? t('account.waitingMsa') : t('account.loginMsa') }}
           </button>
         </div>
       </div>

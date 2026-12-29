@@ -7,17 +7,23 @@ import CreatorPanel from '../components/CreatorPanel.vue'
 import ModLocalization from '../components/ModLocalization.vue'
 import InstanceUninstallModal from '../components/InstanceUninstallModal.vue'
 import InstanceContentModal from '../components/InstanceContentModal.vue'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { Plus, FolderOpen, Trash2, Play, Share2, AlertTriangle, Layers, Package } from 'lucide-vue-next'
 import { useAppStore } from '../stores/appStore'
 import type { EraInstance } from '../stores/models'
+import { t } from '../i18n'
 import EraSelect, { type SelectOptionGroup } from '../components/EraSelect.vue'
 import EraVersionPicker from '../components/EraVersionPicker.vue'
 
 const emit = defineEmits<{ (e: 'open-import'): void; (e: 'open-export'): void }>()
 const store = useAppStore()
 
-const sections = ['我的实例', '整合包更新', 'DLC 拓展中心', '创作者发包']
+const sections = computed(() => [
+  t('instances.tabList'),
+  t('instances.tabUpdates'),
+  t('instances.tabDlc'),
+  t('instances.tabCreator')
+])
 const section = ref(0)
 const showCreate = ref(false)
 const newName = ref('')
@@ -89,16 +95,16 @@ function openContent(inst: EraInstance) {
         <div>
           <h2 class="text-lg font-bold flex items-center gap-2">
             <Layers class="w-4 h-4" style="color: var(--accent);" />
-            <span>实例与整合包库</span>
+            <span>{{ t('instances.title') }}</span>
           </h2>
-          <p class="text-xs mt-0.5" style="color: var(--text-muted);">零拷贝纳管本机整合包目录，或一键双向导入 / 导出 PCL2、Modrinth、CurseForge 与 HMCL 格式</p>
+          <p class="text-xs mt-0.5" style="color: var(--text-muted);">{{ t('instances.subtitle') }}</p>
         </div>
         <div class="flex gap-2">
           <button @click="emit('open-import')" class="btn-secondary px-4 py-2 text-xs flex items-center gap-1.5">
-            <FolderOpen class="w-3.5 h-3.5" /> 导入 / 纳管
+            <FolderOpen class="w-3.5 h-3.5" /> {{ t('instances.importAdopt') }}
           </button>
           <button @click="showCreate = !showCreate" class="btn-primary px-4 py-2 text-xs flex items-center gap-1.5">
-            <Plus class="w-3.5 h-3.5" /> 新建实例
+            <Plus class="w-3.5 h-3.5" /> {{ t('instances.create') }}
           </button>
         </div>
       </div>
@@ -106,31 +112,31 @@ function openContent(inst: EraInstance) {
       <ModLocalization />
       <div v-if="showCreate" class="surface-card p-5 grid grid-cols-12 gap-3 items-end">
         <div class="col-span-3 space-y-1.5">
-          <label class="text-[11px]" style="color: var(--text-muted);">实例名称</label>
-          <input v-model="newName" placeholder="例如：中世纪工坊测试" class="field-control w-full px-3.5 text-xs" />
+          <label class="text-[11px]" style="color: var(--text-muted);">{{ t('instances.nameLabel') }}</label>
+          <input v-model="newName" :placeholder="t('instances.namePlaceholder')" class="field-control w-full px-3.5 text-xs" />
         </div>
         <div class="col-span-3 space-y-1.5">
-          <label class="text-[11px]" style="color: var(--text-muted);">Minecraft 版本</label>
+          <label class="text-[11px]" style="color: var(--text-muted);">{{ t('instances.mcVersion') }}</label>
           <EraVersionPicker v-model="newMcVersion" :versions="store.officialReleaseVersions" @commit="newLoaderVersion = ''" />
         </div>
         <div class="col-span-2 space-y-1.5">
-          <label class="text-[11px]" style="color: var(--text-muted);">加载器</label>
+          <label class="text-[11px]" style="color: var(--text-muted);">{{ t('instances.loader') }}</label>
           <EraSelect :model-value="newLoader" :groups="loaderGroups" @update:model-value="newLoader = $event as typeof newLoader; newLoaderVersion = ''" />
         </div>
         <div class="col-span-2 space-y-1.5">
-          <label class="text-[11px]" style="color: var(--text-muted);">加载器版本（留空自动）</label>
-          <input v-model="newLoaderVersion" :disabled="newLoader === 'Vanilla'" placeholder="自动选最新" class="field-control w-full px-3 text-xs disabled:opacity-45" />
+          <label class="text-[11px]" style="color: var(--text-muted);">{{ t('instances.loaderVersion') }}</label>
+          <input v-model="newLoaderVersion" :disabled="newLoader === 'Vanilla'" :placeholder="t('instances.loaderAuto')" class="field-control w-full px-3 text-xs disabled:opacity-45" />
         </div>
         <div class="col-span-2">
-          <button @click="createInstance" class="btn-primary w-full h-[38px] text-xs">确认创建</button>
+          <button @click="createInstance" class="btn-primary w-full h-[38px] text-xs">{{ t('instances.confirmCreate') }}</button>
         </div>
       </div>
 
       <div v-if="store.instances.length === 0" class="surface-card p-12 text-center space-y-4">
         <img src="/brand/era-mascot.png" alt="" class="w-24 h-24 mx-auto object-contain animate-mascot-float" />
         <div class="space-y-1">
-          <div class="font-bold text-base">实例库里还没有世界哦</div>
-          <div class="text-xs" style="color: var(--text-muted);">点击右上角「导入 / 纳管」可直接挂载本机已有的整合包目录，或前往「资源」下载新版本</div>
+          <div class="font-bold text-base">{{ t('instances.emptyTitle') }}</div>
+          <div class="text-xs" style="color: var(--text-muted);">{{ t('instances.emptyDesc') }}</div>
         </div>
       </div>
 
@@ -154,19 +160,19 @@ function openContent(inst: EraInstance) {
           <div class="flex items-center justify-between pt-3 border-t" style="border-color: var(--border-subtle);">
             <div class="flex gap-1.5">
               <button @click.stop="store.setActiveInstance(inst.id); store.nav = 'play'" class="btn-primary px-3 py-1.5 text-[11px] flex items-center gap-1">
-                <Play class="w-3 h-3 fill-current" /> 选定
+                <Play class="w-3 h-3 fill-current" /> {{ t('instances.select') }}
               </button>
-              <button @click.stop="openContent(inst)" class="btn-secondary px-2.5 py-1.5 text-[11px] flex items-center gap-1" title="管理与卸载 Mod / 光影 / 资源包 / 存档">
-                <Package class="w-3 h-3" /> 内容
+              <button @click.stop="openContent(inst)" class="btn-secondary px-2.5 py-1.5 text-[11px] flex items-center gap-1" :title="t('instances.contentTitle')">
+                <Package class="w-3 h-3" /> {{ t('instances.content') }}
               </button>
               <button @click.stop="store.setActiveInstance(inst.id); emit('open-export')" class="btn-secondary px-2.5 py-1.5 text-[11px] flex items-center gap-1">
-                <Share2 class="w-3 h-3" /> 导出
+                <Share2 class="w-3 h-3" /> {{ t('common.export') }}
               </button>
-              <button @click.stop="store.analyzeInstanceCrash(inst.id)" class="btn-secondary px-2.5 py-1.5 text-[11px] flex items-center gap-1" title="崩溃分析">
+              <button @click.stop="store.analyzeInstanceCrash(inst.id)" class="btn-secondary px-2.5 py-1.5 text-[11px] flex items-center gap-1" :title="t('instances.crashTitle')">
                 <AlertTriangle class="w-3 h-3" />
               </button>
             </div>
-            <button @click.stop="openUninstall(inst)" class="btn-ghost p-2 text-rose-500" title="移除或卸载实例">
+            <button @click.stop="openUninstall(inst)" class="btn-ghost p-2 text-rose-500" :title="t('instances.uninstallTitle')">
               <Trash2 class="w-3.5 h-3.5" />
             </button>
           </div>

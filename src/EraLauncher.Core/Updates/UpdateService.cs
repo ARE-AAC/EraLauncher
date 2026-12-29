@@ -28,7 +28,7 @@ public sealed record UpdateCheckResult
 public sealed class UpdateService
 {
     public const string DefaultRepository = "ARE-AAC/EraLauncher";
-    public const string CurrentVersion = "0.6.7";
+    public const string CurrentVersion = "0.7.0";
 
     private static readonly Regex RepoPattern = new(@"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$", RegexOptions.Compiled);
 
@@ -59,7 +59,7 @@ public sealed class UpdateService
         var directManifest = $"https://github.com/{repo}/releases/latest/download/latest.json";
         var urls = MirrorPolicy.Sources(directManifest, mirrorSource, officialFallback: true);
         var githubApi = $"https://api.github.com/repos/{repo}/releases/latest";
-        return urls[0] == directManifest ? [urls[0], githubApi, urls[1]] : [.. urls, githubApi];
+        return urls[0] == directManifest ? [urls[0], githubApi, .. urls[1..]] : [.. urls, githubApi];
     }
 
     public static IReadOnlyList<string> BuildDownloadCandidateUrls(string directUrl, string mirrorSource)
@@ -97,6 +97,7 @@ public sealed class UpdateService
         var repo = NormalizeRepository(repository);
         var client = new ResilientDownloadClient(_apiHttp, 10);
         Exception? lastError = null;
+        var localRuntime = isPortable ? TryReadLocalDotNetRuntimeVersion(AppContext.BaseDirectory) : null;
         foreach (var url in BuildManifestCandidateUrls(repo, mirrorSource))
         {
             try
@@ -104,11 +105,36 @@ public sealed class UpdateService
                 var body = await client.DocumentAsync([url], text => text, ct);
                 return url.Contains("api.github.com/repos/", StringComparison.OrdinalIgnoreCase)
                     ? ParseGitHubReleaseApi(body, currentVersion, isPortable, repo, url)
-                    : ParseLatestManifest(body, currentVersion, isPortable, repo, url);
+                    : ParseLatestManifest(body, currentVersion, isPortable, repo, url, localRuntime);
             }
             catch (Exception ex) when (!ct.IsCancellationRequested) { lastError = ex; }
         }
         throw new InvalidOperationException("检查更新失败：" + lastError?.Message, lastError);
+    }
+
+    internal static string? TryReadLocalDotNetRuntimeVersion(string installDir)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(installDir)) return null;
+            if (!File.Exists(Path.Combine(installDir, "coreclr.dll"))) return null;
+            var depsPath = Path.Combine(installDir, "EraLauncher.deps.json");
+            if (!File.Exists(depsPath)) return null;
+            using var doc = JsonDocument.Parse(File.ReadAllText(depsPath));
+            if (!doc.RootElement.TryGetProperty("targets", out var targets) || targets.ValueKind != JsonValueKind.Object) return null;
+            foreach (var tfm in targets.EnumerateObject())
+            {
+                if (tfm.Value.ValueKind != JsonValueKind.Object) continue;
+                foreach (var pkg in tfm.Value.EnumerateObject())
+                {
+                    const string prefix = "runtimepack.Microsoft.NETCore.App.Runtime.win-x64/";
+                    if (pkg.Name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                        return pkg.Name[prefix.Length..];
+                }
+            }
+        }
+        catch { }
+        return null;
     }
 
     public static UpdateCheckResult ParseLatestManifest(
@@ -116,7 +142,8 @@ public sealed class UpdateService
         string currentVersion,
         bool isPortable,
         string repo,
-        string sourceUrl)
+        string sourceUrl,
+        string? localRuntimeVersion = null)
     {
         using var doc = JsonDocument.Parse(json);
         var root = doc.RootElement;
@@ -132,7 +159,24 @@ public sealed class UpdateService
         string? sha256 = null;
         long size = 0;
 
-        if (root.TryGetProperty(kindKey, out var pkg) && pkg.ValueKind == JsonValueKind.Object)
+        if (isPortable && !string.IsNullOrWhiteSpace(localRuntimeVersion)
+            && root.TryGetProperty("portablePatch", out var patch) && patch.ValueKind == JsonValueKind.Object)
+        {
+            var patchRuntime = patch.TryGetProperty("runtimeVersion", out var rv) ? rv.GetString() : null;
+            var patchUrl = patch.TryGetProperty("url", out var pu) ? pu.GetString() : null;
+            var patchSha = patch.TryGetProperty("sha256", out var ps) ? ps.GetString() : null;
+            var patchSize = patch.TryGetProperty("sizeBytes", out var psz) && psz.TryGetInt64(out var pl) ? pl : 0;
+            if (string.Equals(patchRuntime, localRuntimeVersion, StringComparison.OrdinalIgnoreCase)
+                && !string.IsNullOrWhiteSpace(patchUrl) && !string.IsNullOrWhiteSpace(patchSha))
+            {
+                kindKey = "portable-patch";
+                dlUrl = patchUrl;
+                sha256 = patchSha;
+                size = patchSize;
+            }
+        }
+
+        if (dlUrl is null && root.TryGetProperty(kindKey, out var pkg) && pkg.ValueKind == JsonValueKind.Object)
         {
             dlUrl = pkg.TryGetProperty("url", out var u) ? u.GetString() : null;
             sha256 = pkg.TryGetProperty("sha256", out var s) ? s.GetString() : null;
@@ -229,10 +273,10 @@ public sealed class UpdateService
         if (Directory.Exists(stageDir)) Directory.Delete(stageDir, recursive: true);
 
         var candidates = BuildDownloadCandidateUrls(update.DownloadUrl, mirrorSource);
-        var sources = candidates.Select(url => (url == update.DownloadUrl ? "官方节点" : "加速镜像", url)).ToArray();
-        await new ResilientDownloadClient(_downloadHttp).DownloadAsync(sources,
+        var sources = candidates.Select(url => (MirrorPolicy.NodeLabel(url, update.DownloadUrl), url)).ToArray();
+        await new ResilientDownloadClient(_downloadHttp, 60).DownloadAsync(sources,
             string.IsNullOrWhiteSpace(update.ExpectedSha256) ? null : update.ExpectedSha256.Trim(), zipPath,
-            1L << 30, 1, (pct, detail) => progress?.Report(new TransferProgress(
+            1L << 30, 6, (pct, detail) => progress?.Report(new TransferProgress(
                 $"正在下载 v{update.LatestVersion}", 5 + pct * .8, Detail: detail)), ct,
             update.SizeBytes > 0 ? update.SizeBytes : null);
 

@@ -164,17 +164,17 @@ public sealed class MapTests : PackFixture
         Send(Feed, new MapCatalog(1, [Item(Zip())]));
         var service = Service;
         Assert.Single((await service.FeaturedAsync(false, default)).Maps);
-        Assert.Equal(2, Mock.Calls.Count);
-        Assert.StartsWith("https://gh-proxy.com/", Mock.Calls[0]);
+        Assert.Equal(6, Mock.Calls.Count);
+        Assert.StartsWith("https://edgeone.gh-proxy.org/", Mock.Calls[0]);
         Mock.Data.Clear();
         Assert.Single((await service.FeaturedAsync(false, default)).Maps);
-        Assert.Equal(2, Mock.Calls.Count);
+        Assert.Equal(6, Mock.Calls.Count);
         File.SetLastWriteTimeUtc(Assert.Single(Directory.GetFiles(Paths.CacheDir, "maps-*.json")), DateTime.UtcNow.AddMinutes(-11));
         Assert.Single((await service.FeaturedAsync(false, default)).Maps);
-        Assert.Equal(4, Mock.Calls.Count);
+        Assert.Equal(12, Mock.Calls.Count);
         await Config.SaveAsync(new LauncherConfig { FeaturedMapsUrl = "" });
         Assert.Empty((await service.FeaturedAsync(true, default)).Maps);
-        Assert.Equal(4, Mock.Calls.Count);
+        Assert.Equal(12, Mock.Calls.Count);
         await Config.SaveAsync(new LauncherConfig { FeaturedMapsUrl = Feed + ".new" });
         Assert.Empty((await service.FeaturedAsync(false, default)).Maps);
     }

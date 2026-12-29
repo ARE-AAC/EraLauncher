@@ -8,6 +8,7 @@ import { bridge } from '../api/bridge'
 
 import type { MainTab, DownloadChannel, LauncherConfig } from './models'
 import type { UpdateInfo } from '../api/contracts'
+import { applyLocale } from '../i18n'
 import { useTaskState } from './taskStore'
 import { useThemeState, THEME_PRESETS, normalizeThemePreset } from './themeStore'
 import { useInstanceState } from './instanceStore'
@@ -19,6 +20,7 @@ export const useAppStore = defineStore('app', () => {
   const downloadChannel = ref<DownloadChannel>('mod')
 
   const config = ref<LauncherConfig>({
+    uiLanguage: 'zh-CN',
     themeMode: 'light',
     themePreset: 'starlight',
     customHeroBackgroundPath: null,
@@ -55,7 +57,7 @@ export const useAppStore = defineStore('app', () => {
     translationEngine: 'hy-mt1.5-1.8b',
     customNewsRssUrls: []
   })
-  const appInfo = ref({ name: 'StarEra Launcher', displayName: '浮星启动器', version: '0.6.7', isPortable: false, dataRoot: '' })
+  const appInfo = ref({ name: 'StarEra Launcher', displayName: '浮星启动器', version: '0.7.0', isPortable: false, dataRoot: '' })
   const updateInfo = ref<UpdateInfo | null>(null)
   const checkingUpdate = ref(false)
   const applyingUpdate = ref(false)
@@ -141,6 +143,7 @@ export const useAppStore = defineStore('app', () => {
       config.value = {
         ...config.value,
         ...cfg,
+        uiLanguage: applyLocale(cfg.uiLanguage),
         themePreset: normalizedPreset,
         themeMode: presetMeta.isDark ? 'dark' : 'light',
         mirrorSource: !cfg.mirrorSource || cfg.mirrorSource === 'auto' ? 'bmclapi' : cfg.mirrorSource
@@ -168,6 +171,7 @@ export const useAppStore = defineStore('app', () => {
   }
 
   async function saveConfig() {
+    config.value.uiLanguage = applyLocale(config.value.uiLanguage)
     applyVisualTheme()
     if (!bridge.isHostAvailable) return
     config.value = await configApi.save(config.value)

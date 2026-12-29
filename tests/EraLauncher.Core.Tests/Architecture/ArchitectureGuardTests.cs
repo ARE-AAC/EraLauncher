@@ -118,4 +118,35 @@ public sealed class ArchitectureGuardTests
         }
         finally { dir.Delete(true); }
     }
+
+    [Fact]
+    public void LocaleDictionariesAreCompleteAndConsistent()
+    {
+        var localeDir = Path.Combine(Web, "i18n", "locales");
+        var expectedFiles = new[] { "zh-CN.json", "zh-TW.json", "en-US.json" };
+        var dicts = new Dictionary<string, Dictionary<string, string>>();
+        foreach (var name in expectedFiles)
+        {
+            var path = Path.Combine(localeDir, name);
+            Assert.True(File.Exists(path), $"Missing locale file: {path}");
+            var parsed = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(path));
+            Assert.NotNull(parsed);
+            Assert.NotEmpty(parsed!);
+            Assert.All(parsed!, kv => Assert.False(string.IsNullOrWhiteSpace(kv.Value), $"Empty value for {name}:{kv.Key}"));
+            dicts[name] = parsed!;
+        }
+
+        var baseline = dicts["zh-CN.json"];
+        var baselineKeys = baseline.Keys.Order(StringComparer.Ordinal).ToArray();
+        foreach (var (name, dict) in dicts)
+        {
+            Assert.Equal(baselineKeys, dict.Keys.Order(StringComparer.Ordinal).ToArray());
+            foreach (var key in baselineKeys)
+            {
+                var expectedParams = Regex.Matches(baseline[key], @"\{(\w+)\}").Select(m => m.Groups[1].Value).Order(StringComparer.Ordinal).ToArray();
+                var actualParams = Regex.Matches(dict[key], @"\{(\w+)\}").Select(m => m.Groups[1].Value).Order(StringComparer.Ordinal).ToArray();
+                Assert.Equal(expectedParams, actualParams);
+            }
+        }
+    }
 }

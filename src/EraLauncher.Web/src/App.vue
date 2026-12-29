@@ -3,6 +3,7 @@ import { i18nApi } from './api/localization'
 import { packUpdateApi } from './api/packs'
 import { onMounted, ref } from 'vue'
 import { useAppStore } from './stores/appStore'
+import { t } from './i18n'
 import ShaderWorkbenchView from './views/ShaderWorkbenchView.vue'
 import TitleBar from './components/TitleBar.vue'
 import ModpackModal from './components/ModpackModal.vue'
@@ -82,7 +83,7 @@ onMounted(() => {
           <div class="flex items-center gap-3">
             <b class="flex-1">{{ store.localizationProgress.stage }}</b>
             <span class="font-mono" style="color:var(--accent)">{{ store.localizationProgress.percent }}%</span>
-            <button class="btn-secondary px-3 py-1" @click="i18nApi.cancel()">取消</button>
+            <button class="btn-secondary px-3 py-1" @click="i18nApi.cancel()">{{ t('common.cancel') }}</button>
           </div>
           <div class="h-1.5 rounded-full my-2 overflow-hidden" style="background:var(--bg-subtle)">
             <div class="h-full rounded-full transition-all" :style="{ width: store.localizationProgress.percent + '%', background:'var(--accent)' }" />
@@ -96,7 +97,7 @@ onMounted(() => {
           <div class="flex items-center gap-3">
             <b class="flex-1">{{ store.packProgress.stage }}</b>
             <span class="font-mono" style="color:var(--accent)">{{ Math.round(store.packProgress.percent) }}%</span>
-            <button class="btn-secondary px-3 py-1" @click="packUpdateApi.cancel()">取消</button>
+            <button class="btn-secondary px-3 py-1" @click="packUpdateApi.cancel()">{{ t('common.cancel') }}</button>
           </div>
           <div class="h-1.5 rounded-full my-2 overflow-hidden" style="background:var(--bg-subtle)">
             <div class="h-full rounded-full transition-all" :style="{ width: store.packProgress.percent + '%', background:'var(--accent)' }"/>

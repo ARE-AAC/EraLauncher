@@ -2,6 +2,19 @@
 
 所有重要版本变更均记录于此。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [0.7.0] - M6.0 (2026-12-29)
+
+### 新增与优化
+- **全界面多语言国际化（`zh-CN` 简体中文 / `zh-TW` 繁體中文 / `en-US` English）**：
+  - 在 `LauncherConfig` 新增 `UiLanguage` 持久化配置，前端采用类型安全的独立 JSON 词典（`src/i18n/locales/*.json`）覆盖顶栏、主启动页、资源下载、联机、实例库、资讯、设置与账号弹窗；
+  - 顶栏与「设置 → 个性化与界面」均支持一键实时切换语言，并新增自动化架构守卫测试验证三语词典 100% 键完整率与 `{placeholder}` 占位符一致性。
+- **启动器高速自动更新改造（多节点 EdgeOne/CDN + 6 线程并发 + 4 MB 增量热更包）**：
+  - 将 `MirrorPolicy` 升级为 5 节点国内高速 GitHub 镜像容灾池（`edgeone.gh-proxy.org` → `cdn.gh-proxy.org` → `hk.gh-proxy.org` → `gh-proxy.org` → `gh-proxy.com` → 官方直连），实时展示当前加速节点与 `MB/s` 下载速率；
+  - `UpdateService` 启用 6 线程 Range 分片并发下载（分片阈值下调至 4 MB），并新增绿色便携版增量热更包（`PortablePatch`，约 4 MB 替代 70 MB 全量包；严格校验本机 `.NET 8` 运行时版本精确匹配，不匹配时自动回退全量包，全程强制 SHA-256 校验）。
+- **皮肤下载分页与跳页体验修补**：
+  - 后端 `SkinGallery` 准确解析 LittleSkin `next_page_url` / `last_page` / `total` 元数据；
+  - 前端 `EraPagination` 在无界分页模式下新增滑动可点击页码窗与 `+5` / `+10` 快捷跨页，配合 `SkinGalleryChannel` 竞态保护、翻页平滑回顶与空页一键返回，彻底告别机械逐页翻页。
+
 ## [0.6.7] - M5.7 (2026-12-28)
 
 ### 新增与修复

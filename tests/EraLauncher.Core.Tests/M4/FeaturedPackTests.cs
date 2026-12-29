@@ -25,7 +25,7 @@ public sealed class FeaturedPackTests : PackFixture
         var loaded = await service.GetAsync(forceRefresh: true);
         Assert.Single(loaded.Packs);
         Assert.Equal("bohemia-chronicles", loaded.Packs[0].Id);
-        Assert.StartsWith("https://gh-proxy.com/", Mock.Calls[0]);
+        Assert.StartsWith("https://edgeone.gh-proxy.org/", Mock.Calls[0]);
 
         // Cached within 10 minutes without hitting network again
         Mock.Calls.Clear();

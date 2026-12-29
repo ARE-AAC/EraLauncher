@@ -2,7 +2,15 @@ namespace EraLauncher.Core.Infrastructure;
 
 internal static class MirrorPolicy
 {
-    private const string Proxy = "https://gh-proxy.com/";
+    private static readonly string[] GitHubProxies =
+    [
+        "https://edgeone.gh-proxy.org/",
+        "https://cdn.gh-proxy.org/",
+        "https://hk.gh-proxy.org/",
+        "https://gh-proxy.org/",
+        "https://gh-proxy.com/"
+    ];
+
     private const string Bmcl = "https://bmclapi2.bangbang93.com";
 
     internal static string Https(string url)
@@ -17,19 +25,37 @@ internal static class MirrorPolicy
     {
         string primary = Https(url);
         var uri = new Uri(primary);
-        var fast = uri.Host switch
+        string[] fast = uri.Host switch
         {
-            "github.com" or "api.github.com" or "raw.githubusercontent.com" => Proxy + primary,
-            "piston-meta.mojang.com" or "launchermeta.mojang.com" => Bmcl + uri.PathAndQuery,
-            "authlib-injector.yushi.moe" => Bmcl + "/mirrors/authlib-injector" + uri.PathAndQuery,
-            _ => null
+            "github.com" or "api.github.com" or "raw.githubusercontent.com" => GitHubProxies.Select(p => p + primary).ToArray(),
+            "piston-meta.mojang.com" or "launchermeta.mojang.com" => [Bmcl + uri.PathAndQuery],
+            "authlib-injector.yushi.moe" => [Bmcl + "/mirrors/authlib-injector" + uri.PathAndQuery],
+            _ => []
         };
         if (string.Equals(mode, "official", StringComparison.OrdinalIgnoreCase))
-            return officialFallback && fast != null ? [primary, fast] : [primary];
-        var candidates = new List<string>();
-        if (fast != null) candidates.Add(fast);
+            return officialFallback && fast.Length > 0 ? [primary, .. fast] : [primary];
+        var candidates = new List<string>(fast.Length + (mirrors?.Length ?? 0) + 1);
+        candidates.AddRange(fast);
         candidates.AddRange((mirrors ?? []).Select(Https));
         candidates.Add(primary);
         return candidates.Distinct(StringComparer.Ordinal).ToArray();
+    }
+
+    internal static string NodeLabel(string candidateUrl, string directUrl)
+    {
+        if (string.Equals(candidateUrl, directUrl, StringComparison.Ordinal)) return "官方节点";
+        if (Uri.TryCreate(candidateUrl, UriKind.Absolute, out var uri))
+        {
+            return uri.Host.ToLowerInvariant() switch
+            {
+                "edgeone.gh-proxy.org" => "EdgeOne 加速节点",
+                "cdn.gh-proxy.org" => "CDN 加速节点",
+                "hk.gh-proxy.org" => "香港加速节点",
+                "gh-proxy.org" => "gh-proxy 节点",
+                "bmclapi2.bangbang93.com" => "BMCLAPI 镜像",
+                _ => "加速镜像"
+            };
+        }
+        return "加速镜像";
     }
 }

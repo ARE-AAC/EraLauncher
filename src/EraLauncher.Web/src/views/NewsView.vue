@@ -6,6 +6,7 @@ import { newsApi } from '../api/multiplayer'
 import { ref, onMounted, computed } from 'vue'
 import { RefreshCw, ExternalLink, Newspaper, Plus } from 'lucide-vue-next'
 import { useAppStore } from '../stores/appStore'
+import { t } from '../i18n'
 
 const store = useAppStore()
 const category = ref('all')
@@ -14,12 +15,12 @@ const warnings = ref<string[]>([])
 const loading = ref(false)
 const newRssUrl = ref('')
 
-const tabs = [
-  { id: 'all', label: '全部资讯' },
-  { id: 'official', label: 'Minecraft 官方' },
-  { id: 'mods', label: '热门模组 / 整合包' },
-  { id: 'rss', label: '自定义 RSS' }
-]
+const tabs = computed(() => [
+  { id: 'all', label: t('news.tabAll') },
+  { id: 'official', label: t('news.tabOfficial') },
+  { id: 'mods', label: t('news.tabMods') },
+  { id: 'rss', label: t('news.tabRss') }
+])
 
 const headline = computed(() => items.value[0] || null)
 const restItems = computed(() => items.value.slice(1))
@@ -79,14 +80,14 @@ onMounted(() => loadNews(false))
           <input
             v-model="newRssUrl"
             @keyup.enter="addRss"
-            placeholder="添加自定义 RSS (https://...)"
+            :placeholder="t('news.rssPlaceholder')"
             class="field-control w-56 px-3.5 text-xs"
           />
           <button @click="addRss" class="btn-secondary h-[38px] px-4 text-xs flex items-center gap-1">
-            <Plus class="w-3.5 h-3.5" /> 订阅
+            <Plus class="w-3.5 h-3.5" /> {{ t('news.subscribe') }}
           </button>
           <button @click="loadNews(true)" :disabled="loading" class="btn-secondary h-[38px] px-4 text-xs flex items-center gap-1.5">
-            <RefreshCw class="w-3.5 h-3.5" :class="loading ? 'animate-spin' : ''" /> 刷新
+            <RefreshCw class="w-3.5 h-3.5" :class="loading ? 'animate-spin' : ''" /> {{ t('common.refresh') }}
           </button>
         </div>
       </div>
@@ -114,7 +115,7 @@ onMounted(() => loadNews(false))
             <p class="text-xs mt-2.5 leading-relaxed line-clamp-3" style="color: var(--text-secondary);">{{ headline.summary }}</p>
           </div>
           <div class="text-xs flex items-center gap-1 mt-4 font-semibold" style="color: var(--accent);">
-            <span>阅读原文</span>
+            <span>{{ t('news.readOriginal') }}</span>
             <ExternalLink class="w-3.5 h-3.5" />
           </div>
         </div>
@@ -138,7 +139,7 @@ onMounted(() => loadNews(false))
               <p class="text-xs mt-1.5 line-clamp-2" style="color: var(--text-secondary);">{{ item.summary }}</p>
             </div>
             <div class="text-[11px] flex items-center gap-1 pt-2 font-semibold" style="color: var(--accent);">
-              <span>前往查看</span>
+              <span>{{ t('news.viewDetails') }}</span>
               <ExternalLink class="w-3 h-3" />
             </div>
           </div>

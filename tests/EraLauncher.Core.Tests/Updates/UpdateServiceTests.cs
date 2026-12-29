@@ -20,7 +20,9 @@ public sealed class UpdateServiceTests
     public void BuildManifestCandidateUrls_RespectsDomesticVsOfficialMirror()
     {
         var domestic = UpdateService.BuildManifestCandidateUrls("ARE-AAC/EraLauncher", "bmclapi");
-        Assert.StartsWith("https://gh-proxy.com/https://github.com/ARE-AAC/EraLauncher/", domestic[0]);
+        Assert.StartsWith("https://edgeone.gh-proxy.org/https://github.com/ARE-AAC/EraLauncher/", domestic[0]);
+        Assert.True(domestic.Count >= 6);
+        Assert.Contains(domestic, u => u.StartsWith("https://github.com/ARE-AAC/EraLauncher/", StringComparison.Ordinal));
 
         var official = UpdateService.BuildManifestCandidateUrls("ARE-AAC/EraLauncher", "official");
         Assert.StartsWith("https://github.com/ARE-AAC/EraLauncher/", official[0]);
@@ -44,6 +46,12 @@ public sealed class UpdateServiceTests
                 "url": "https://github.com/ARE-AAC/EraLauncher/releases/download/v0.4.0/EraLauncher-Portable.zip",
                 "sha256": "BBBB",
                 "sizeBytes": 71000000
+              },
+              "portablePatch": {
+                "url": "https://github.com/ARE-AAC/EraLauncher/releases/download/v0.4.0/EraLauncher-PortablePatch.zip",
+                "sha256": "CCCC",
+                "sizeBytes": 4200000,
+                "runtimeVersion": "8.0.34"
               }
             }
             """;
@@ -54,10 +62,38 @@ public sealed class UpdateServiceTests
         Assert.Equal("AAAA", lite.ExpectedSha256);
         Assert.Contains("Lite.zip", lite.DownloadUrl);
 
-        var portable = UpdateService.ParseLatestManifest(json, "0.3.7", isPortable: true, "ARE-AAC/EraLauncher", "test");
-        Assert.True(portable.HasUpdate);
-        Assert.Equal("portable", portable.PackageKind);
-        Assert.Equal("BBBB", portable.ExpectedSha256);
-        Assert.Contains("Portable.zip", portable.DownloadUrl);
+        var portableFull = UpdateService.ParseLatestManifest(json, "0.3.7", isPortable: true, "ARE-AAC/EraLauncher", "test", "8.0.12");
+        Assert.True(portableFull.HasUpdate);
+        Assert.Equal("portable", portableFull.PackageKind);
+        Assert.Equal("BBBB", portableFull.ExpectedSha256);
+        Assert.Contains("Portable.zip", portableFull.DownloadUrl);
+
+        var portablePatch = UpdateService.ParseLatestManifest(json, "0.3.7", isPortable: true, "ARE-AAC/EraLauncher", "test", "8.0.34");
+        Assert.True(portablePatch.HasUpdate);
+        Assert.Equal("portable-patch", portablePatch.PackageKind);
+        Assert.Equal("CCCC", portablePatch.ExpectedSha256);
+        Assert.Contains("PortablePatch.zip", portablePatch.DownloadUrl);
+    }
+
+    [Fact]
+    public void TryReadLocalDotNetRuntimeVersion_ExtractsExactRuntimePackVersion()
+    {
+        var dir = Directory.CreateTempSubdirectory("era-rt-");
+        try
+        {
+            Assert.Null(UpdateService.TryReadLocalDotNetRuntimeVersion(dir.FullName));
+            File.WriteAllText(Path.Combine(dir.FullName, "coreclr.dll"), "stub");
+            File.WriteAllText(Path.Combine(dir.FullName, "EraLauncher.deps.json"), """
+                {
+                  "targets": {
+                    ".NETCoreApp,Version=v8.0/win-x64": {
+                      "runtimepack.Microsoft.NETCore.App.Runtime.win-x64/8.0.34": {}
+                    }
+                  }
+                }
+                """);
+            Assert.Equal("8.0.34", UpdateService.TryReadLocalDotNetRuntimeVersion(dir.FullName));
+        }
+        finally { dir.Delete(true); }
     }
 }

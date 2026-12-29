@@ -38,7 +38,12 @@ public sealed record SkinGalleryItem
     public List<string> Tags { get; init; } = new();
 }
 
-public sealed record SkinGalleryPage(int Page, bool HasMore, List<SkinGalleryItem> Items);
+public sealed record SkinGalleryPage(
+    int Page,
+    bool HasMore,
+    List<SkinGalleryItem> Items,
+    int? TotalPages = null,
+    int? TotalCount = null);
 
 public sealed class SkinService
 {

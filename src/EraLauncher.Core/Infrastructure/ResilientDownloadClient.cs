@@ -10,7 +10,7 @@ namespace EraLauncher.Core.Infrastructure;
 internal sealed class ResilientDownloadClient(HttpClient http, int timeoutSeconds = 90)
 {
     private readonly TimeSpan _timeout = TimeSpan.FromSeconds(Math.Clamp(timeoutSeconds, 5, 300));
-    private const long MultiChunkThresholdBytes = 16L << 20;
+    private const long MultiChunkThresholdBytes = 4L << 20;
 
     internal async Task<T> DocumentAsync<T>(IEnumerable<string> urls, Func<string, T> parse, CancellationToken ct, int limit = 16 << 20)
     {
@@ -78,13 +78,15 @@ internal sealed class ResilientDownloadClient(HttpClient http, int timeoutSecond
                 else
                 {
                     await using var output = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write, FileShare.None, 131072, true);
+                    var overall = Stopwatch.StartNew();
                     var clock = Stopwatch.StartNew();
                     await TransferAsync(url, output, limit, (done, total) =>
                     {
                         bytes?.Invoke(done);
                         if (clock.ElapsedMilliseconds < 200 && done != total) return;
                         clock.Restart();
-                        progress((int)(done * 99 / Math.Max(1, total)), $"{label} · {done / 1048576.0:F1} / {total / 1048576.0:F1} MB");
+                        double speed = done / 1048576.0 / Math.Max(0.2, overall.Elapsed.TotalSeconds);
+                        progress((int)(done * 99 / Math.Max(1, total)), $"{label} · {done / 1048576.0:F1} / {total / 1048576.0:F1} MB · {speed:F1} MB/s");
                     }, ct);
                 }
 

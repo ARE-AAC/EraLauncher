@@ -46,6 +46,7 @@ export interface AccountRecord {
 }
 
 export interface LauncherConfig {
+  uiLanguage?: 'zh-CN' | 'zh-TW' | 'en-US' | string
   themeMode: 'dark' | 'light'
   themePreset: ThemePresetId
   customHeroBackgroundPath?: string | null

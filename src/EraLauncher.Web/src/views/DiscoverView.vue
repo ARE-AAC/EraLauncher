@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { Map, Package, Sparkles, Image, Database, Shirt, Box, Cpu } from 'lucide-vue-next'
 import { useAppStore, type DownloadChannel } from '../stores/appStore'
+import { t } from '../i18n'
 import VanillaVersionsChannel from '../components/discover/VanillaVersionsChannel.vue'
 import SkinGalleryChannel from '../components/discover/SkinGalleryChannel.vue'
 import ResourceSearchChannel from '../components/discover/ResourceSearchChannel.vue'
@@ -14,17 +15,16 @@ const channel = computed({
   set: (v: DownloadChannel) => { store.downloadChannel = v }
 })
 
-const channelTabs: { id: DownloadChannel; label: string; icon: import("vue").Component }[] = [
-  { id: 'vanilla', label: '原版游戏', icon: Cpu },
-  { id: 'mod', label: 'Mod 模组', icon: Box },
-  { id: 'modpack', label: '整合包', icon: Package },
-  { id: 'datapack', label: '数据包', icon: Database },
-  { id: 'resourcepack', label: '资源包', icon: Image },
-  { id: 'shader', label: '光影包', icon: Sparkles },
-  { id: 'map', label: '地图', icon: Map },
-  { id: 'skin', label: '玩家皮肤', icon: Shirt }
-]
-
+const channelTabs = computed<{ id: DownloadChannel; label: string; icon: import("vue").Component }[]>(() => [
+  { id: 'vanilla', label: t('discover.vanilla'), icon: Cpu },
+  { id: 'mod', label: t('discover.mod'), icon: Box },
+  { id: 'modpack', label: t('discover.modpack'), icon: Package },
+  { id: 'datapack', label: t('discover.datapack'), icon: Database },
+  { id: 'resourcepack', label: t('discover.resourcepack'), icon: Image },
+  { id: 'shader', label: t('discover.shader'), icon: Sparkles },
+  { id: 'map', label: t('discover.map'), icon: Map },
+  { id: 'skin', label: t('discover.skin'), icon: Shirt }
+])
 </script>
 
 <template>
@@ -51,7 +51,7 @@ const channelTabs: { id: DownloadChannel; label: string; icon: import("vue").Com
         </div>
 
         <div v-if="store.activeInstance" class="tag-badge py-1.5 px-3.5 text-xs">
-          目标实例：<b style="color: var(--text-primary);">{{ store.activeInstance.name }}</b>
+          {{ t('discover.targetInstance') }}<b style="color: var(--text-primary);">{{ store.activeInstance.name }}</b>
           <span class="ml-1 opacity-75">({{ store.activeInstance.mcVersion }} · {{ store.activeInstance.loaderType }})</span>
         </div>
       </div>

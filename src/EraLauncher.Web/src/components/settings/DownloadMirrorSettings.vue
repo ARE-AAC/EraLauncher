@@ -1,25 +1,18 @@
 <script setup lang="ts">
 import { useSettings } from './useSettings'
+import { computed } from 'vue'
 import { Check } from 'lucide-vue-next'
+import { t } from '../../i18n'
 
 const { store, save } = useSettings()
-const mirrorOptions = [
-  {
-    id: 'bmclapi',
-    title: '国内高速镜像优先（BMCLAPI · 国内默认）',
-    desc: '游戏版本清单、运行库、认证组件与陶瓦核心优先走国内加速镜像，下载飞快且稳定。'
-  },
-  {
-    id: 'balanced',
-    title: '智能双源自动回退（镜像 + 官方）',
-    desc: '优先国内高速镜像，若遇同步延迟或单节点故障自动无缝切换 Mojang / GitHub 官方源。'
-  },
-  {
-    id: 'official',
-    title: '海外官方源直连（Mojang / GitHub）',
-    desc: '面向海外玩家或自带全局代理的用户，直接拉取官方原始节点，零同步延迟。'
-  }
-]
+const mirrorOptions = computed(() => [
+  { id: 'bmclapi', title: t('settings.mirrorBmcl'), desc: t('settings.mirrorBmclDesc') },
+  { id: 'balanced', title: t('settings.mirrorBalanced'), desc: t('settings.mirrorBalancedDesc') },
+  { id: 'official', title: t('settings.mirrorOfficial'), desc: t('settings.mirrorOfficialDesc') }
+])
+const activeMirrorLabel = computed(() =>
+  mirrorOptions.value.find((m) => m.id === store.config.mirrorSource)?.title ?? t('settings.mirrorBmcl')
+)
 
 </script>
 
@@ -27,11 +20,11 @@ const mirrorOptions = [
   <div class="surface-card p-6 space-y-4">
     <div class="flex items-center justify-between">
       <div>
-        <div class="font-bold text-base">下载镜像源（默认国内高速镜像）</div>
-        <div class="text-xs mt-0.5" style="color: var(--text-muted);">国内玩家开箱即享 BMCLAPI 高速镜像，海外玩家可一键切换 Mojang / GitHub 官方直连。</div>
+        <div class="font-bold text-base">{{ t('settings.mirrorTitle') }}</div>
+        <div class="text-xs mt-0.5" style="color: var(--text-muted);">{{ t('settings.mirrorDesc') }}</div>
       </div>
       <span class="tag-badge font-semibold" style="background: var(--bg-active); color: var(--accent);">
-        当前：{{ store.config.mirrorSource === 'official' ? '海外官方源' : store.config.mirrorSource === 'balanced' ? '智能双源' : '国内 BMCLAPI 镜像' }}
+        {{ t('settings.mirrorCurrent', { label: activeMirrorLabel }) }}
       </span>
     </div>
 

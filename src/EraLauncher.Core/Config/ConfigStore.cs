@@ -6,6 +6,7 @@ namespace EraLauncher.Core.Config;
 public sealed record LauncherConfig
 {
     // Personalization & UI
+    public string UiLanguage { get; init; } = "zh-CN"; // zh-CN | zh-TW | en-US
     public string ThemeMode { get; init; } = "light";
     public string ThemePreset { get; init; } = "starlight"; // starlight | midnight | bohemia | meadow
     public string? CustomHeroBackgroundPath { get; init; }

@@ -145,7 +145,7 @@ export interface RpcContractMap {
   'skins.importLocal': Rpc<{ accountId:string; pngPath:string; model:string }, SkinResult>
   'skins.fetchByName': Rpc<{ accountId:string; username:string }, SkinResult>
   'skins.applyRemote': Rpc<{ accountId:string; textureUrl:string; model:string }, SkinResult>
-  'skins.gallery': Rpc<{query:string; page:number; sort:string; filter:string}, {items:SkinItem[]; hasMore:boolean}>
+  'skins.gallery': Rpc<{query:string; page:number; sort:string; filter:string}, {items:SkinItem[]; hasMore:boolean; totalPages?:number|null; totalCount?:number|null}>
   'instances.list': Rpc<void, EraInstance[]>
   'instances.create': Rpc<Create, EraInstance>
   'discover.installVersion': Rpc<Create, EraInstance>

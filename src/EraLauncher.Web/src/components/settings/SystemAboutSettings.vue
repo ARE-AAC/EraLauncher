@@ -6,6 +6,7 @@ import { bytes } from '../../api/packs'
 import type { StorageOverview } from '../../api/contracts'
 import { onMounted, ref } from 'vue'
 import { RefreshCw, Download, FolderOpen, Trash2, HardDrive } from 'lucide-vue-next'
+import { t } from '../../i18n'
 
 const emit = defineEmits<{ language: [] }>()
 const { store, save } = useSettings()
@@ -56,18 +57,18 @@ async function removeRss(url: string) {
     <div class="flex items-center justify-between gap-4 flex-wrap">
       <div>
         <div class="font-bold text-sm flex items-center gap-2">
-          <span>启动器自动更新（GitHub Releases）</span>
-          <span class="tag-badge font-mono">当前 v{{ store.appInfo.version }}</span>
+          <span>{{ t('settings.updateTitle') }}</span>
+          <span class="tag-badge font-mono">{{ t('settings.updateCurrent', { version: store.appInfo.version }) }}</span>
           <span
             v-if="store.updateInfo?.hasUpdate"
             class="tag-badge font-semibold"
             style="background: var(--bg-active); color: var(--accent);"
           >
-            有新版本 v{{ store.updateInfo.latestVersion }}
+            {{ t('settings.updateNew', { version: store.updateInfo.latestVersion }) }}
           </span>
         </div>
         <div class="text-xs mt-0.5" style="color: var(--text-muted);">
-          自动跟随主下载源策略（国内默认镜像加速），强制校验 SHA-256，热更新完整保留 data/ 账号与实例。
+          {{ t('settings.updateDesc') }}
         </div>
       </div>
       <div class="flex items-center gap-2">
@@ -77,7 +78,7 @@ async function removeRss(url: string) {
           class="btn-secondary px-4 py-1.5 text-xs flex items-center gap-1.5"
         >
           <RefreshCw class="w-3.5 h-3.5" :class="store.checkingUpdate ? 'animate-spin' : ''" />
-          <span>{{ store.checkingUpdate ? '正在检查...' : '检查更新' }}</span>
+          <span>{{ store.checkingUpdate ? t('settings.updateChecking') : t('settings.updateCheck') }}</span>
         </button>
         <button
           v-if="store.updateInfo?.hasUpdate"
@@ -86,7 +87,7 @@ async function removeRss(url: string) {
           class="btn-primary px-4 py-1.5 text-xs flex items-center gap-1.5"
         >
           <Download class="w-3.5 h-3.5" />
-          <span>{{ store.applyingUpdate ? '正在更新...' : `一键热更新 v${store.updateInfo.latestVersion}` }}</span>
+          <span>{{ store.applyingUpdate ? t('settings.updateApplying') : t('settings.updateApply', { version: store.updateInfo.latestVersion }) }}</span>
         </button>
       </div>
     </div>
@@ -97,12 +98,12 @@ async function removeRss(url: string) {
 
     <div class="grid grid-cols-12 gap-3 items-center">
       <div class="col-span-7 space-y-1">
-        <label class="text-[11px]" style="color: var(--text-muted);">GitHub 更新仓库（owner/repo）</label>
+        <label class="text-[11px]" style="color: var(--text-muted);">{{ t('settings.updateRepo') }}</label>
         <input v-model="store.config.updateRepository" placeholder="ARE-AAC/EraLauncher" class="field-control w-full px-3.5 text-xs font-mono" />
       </div>
       <div class="col-span-5 pt-4">
         <label class="flex items-center justify-between px-3.5 h-[38px] rounded-2xl border cursor-pointer" style="background: var(--bg-subtle); border-color: var(--border-subtle);">
-          <span class="text-xs font-medium">启动时自动静默检查更新</span>
+          <span class="text-xs font-medium">{{ t('settings.updateAutoCheck') }}</span>
           <input type="checkbox" v-model="store.config.autoCheckUpdates" class="w-4 h-4 accent-[var(--accent)]" />
         </label>
       </div>
@@ -111,7 +112,7 @@ async function removeRss(url: string) {
 
   <div class="grid grid-cols-2 gap-4">
     <div class="surface-card p-5 space-y-3.5">
-      <div class="font-bold text-sm">崩溃诊断与联机行为</div>
+      <div class="font-bold text-sm">{{ t('settings.diagTitle') }}</div>
 
       <label class="flex items-center justify-between p-3 rounded-2xl border cursor-pointer" style="background: var(--bg-subtle); border-color: var(--border-subtle);">
         <div>
@@ -142,7 +143,7 @@ async function removeRss(url: string) {
       <div class="flex items-center justify-between gap-2">
         <div class="font-bold text-sm flex items-center gap-1.5">
           <HardDrive class="w-4 h-4" style="color: var(--accent);" />
-          <span>数据目录与存储维护</span>
+          <span>{{ t('settings.storageTitle') }}</span>
         </div>
         <button @click="refreshStorage" class="btn-ghost p-1.5" title="刷新空间统计">
           <RefreshCw class="w-3.5 h-3.5" />
@@ -170,16 +171,16 @@ async function removeRss(url: string) {
       </div>
       <div class="grid grid-cols-2 gap-2 pt-1">
         <button @click="openDataDir" class="btn-secondary py-2 text-xs flex items-center justify-center gap-1.5">
-          <FolderOpen class="w-3.5 h-3.5" /> 打开数据目录
+          <FolderOpen class="w-3.5 h-3.5" /> {{ t('settings.openDataDir') }}
         </button>
-        <button @click="runCleanup('cache', '清理下载缓存')" :disabled="!!busyTarget" class="btn-secondary py-2 text-xs flex items-center justify-center gap-1.5">
-          <Trash2 class="w-3.5 h-3.5" /> {{ busyTarget === 'cache' ? '清理中...' : '清理下载缓存' }}
+        <button @click="runCleanup('cache', t('settings.clearCache'))" :disabled="!!busyTarget" class="btn-secondary py-2 text-xs flex items-center justify-center gap-1.5">
+          <Trash2 class="w-3.5 h-3.5" /> {{ busyTarget === 'cache' ? '...' : t('settings.clearCache') }}
         </button>
-        <button @click="runCleanup('packBackups', '清理更新旧备份')" :disabled="!!busyTarget" class="btn-secondary py-2 text-xs flex items-center justify-center gap-1.5">
-          <Trash2 class="w-3.5 h-3.5" /> {{ busyTarget === 'packBackups' ? '清理中...' : '清理旧更新备份' }}
+        <button @click="runCleanup('packBackups', t('settings.clearBackups'))" :disabled="!!busyTarget" class="btn-secondary py-2 text-xs flex items-center justify-center gap-1.5">
+          <Trash2 class="w-3.5 h-3.5" /> {{ busyTarget === 'packBackups' ? '...' : t('settings.clearBackups') }}
         </button>
-        <button @click="runCleanup('cas', '清理 CAS 去重池')" :disabled="!!busyTarget" class="btn-secondary py-2 text-xs flex items-center justify-center gap-1.5">
-          <Trash2 class="w-3.5 h-3.5" /> {{ busyTarget === 'cas' ? '清理中...' : '清理 CAS 缓存' }}
+        <button @click="runCleanup('cas', t('settings.clearCas'))" :disabled="!!busyTarget" class="btn-secondary py-2 text-xs flex items-center justify-center gap-1.5">
+          <Trash2 class="w-3.5 h-3.5" /> {{ busyTarget === 'cas' ? '...' : t('settings.clearCas') }}
         </button>
       </div>
       <div v-if="storage?.hasTranslationModel" class="flex items-center justify-between gap-2 pt-2 border-t text-xs" style="border-color: var(--border-subtle);">
