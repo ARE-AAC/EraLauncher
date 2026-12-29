@@ -87,8 +87,8 @@ public sealed class WebPageTranslator(AppPaths paths, ConfigStore config, ModelM
 
     internal static bool AlreadyInTargetLanguage(string text, string target)
     {
-        int cjk = Regex.Matches(text, @"[\u3400-\u9fff]").Count;
-        int latin = Regex.Matches(text, @"[A-Za-z]").Count;
+        int cjk = Regex.Count(text, @"[\u3400-\u9fff]");
+        int latin = Regex.Count(text, @"[A-Za-z]");
         return target switch
         {
             "en-US" => cjk == 0 && latin > 0,
