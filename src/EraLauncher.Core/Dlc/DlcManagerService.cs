@@ -48,7 +48,9 @@ public sealed class DlcManagerService(AppPaths paths, ConfigStore config, Instan
 
     private async Task<T> Locked<T>(string id, Func<EraInstance, DlcState, Task<T>> work, CancellationToken ct)
     {
-        await Gate.WaitAsync(ct);
+        var probe = await instances.GetAsync(id, ct) ?? throw new KeyNotFoundException("未找到实例。");
+        var gate = GateFor(probe.GameDir);
+        await gate.WaitAsync(ct);
         try
         {
             var i = await instances.GetAsync(id, ct) ?? throw new KeyNotFoundException("未找到实例。");
@@ -58,7 +60,7 @@ public sealed class DlcManagerService(AppPaths paths, ConfigStore config, Instan
             if (state.PackId != i.PackId) throw new InvalidDataException("DLC 状态属于其他整合包。");
             return await work(i, state);
         }
-        finally { Gate.Release(); }
+        finally { gate.Release(); }
     }
 
     private static DlcOverview Overview(EraInstance i, DlcState state)

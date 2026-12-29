@@ -56,17 +56,18 @@ public sealed class ShaderConfigService(AppPaths paths, Action<Action>? whileSto
         return PackIo.At(paths.DataRoot, $"cache/shader-lang/{hash}.{code}.json");
     }
 
-    private T Mutate<T>(Func<T> operation)
+    private T Mutate<T>(string game, Func<T> operation)
     {
         T result = default!;
         void Commit() { lock (Gate) result = operation(); }
-        if (!PackIo.Gate.Wait(TimeSpan.FromSeconds(45))) throw new IOException("整合包正在更新，请稍后重试。");
+        var gate = PackIo.GateFor(game);
+        if (!gate.Wait(TimeSpan.FromSeconds(45))) throw new IOException("整合包正在更新，请稍后重试。");
         try
         {
             if (whileStopped == null) Commit();
             else whileStopped(Commit);
         }
-        finally { PackIo.Gate.Release(); }
+        finally { gate.Release(); }
         return result;
     }
 
@@ -124,7 +125,7 @@ public sealed class ShaderConfigService(AppPaths paths, Action<Action>? whileSto
         }
     }
 
-    public string Activate(string game, string name) => Mutate(() =>
+    public string Activate(string game, string name) => Mutate(game, () =>
     {
         if (name.Length == 0) return SetActive(game, name);
         var copy = new ShaderPublication(paths, game, name);
@@ -135,7 +136,7 @@ public sealed class ShaderConfigService(AppPaths paths, Action<Action>? whileSto
         return name;
     });
 
-    public ShaderInspection Sync(string game, string name) => Mutate(() =>
+    public ShaderInspection Sync(string game, string name) => Mutate(game, () =>
     {
         var pack = new ShaderPackParser().Parse(game, name);
         new ShaderPublication(paths, game, name).Publish(pack, ShaderLabels.Merge(pack, Cache(pack)), true);
@@ -143,7 +144,7 @@ public sealed class ShaderConfigService(AppPaths paths, Action<Action>? whileSto
     });
 
     internal string Publish(string game, ShaderPack initial, Dictionary<string, string> translated,
-        List<string> warnings, CancellationToken ct) => Mutate(() =>
+        List<string> warnings, CancellationToken ct) => Mutate(game, () =>
     {
         ct.ThrowIfCancellationRequested();
         var pack = new ShaderPackParser().Parse(game, initial.Name);
@@ -170,7 +171,7 @@ public sealed class ShaderConfigService(AppPaths paths, Action<Action>? whileSto
     });
 
     internal string PublishLocale(string game, ShaderPack initial, TranslationTarget target,
-        Dictionary<string, string> translated, List<string> warnings, CancellationToken ct) => Mutate(() =>
+        Dictionary<string, string> translated, List<string> warnings, CancellationToken ct) => Mutate(game, () =>
     {
         ct.ThrowIfCancellationRequested();
         var pack = new ShaderPackParser().Parse(game, initial.Name);
@@ -192,7 +193,7 @@ public sealed class ShaderConfigService(AppPaths paths, Action<Action>? whileSto
         return file;
     });
 
-    public ShaderInspection Restore(string game, string name) => Mutate(() =>
+    public ShaderInspection Restore(string game, string name) => Mutate(game, () =>
     {
         new ShaderPublication(paths, game, name).Restore();
         return Inspect(game, name);
@@ -207,7 +208,7 @@ public sealed class ShaderConfigService(AppPaths paths, Action<Action>? whileSto
     }
 
     public ShaderInspection Save(string game, string name, Dictionary<string, string>? changes = null,
-        string? profile = null, string? revision = null) => Mutate(() =>
+        string? profile = null, string? revision = null) => Mutate(game, () =>
     {
         var current = Inspect(game, name);
         var patch = profile == null ? new Dictionary<string, string>() :
@@ -227,7 +228,7 @@ public sealed class ShaderConfigService(AppPaths paths, Action<Action>? whileSto
         return Inspect(game, name);
     });
 
-    public ShaderInspection Reset(string game, string name, string? revision = null) => Mutate(() =>
+    public ShaderInspection Reset(string game, string name, string? revision = null) => Mutate(game, () =>
     {
         var current = Inspect(game, name);
         var path = WritableSettings(game, current);

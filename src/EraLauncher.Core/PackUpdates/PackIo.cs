@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -10,8 +11,17 @@ namespace EraLauncher.Core.PackUpdates;
 
 internal static class PackIo
 {
-    // The ledger and DLC mounts share a namespace. Their commits must never overlap.
+    // The ledger, DLC mounts, and shader sync share a game directory namespace.
+    // Keying the lock per normalized game directory prevents overlapping writes on the same instance
+    // without causing cross-instance or parallel-test threadpool contention.
+    private static readonly ConcurrentDictionary<string, SemaphoreSlim> Gates = new(StringComparer.OrdinalIgnoreCase);
     internal static readonly SemaphoreSlim Gate = new(1, 1);
+    internal static SemaphoreSlim GateFor(string? gameDir)
+    {
+        if (string.IsNullOrWhiteSpace(gameDir)) return Gate;
+        var key = Path.GetFullPath(gameDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        return Gates.GetOrAdd(key, static _ => new SemaphoreSlim(1, 1));
+    }
     internal static readonly StringComparer Names = StringComparer.OrdinalIgnoreCase;
     internal static readonly JsonSerializerOptions Json = EraJson.File;
     internal static string Encode<T>(T value) => JsonSerializer.Serialize(value, Json);

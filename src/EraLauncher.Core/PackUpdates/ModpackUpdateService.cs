@@ -52,14 +52,16 @@ public sealed class ModpackUpdateService(AppPaths paths, ConfigStore config, Ins
         return m with { Files = files.ToArray() };
     }
 
-    private static async Task<T> Locked<T>(Func<Task<T>> action, CancellationToken ct)
+    private async Task<T> Locked<T>(string? instanceId, Func<Task<T>> action, CancellationToken ct)
     {
-        await Gate.WaitAsync(ct);
+        var gameDir = string.IsNullOrWhiteSpace(instanceId) ? null : (await instances.GetAsync(instanceId, ct))?.GameDir;
+        var gate = GateFor(gameDir);
+        await gate.WaitAsync(ct);
         try { return await action(); }
-        finally { Gate.Release(); }
+        finally { gate.Release(); }
     }
 
-    public Task<EraInstance> BindAsync(string instanceId, string source, CancellationToken ct = default) => Locked(async () =>
+    public Task<EraInstance> BindAsync(string instanceId, string source, CancellationToken ct = default) => Locked(instanceId, async () =>
     {
         var i = await Get(instanceId, ct);
         var url = Source(source);
@@ -68,14 +70,14 @@ public sealed class ModpackUpdateService(AppPaths paths, ConfigStore config, Ins
         return await instances.SetPackAsync(i.Id, PackMetadata.From(i) with { Source = url }, ct);
     }, ct);
 
-    public Task<EraInstance> UnbindAsync(string instanceId, CancellationToken ct = default) => Locked(async () =>
+    public Task<EraInstance> UnbindAsync(string instanceId, CancellationToken ct = default) => Locked(instanceId, async () =>
     {
         var i = await Get(instanceId, ct);
         return await instances.SetPackAsync(i.Id, PackMetadata.From(i) with { Source = null }, ct);
     }, ct);
 
     public Task<EraInstance> InstallFromManifestAsync(string source, Action<PackProgress>? report = null,
-        CancellationToken ct = default) => Locked(async () =>
+        CancellationToken ct = default) => Locked(null, async () =>
     {
         var url = Source(source);
         var m = await _net.Document<PackManifest>(url, Validate, ct);
@@ -167,14 +169,14 @@ public sealed class ModpackUpdateService(AppPaths paths, ConfigStore config, Ins
         return new { hasUpdate = newer, currentVersion = i.PackVersion, m.Version };
     }
 
-    public Task<PackUpdatePlan> CheckAsync(string instanceId, CancellationToken ct = default) => Locked(async () =>
+    public Task<PackUpdatePlan> CheckAsync(string instanceId, CancellationToken ct = default) => Locked(instanceId, async () =>
     {
         var i = await Get(instanceId, ct);
         return Plan(i, await Fetch(i, ct), ct).View;
     }, ct);
 
     public Task<EraInstance> ApplyAsync(string instanceId, string fingerprint, Action<PackProgress>? report = null,
-        CancellationToken ct = default) => Locked(async () =>
+        CancellationToken ct = default) => Locked(instanceId, async () =>
     {
         var i = await Get(instanceId, ct);
         var m = await Fetch(i, ct);
@@ -318,13 +320,13 @@ public sealed class ModpackUpdateService(AppPaths paths, ConfigStore config, Ins
         }
     }
 
-    public Task<PackBackup[]> ListBackups(string instanceId, CancellationToken ct = default) => Locked(async () =>
+    public Task<PackBackup[]> ListBackups(string instanceId, CancellationToken ct = default) => Locked(instanceId, async () =>
     {
         var game = (await Get(instanceId, ct)).GameDir;
         return History(game, Read<Ledger>(Book(game))).Select(x => x.Backup).ToArray();
     }, ct);
 
-    public Task<EraInstance> RollbackAsync(string instanceId, string backupId, CancellationToken ct = default) => Locked(async () =>
+    public Task<EraInstance> RollbackAsync(string instanceId, string backupId, CancellationToken ct = default) => Locked(instanceId, async () =>
     {
         var i = await Get(instanceId, ct);
         var game = i.GameDir;
