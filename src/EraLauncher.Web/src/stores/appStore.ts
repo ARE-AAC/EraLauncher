@@ -21,7 +21,7 @@ export const useAppStore = defineStore('app', () => {
   const downloadChannel = ref<DownloadChannel>('mod')
 
   const config = ref(defaultConfig())
-  const appInfo = ref({ name: 'StarEra Launcher', displayName: '浮星启动器', version: '0.8.13', isPortable: false, dataRoot: '' })
+  const appInfo = ref({ name: 'StarEra Launcher', displayName: '浮星启动器', version: '0.8.14', isPortable: false, dataRoot: '' })
   const updateInfo = ref<UpdateInfo | null>(null)
   const checkingUpdate = ref(false)
   const applyingUpdate = ref(false)
@@ -33,7 +33,7 @@ export const useAppStore = defineStore('app', () => {
   } = useInstanceState(config, saveConfig, applyVisualTheme)
   const {
     subscribe, packProgress, localizationProgress, taskProgress, launchLogs, launchProgress,
-    shaderTarget, isLaunching, activeCrashReport, browserState, notice, showNotice
+    shaderTarget, isLaunching, activeCrashReport, browserState, vaultRevision, notice, showNotice
   } = useTaskState()
 
   watch(nav, (next) => {
@@ -42,6 +42,7 @@ export const useAppStore = defineStore('app', () => {
     else if (browserState.value.visible) appApi.browser({ action: 'hide' }).catch(() => {})
   })
   watch(() => browserState.value.visible, (vis) => { if (vis) nav.value = 'browser' })
+  bridge.on('instances.changed', () => { void reloadInstances() })
 
   function openDownloadChannel(channel: DownloadChannel) {
     downloadChannel.value = channel
@@ -181,7 +182,7 @@ export const useAppStore = defineStore('app', () => {
     nav, downloadChannel, config, appInfo, updateInfo, checkingUpdate, applyingUpdate, instances, accounts,
     officialReleaseVersions, activeInstance, activeAccount, activeSkinDataUrl, customHeroDataUrl,
     taskProgress, localizationProgress, shaderTarget, packProgress, launchProgress, launchLogs, isLaunching,
-    activeCrashReport, browserState, notice, init, saveConfig, reloadInstances, reloadAccounts, setActiveInstance,
+    activeCrashReport, browserState, vaultRevision, notice, init, saveConfig, reloadInstances, reloadAccounts, setActiveInstance,
     setActiveAccount, setThemePreset, openDownloadChannel, refreshSkin, refreshCustomHero,
     analyzeInstanceCrash, checkForUpdates, applyAvailableUpdate, showNotice, launchActiveInstance
   }

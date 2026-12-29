@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { computed, watch, onActivated, onDeactivated, ref } from 'vue'
-import { Map, Package, Sparkles, Image, Database, Shirt, Box, Cpu } from 'lucide-vue-next'
+import { Map, Package, Sparkles, Image, Database, Shirt, Box, Cpu, Archive } from 'lucide-vue-next'
 import { useAppStore, type DownloadChannel } from '../stores/appStore'
 import { t } from '../i18n'
 import VanillaVersionsChannel from '../components/discover/VanillaVersionsChannel.vue'
 import SkinGalleryChannel from '../components/discover/SkinGalleryChannel.vue'
 import ResourceSearchChannel from '../components/discover/ResourceSearchChannel.vue'
 import MapsChannel from '../components/discover/MapsChannel.vue'
+import ResourceVaultPanel from '../components/vault/ResourceVaultPanel.vue'
 
 defineOptions({ name: 'DiscoverView' })
 
@@ -39,7 +40,8 @@ const channelTabs = computed<{ id: DownloadChannel; label: string; icon: import(
   { id: 'resourcepack', label: t('discover.resourcepack'), icon: Image },
   { id: 'shader', label: t('discover.shader'), icon: Sparkles },
   { id: 'map', label: t('discover.map'), icon: Map },
-  { id: 'skin', label: t('discover.skin'), icon: Shirt }
+  { id: 'skin', label: t('discover.skin'), icon: Shirt },
+  { id: 'vault', label: t('discover.vault'), icon: Archive }
 ])
 </script>
 
@@ -76,6 +78,7 @@ const channelTabs = computed<{ id: DownloadChannel; label: string; icon: import(
         <VanillaVersionsChannel v-if="channel === 'vanilla'" key="vanilla" />
         <SkinGalleryChannel v-else-if="channel === 'skin'" key="skin" />
         <MapsChannel v-else-if="channel === 'map'" key="map" />
+        <ResourceVaultPanel v-else-if="channel === 'vault'" key="vault" />
         <ResourceSearchChannel v-else key="resource" @open-import="emit('open-import')" />
       </KeepAlive>
     </div>

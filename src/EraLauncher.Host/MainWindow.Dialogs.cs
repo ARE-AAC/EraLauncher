@@ -12,6 +12,11 @@ public partial class MainWindow
             var dlg = new OpenFileDialog { Title = title, Filter = filter };
             return dlg.ShowDialog(this) == true ? dlg.FileName : null;
         }).Task,
+        PickFilesAsync = (title, filter) => Dispatcher.InvokeAsync(() =>
+        {
+            var dlg = new OpenFileDialog { Title = title, Filter = filter, Multiselect = true };
+            return dlg.ShowDialog(this) == true ? dlg.FileNames : Array.Empty<string>();
+        }).Task,
         PickFolderAsync = title => Dispatcher.InvokeAsync(() =>
         {
             var dlg = new OpenFolderDialog { Title = title };

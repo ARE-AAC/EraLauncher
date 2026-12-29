@@ -1,5 +1,5 @@
 export type MainTab = 'play' | 'shaders' | 'download' | 'multiplayer' | 'instances' | 'news' | 'browser' | 'settings'
-export type DownloadChannel = 'vanilla' | 'mod' | 'modpack' | 'datapack' | 'resourcepack' | 'shader' | 'skin' | 'map'
+export type DownloadChannel = 'vanilla' | 'mod' | 'modpack' | 'datapack' | 'resourcepack' | 'shader' | 'skin' | 'map' | 'vault'
 export type ThemePresetId = 'starlight' | 'midnight' | 'bohemia' | 'meadow'
 
 export interface EraThemeConfig {

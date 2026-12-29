@@ -1,17 +1,20 @@
 <script setup lang="ts">
 import { errorMessage } from '../../api/bridge'
 import { discoverApi } from '../../api/discover'
+import { vaultApi } from '../../api/vault'
 import { ref, onMounted } from 'vue'
 import { Download, ChevronDown, ChevronRight, X } from 'lucide-vue-next'
 import { useAppStore } from '../../stores/appStore'
+import VaultPickerSection from '../vault/VaultPickerSection.vue'
 
-import type { VersionManifest } from '../../api/contracts'
+import type { VaultDeployRef, VersionManifest } from '../../api/contracts'
 const store = useAppStore()
 const manifest = ref<VersionManifest | null>(null)
 const openGroups = ref<Record<string, boolean>>({ releases: true, snapshots: false, olds: false, april: false })
 const installVerModal = ref<string | null>(null)
 const installVerName = ref('')
 const installVerLoader = ref<'Vanilla' | 'NeoForge' | 'Fabric' | 'Forge'>('NeoForge')
+const preinstallVault = ref<VaultDeployRef[]>([])
 const installingVer = ref(false)
 const loading = ref(false)
 async function loadVanillaManifest() {
@@ -37,9 +40,18 @@ async function installVanillaVersion() {
       name: installVerName.value.trim() || `Minecraft ${installVerModal.value}`,
       loaderType: installVerLoader.value
     })
+    let deployed = 0
+    if (preinstallVault.value.length > 0) {
+      const report = await vaultApi.installToInstance({ instanceId: inst.id, items: preinstallVault.value })
+      deployed = report.installedCount
+    }
     await store.reloadInstances()
     await store.setActiveInstance(inst.id)
-    store.showNotice(`已安装「${inst.name}」并设为当前实例`, 'success')
+    store.showNotice(
+      deployed > 0 ? `已安装「${inst.name}」并预装 ${deployed} 项资源库文件` : `已安装「${inst.name}」并设为当前实例`,
+      'success'
+    )
+    preinstallVault.value = []
     installVerModal.value = null
   } catch (e) {
     store.showNotice(errorMessage(e) || '安装版本失败', 'error')
@@ -105,11 +117,11 @@ onMounted(loadVanillaManifest)
         </div>
       </template>
   <!-- Vanilla Version Install Modal -->
-  <div v-if="installVerModal" class="fixed inset-0 z-50 bg-black/45 backdrop-blur-sm flex items-center justify-center p-6" @click="installVerModal = null">
-    <div class="popover-panel w-full max-w-md p-6 space-y-4" @click.stop>
+  <div v-if="installVerModal" class="fixed inset-0 z-50 bg-black/45 backdrop-blur-sm flex items-center justify-center p-6" @click="installVerModal = null; preinstallVault = []">
+    <div class="popover-panel w-full max-w-lg max-h-[85vh] overflow-y-auto p-6 space-y-4" @click.stop>
       <div class="flex items-center justify-between">
         <h3 class="font-bold text-base">安装 Minecraft {{ installVerModal }}</h3>
-        <button @click="installVerModal = null" class="btn-ghost p-1.5"><X class="w-4 h-4" /></button>
+        <button @click="installVerModal = null; preinstallVault = []" class="btn-ghost p-1.5"><X class="w-4 h-4" /></button>
       </div>
 
       <div class="space-y-1.5">
@@ -131,6 +143,8 @@ onMounted(loadVanillaManifest)
           >{{ ld === 'Vanilla' ? '纯净原版' : ld }}</button>
         </div>
       </div>
+
+      <VaultPickerSection v-model="preinstallVault" compact />
 
       <button @click="installVanillaVersion" :disabled="installingVer" class="btn-primary w-full py-2.5 text-xs">
         {{ installingVer ? '正在下载并安装...' : '开始下载安装' }}

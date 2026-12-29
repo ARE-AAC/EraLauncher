@@ -66,6 +66,7 @@ public partial class MainWindow : Window, IDisposable
     {
         if (_closed) return;
         _tray?.SetLanguage(_services.UiLanguage);
+        _browser.SetLanguage(_services.UiLanguage);
         if (!IsVisible && IsLoaded && !_services.CloseToTrayEnabled) RestoreFromTray();
     });
 

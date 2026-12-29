@@ -63,7 +63,7 @@ public sealed class RpcDispatcher
             new AppAndConfigRpcModule(graph), new AccountsAndSkinsRpcModule(graph),
             new InstancesAndLaunchRpcModule(graph, packs), new DiscoverAndMapsRpcModule(graph),
             new ModpacksAndDiagnosticsRpcModule(graph), new MultiplayerAndNewsRpcModule(graph),
-            translations, packs
+            new VaultRpcModule(graph), translations, packs
         ];
         foreach (var module in modules)
             foreach (var (name, handler) in module.Routes)

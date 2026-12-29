@@ -19,8 +19,11 @@ using EraLauncher.Core.Maintenance;
 using EraLauncher.Core.Maps;
 using EraLauncher.Core.PackUpdates;
 using EraLauncher.Core.Shaders;
+using EraLauncher.Core.Vault;
 
 namespace EraLauncher.Core.Composition;
+
+public sealed record QuickInstallOutcome(bool Ok, string Kind, string Message);
 
 /// <summary>One graph per launcher window. Borrowed clients remain caller-owned.</summary>
 public sealed class EraServices : IDisposable
@@ -60,6 +63,7 @@ public sealed class EraServices : IDisposable
     internal MapArchiveInstaller Worlds { get; }
     internal InstanceMaintenanceService InstanceMaintenance { get; }
     internal StorageMaintenanceService StorageMaintenance { get; }
+    internal ResourceVaultService Vault { get; }
     private readonly WebPageTranslator _webTranslator;
     internal event Action<string, object?>? Notification;
     internal void Emit(string name, object? data) => Notification?.Invoke(name, data);
@@ -74,6 +78,47 @@ public sealed class EraServices : IDisposable
     public bool CloseToTrayEnabled => Config.Current.CloseToTray;
     public Task<string[]> TranslateWebBatchAsync(string targetLang, IReadOnlyList<string> texts, CancellationToken ct = default)
         => _webTranslator.TranslateBatchAsync(targetLang, texts, ct);
+
+    public VaultItem SaveDownloadToVault(string filePath, string? sourceUrl = null)
+    {
+        var item = Vault.ImportLocalFile(filePath, sourceUrl: sourceUrl);
+        Emit("vault.changed", Vault.Summary());
+        return item;
+    }
+
+    public async Task<QuickInstallOutcome> InstallDownloadToActiveInstanceAsync(string filePath, CancellationToken ct = default)
+    {
+        if (!File.Exists(filePath)) return new(false, "", "文件不存在");
+        if (!ResourceVaultClassifier.IsSupportedArchive(filePath)) return new(false, "", "仅支持 .jar / .zip / .mrpack");
+        var kind = ResourceVaultClassifier.DetectKind(filePath);
+        if (kind == "modpack")
+        {
+            var prog = new Progress<TransferProgress>(tp => Emit("task.progress", tp));
+            var imported = await Importer.ImportAsync(filePath, new ImportOptions(), prog, ct);
+            Emit("instances.changed", new { instanceId = imported.Instance.Id });
+            return new(true, kind, $"已导入整合包「{imported.Instance.Name}」");
+        }
+        var targetId = Config.Current.ActiveInstanceId;
+        var inst = !string.IsNullOrWhiteSpace(targetId) ? await Instances.GetAsync(targetId, ct) : null;
+        if (inst == null)
+        {
+            var all = await Instances.ListAsync(ct);
+            inst = all.Count > 0 ? all[0] : null;
+        }
+        if (inst == null) return new(false, kind, "请先创建或选择一个目标实例");
+        if (kind == "map")
+        {
+            var w = Worlds.Install(inst.GameDir, filePath, null, ct);
+            Emit("instances.changed", new { instanceId = inst.Id });
+            return new(true, kind, $"已将地图「{w.Name}」装入「{inst.Name}」");
+        }
+        var sub = kind switch { "mod" => "mods", "shader" => "shaderpacks", "datapack" => "datapacks", _ => "resourcepacks" };
+        var destDir = Path.Combine(inst.GameDir, sub);
+        Directory.CreateDirectory(destDir);
+        File.Copy(filePath, Path.Combine(destDir, Path.GetFileName(filePath)), overwrite: true);
+        Emit("instances.changed", new { instanceId = inst.Id });
+        return new(true, kind, $"已装入「{inst.Name}」({sub})");
+    }
 
     public static EraServices Create(AppPaths paths, NativeDialogHooks dialogs)
     {
@@ -154,6 +199,7 @@ public sealed class EraServices : IDisposable
         Worlds = new();
         InstanceMaintenance = new(paths, instances);
         StorageMaintenance = new(paths);
+        Vault = new(paths, instances, discover, Worlds, importer, DownloadHttp);
         _webTranslator = new(paths, config, Models, ownedApi ?? DownloadHttp);
         Dispatcher = dispatcher ?? new RpcDispatcher(this);
     }

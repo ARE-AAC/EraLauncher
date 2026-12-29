@@ -15,6 +15,7 @@ public sealed class AppPaths
     public string JavaDir => Path.Combine(DataRoot, "java");
     public string InstancesDir => Path.Combine(DataRoot, "instances");
     public string SkinsDir => Path.Combine(DataRoot, "skins");
+    public string VaultDir => Path.Combine(DataRoot, "vault");
     public string HashCacheDb => Path.Combine(CacheDir, "hash_lookup.sqlite");
     public string NewsCacheFile => Path.Combine(CacheDir, "news_cache.json");
 
@@ -66,6 +67,7 @@ public sealed class AppPaths
         Directory.CreateDirectory(JavaDir);
         Directory.CreateDirectory(InstancesDir);
         Directory.CreateDirectory(SkinsDir);
+        Directory.CreateDirectory(VaultDir);
     }
 
     private static bool IsUnderProtectedProgramFiles(string path)

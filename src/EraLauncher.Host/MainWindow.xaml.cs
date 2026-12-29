@@ -30,12 +30,16 @@ public partial class MainWindow : Window
         var services = EraServices.Create(_paths, CreateDialogs());
         _services = services;
         _dispatcher = services.Dispatcher;
+        var browserDownloads = new InAppBrowserDownloads(
+            BrowserDownloadsPanel, BrowserDownloadsHeader, BrowserDownloadsTitle,
+            BrowserDownloadsBtn, BrowserDownloadsClearBtn, BrowserDownloadsCloseBtn, BrowserDownloadsList,
+            services, _paths);
         _browser = new InAppBrowserController(
             UiRow, BrowserRow,
             BrowserPanel, BrowserToolbar, BrowserUrlBox,
             BrowserBackBtn, BrowserFwdBtn, BrowserReloadBtn,
-            BrowserTranslateBtn, BrowserModeBtn, BrowserExternalBtn, BrowserCloseBtn,
-            BrowserWebView, services, _paths, EmitToUi);
+            BrowserTranslateBtn, BrowserModeBtn, BrowserDownloadsBtn, BrowserExternalBtn, BrowserCloseBtn,
+            BrowserWebView, browserDownloads, services, _paths, EmitToUi);
         _dispatcher.NotificationEmitted += (eventName, payload) => EmitToUi(eventName, payload);
 
         SourceInitialized += OnSourceInitialized;

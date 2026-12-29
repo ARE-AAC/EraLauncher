@@ -13,6 +13,7 @@ export function useTaskState() {
   const isLaunching = ref(false)
   const activeCrashReport = ref<CrashReport | null>(null)
   const browserState = ref({ open: false, visible: false, url: '', title: '' })
+  const vaultRevision = ref(0)
   const notice = ref<{ type: 'info' | 'error' | 'success'; text: string } | null>(null)
   function showNotice(text: string, type: 'info' | 'error' | 'success' = 'info') {
     notice.value = { text, type }
@@ -50,10 +51,13 @@ export function useTaskState() {
     bridge.on('browser.state', (state) => {
       browserState.value = state
     })
+    bridge.on('vault.changed', () => {
+      vaultRevision.value++
+    })
   }
 
   return {
     subscribe, packProgress, localizationProgress, taskProgress, launchLogs, launchProgress,
-    shaderTarget, isLaunching, activeCrashReport, browserState, notice, showNotice
+    shaderTarget, isLaunching, activeCrashReport, browserState, vaultRevision, notice, showNotice
   }
 }

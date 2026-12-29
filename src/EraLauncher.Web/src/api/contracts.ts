@@ -1,6 +1,8 @@
 import type { AccountRecord, EraInstance, LauncherConfig, TaskToast } from '../stores/models'
 import type { Backup, DlcOverview, FeaturedPackCatalog, PublishReport, UpdatePlan } from './packTypes'
 import type { ModLanguage, ModelStatus, TranslationResult } from './translationTypes'
+import type { VaultDeployRef, VaultDeployReport, VaultItem, VaultKind, VaultSummary } from './vaultTypes'
+export type { VaultDeployRef, VaultDeployReport, VaultItem, VaultKind, VaultSummary }
 
 export interface UpdateInfo {
   hasUpdate: boolean; currentVersion: string; latestVersion: string; releaseNotes?: string
@@ -112,6 +114,8 @@ export interface EventMap {
   'launch.crashed': CrashReport
   'auth.deviceCode': { userCode: string; verificationUrl: string; message: string }
   'browser.state': { open: boolean; visible: boolean; url: string; title: string }
+  'vault.changed': VaultSummary
+  'instances.changed': { instanceId?: string }
 }
 
 type Instance = { instanceId: string }
@@ -229,4 +233,12 @@ export interface RpcContractMap {
   'maps.importZip': Rpc<Instance & {path:string; name?:string}, World>
   'maps.installFromUrl': Rpc<Instance & {url:string; name?:string; sha256?:string; sizeBytes?:number}, World>
   'maps.backupWorld': Rpc<Instance & {world:string; outputPath:string}, {path:string; sizeBytes:number}>
+  'vault.list': Rpc<{kind?:VaultKind|'all'}, VaultItem[]>
+  'vault.summary': Rpc<void, VaultSummary>
+  'vault.importLocal': Rpc<{kind?:VaultKind; filePath?:string; displayName?:string; sourceUrl?:string}, VaultItem[]>
+  'vault.downloadResource': Rpc<{projectId:string; channel:string; title?:string; mcVersion?:string; loader?:string}, VaultItem>
+  'vault.installToInstance': Rpc<Instance & {items:VaultDeployRef[]}, VaultDeployReport>
+  'vault.installModpack': Rpc<{fileName:string; customName?:string}, Imported>
+  'vault.delete': Rpc<{kind:VaultKind; fileName:string}, {deleted:boolean; freedBytes:number}>
+  'vault.openFolder': Rpc<{kind?:VaultKind|'all'}, {opened:string}>
 }

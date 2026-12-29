@@ -2,10 +2,12 @@
 import { errorMessage } from '../../api/bridge'
 import { appApi } from '../../api/app'
 import { discoverApi } from '../../api/discover'
+import { vaultApi } from '../../api/vault'
 import { translate } from '../../api/localization'
 import { ref } from 'vue'
-import { ExternalLink, Download, X, CheckCircle2 } from 'lucide-vue-next'
+import { ExternalLink, Download, X, CheckCircle2, Archive } from 'lucide-vue-next'
 import { useAppStore } from '../../stores/appStore'
+import { t } from '../../i18n'
 
 import type { ResourceItem, ResourceLink, InstallReport } from '../../api/contracts'
 const store = useAppStore()
@@ -13,6 +15,7 @@ const props = defineProps<{ mcVersion: string }>()
 const selectedItem = ref<ResourceItem | null>(null)
 const fullLinks = ref<ResourceLink[]>([])
 const busyAction = ref(false)
+const savingVault = ref(false)
 const lastInstallReport = ref<InstallReport | null>(null)
 const offer = ref<{ instanceId: string; name: string; kind: 'shader' | 'mod' } | null>(null)
 
@@ -106,6 +109,28 @@ async function downloadToActiveInstance(item: ResourceItem) {
   }
 }
 
+async function saveToVault(item: ResourceItem) {
+  if (savingVault.value || busyAction.value) return
+  savingVault.value = true
+  try {
+    const saved = await vaultApi.downloadResource({
+      projectId: item.projectId,
+      channel: item.channel,
+      title: item.chineseTitle || item.title,
+      mcVersion: props.mcVersion.trim() || store.activeInstance?.mcVersion || undefined,
+      loader: store.activeInstance?.loaderType && store.activeInstance.loaderType !== 'Vanilla'
+        ? store.activeInstance.loaderType.toLowerCase()
+        : undefined
+    })
+    store.showNotice(t('vault.savedToVault', { name: saved.displayName || saved.fileName }), 'success')
+  } catch (e) {
+    store.showNotice(errorMessage(e) || '存入个人资源库失败', 'error')
+  } finally {
+    savingVault.value = false
+    store.taskProgress = null
+  }
+}
+
 function close() {
   ++revision
   selectedItem.value = null
@@ -173,14 +198,24 @@ defineExpose({ openDetail, close, downloadToActiveInstance, busyAction })
           @click="store.shaderTarget = lastInstallReport.primaryFileName; store.nav = 'shaders'">前往光影调参台</button>
       </div>
 
-      <button
-        @click="downloadToActiveInstance(selectedItem)"
-        :disabled="busyAction"
-        class="btn-primary w-full py-3 text-xs flex items-center justify-center gap-1.5"
-      >
-        <Download class="w-4 h-4" />
-        <span>{{ busyAction ? '正在解析前置并下载...' : (selectedItem.channel === 'modpack' ? '一键安装为独立实例' : '下载到当前实例（自动补全缺失前置）') }}</span>
-      </button>
+      <div class="space-y-2">
+        <button
+          @click="downloadToActiveInstance(selectedItem)"
+          :disabled="busyAction || savingVault"
+          class="btn-primary w-full py-3 text-xs flex items-center justify-center gap-1.5"
+        >
+          <Download class="w-4 h-4" />
+          <span>{{ busyAction ? '正在解析前置并下载...' : (selectedItem.channel === 'modpack' ? '一键安装为独立实例' : '下载到当前实例（自动补全缺失前置）') }}</span>
+        </button>
+        <button
+          @click="saveToVault(selectedItem)"
+          :disabled="busyAction || savingVault"
+          class="btn-secondary w-full py-2.5 text-xs flex items-center justify-center gap-1.5"
+        >
+          <Archive class="w-4 h-4" />
+          <span>{{ savingVault ? t('vault.savingToVault') : t('vault.saveToVault') }}</span>
+        </button>
+      </div>
     </div>
   </div>
 </template>

@@ -1,13 +1,16 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { X, Package, Sparkles, Image, Globe, Search, Trash2, Power, FolderOpen, RefreshCw, Info } from 'lucide-vue-next'
+import { X, Package, Sparkles, Image, Globe, Search, Trash2, Power, FolderOpen, RefreshCw, Info, Archive } from 'lucide-vue-next'
 import { errorMessage } from '../api/bridge'
 import { instancesApi } from '../api/instances'
+import { vaultApi } from '../api/vault'
 import { bytes } from '../api/packs'
-import type { ContentKind, InstalledModDetail, InstanceContentItem } from '../api/contracts'
+import type { ContentKind, InstalledModDetail, InstanceContentItem, VaultDeployRef, VaultKind } from '../api/contracts'
 import type { EraInstance } from '../stores/models'
 import { useAppStore } from '../stores/appStore'
+import { t } from '../i18n'
 import ModDetailDrawer from './ModDetailDrawer.vue'
+import VaultPickerSection from './vault/VaultPickerSection.vue'
 
 const props = defineProps<{ instance: EraInstance }>()
 const emit = defineEmits<{ close: [] }>()
@@ -31,7 +34,12 @@ const selectedModName = ref('')
 const modDetail = ref<InstalledModDetail | null>(null)
 const detailLoading = ref(false)
 const detailError = ref('')
+const showVaultAdd = ref(false)
+const vaultSelected = ref<VaultDeployRef[]>([])
+const addingFromVault = ref(false)
 let detailTicket = 0
+
+const vaultKindForTab = computed<VaultKind>(() => (activeKind.value === 'world' ? 'map' : activeKind.value))
 
 const filtered = computed(() => {
   const q = query.value.trim().toLowerCase()
@@ -56,9 +64,28 @@ async function load() {
 
 watch(activeKind, () => {
   query.value = ''
+  vaultSelected.value = []
   closeModDetail()
   void load()
 })
+
+async function applyVaultSelection() {
+  if (vaultSelected.value.length === 0 || addingFromVault.value) return
+  addingFromVault.value = true
+  error.value = ''
+  try {
+    const report = await vaultApi.installToInstance({ instanceId: props.instance.id, items: vaultSelected.value })
+    vaultSelected.value = []
+    showVaultAdd.value = false
+    await Promise.all([load(), store.reloadInstances()])
+    if (report.errors.length > 0) error.value = report.errors[0]
+    else store.showNotice(`已从资源库装入 ${report.installedCount} 项资源`, 'success')
+  } catch (e) {
+    error.value = errorMessage(e) || '从资源库添加失败'
+  } finally {
+    addingFromVault.value = false
+  }
+}
 
 function closeModDetail() {
   ++detailTicket
@@ -162,6 +189,9 @@ async function openInstanceFolder() {
               当前分类 {{ items.length }} 项 · 合计 {{ bytes(totalBytes) }}
             </p>
           </div>
+          <button class="btn-primary px-3 py-1.5 text-[11px] flex items-center gap-1" @click="showVaultAdd = !showVaultAdd; vaultSelected = []">
+            <Archive class="w-3.5 h-3.5" /> {{ t('vault.addFromVault') }}
+          </button>
           <button class="btn-secondary px-3 py-1.5 text-[11px] flex items-center gap-1" @click="openInstanceFolder">
             <FolderOpen class="w-3.5 h-3.5" /> 打开目录
           </button>
@@ -197,6 +227,16 @@ async function openInstanceFolder() {
         </div>
 
         <p v-if="error" role="alert" class="text-rose-500">{{ error }}</p>
+
+        <div v-if="showVaultAdd" class="space-y-2">
+          <VaultPickerSection v-model="vaultSelected" :fixed-kind="vaultKindForTab" compact />
+          <div class="flex justify-end gap-2">
+            <button class="btn-secondary px-3 py-1.5 text-[11px]" @click="showVaultAdd = false; vaultSelected = []">取消</button>
+            <button class="btn-primary px-3.5 py-1.5 text-[11px]" :disabled="vaultSelected.length === 0 || addingFromVault" @click="applyVaultSelection">
+              {{ addingFromVault ? '正在装入...' : t('vault.deploySelected', { count: vaultSelected.length }) }}
+            </button>
+          </div>
+        </div>
 
         <ModDetailDrawer
           v-if="selectedModName"

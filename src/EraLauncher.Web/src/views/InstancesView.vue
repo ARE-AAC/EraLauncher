@@ -1,12 +1,16 @@
 <script setup lang="ts">
 import { errorMessage } from '../api/bridge'
 import { instancesApi } from '../api/instances'
+import { vaultApi } from '../api/vault'
+import type { VaultDeployRef } from '../api/contracts'
 import PackUpdatesPanel from '../components/PackUpdatesPanel.vue'
 import DlcPanel from '../components/DlcPanel.vue'
 import CreatorPanel from '../components/CreatorPanel.vue'
 import ModLocalization from '../components/ModLocalization.vue'
 import InstanceUninstallModal from '../components/InstanceUninstallModal.vue'
 import InstanceContentModal from '../components/InstanceContentModal.vue'
+import ResourceVaultPanel from '../components/vault/ResourceVaultPanel.vue'
+import VaultPickerSection from '../components/vault/VaultPickerSection.vue'
 import { computed, ref } from 'vue'
 import { Plus, FolderOpen, Trash2, Play, Share2, AlertTriangle, Layers, Package } from 'lucide-vue-next'
 import { useAppStore } from '../stores/appStore'
@@ -20,6 +24,7 @@ const store = useAppStore()
 
 const sections = computed(() => [
   t('instances.tabList'),
+  t('instances.tabVault'),
   t('instances.tabUpdates'),
   t('instances.tabDlc'),
   t('instances.tabCreator')
@@ -31,6 +36,7 @@ const newMcVersion = ref('1.21.1')
 const newLoader = ref<'Vanilla' | 'NeoForge' | 'Forge' | 'Fabric'>('NeoForge')
 const newLoaderVersion = ref('')
 const newMemoryMb = ref(5120)
+const preinstallVault = ref<VaultDeployRef[]>([])
 const uninstallTarget = ref<EraInstance | null>(null)
 const contentTarget = ref<EraInstance | null>(null)
 
@@ -55,11 +61,20 @@ async function createInstance() {
       loaderVersion: newLoader.value === 'Vanilla' || !newLoaderVersion.value.trim() ? undefined : newLoaderVersion.value.trim(),
       memoryMb: newMemoryMb.value
     })
+    let deployed = 0
+    if (preinstallVault.value.length > 0) {
+      const report = await vaultApi.installToInstance({ instanceId: inst.id, items: preinstallVault.value })
+      deployed = report.installedCount
+    }
     await store.reloadInstances()
     await store.setActiveInstance(inst.id)
     showCreate.value = false
     newName.value = ''
-    store.showNotice(`已创建实例「${inst.name}」`, 'success')
+    preinstallVault.value = []
+    store.showNotice(
+      deployed > 0 ? `已创建实例「${inst.name}」并预装 ${deployed} 项资源库文件` : `已创建实例「${inst.name}」`,
+      'success'
+    )
   } catch (e) {
     store.showNotice(errorMessage(e) || '创建失败', 'error')
   }
@@ -83,13 +98,14 @@ function openContent(inst: EraInstance) {
             :style="section === index ? { background:'var(--bg-active)', color:'var(--accent)', fontWeight:600 } : {color:'var(--text-secondary)'}"
             :aria-pressed="section === index" @click="section = index">{{ item }}</button>
         </nav>
-        <EraSelect v-if="section && store.activeInstance" :model-value="store.activeInstance.id" width-class="w-60" pill
+        <EraSelect v-if="section >= 2 && store.activeInstance" :model-value="store.activeInstance.id" width-class="w-60" pill
           :groups="[{ options:store.instances.map(i => ({ value:i.id, label:i.name + ' · ' + i.mcVersion })) }]"
           @update:model-value="store.setActiveInstance"/>
       </div>
-      <PackUpdatesPanel v-if="section === 1" :key="'pack'+store.activeInstance?.id"/>
-      <DlcPanel v-else-if="section === 2" :key="'dlc'+store.activeInstance?.id"/>
-      <CreatorPanel v-else-if="section === 3" :key="'create'+store.activeInstance?.id"/>
+      <ResourceVaultPanel v-if="section === 1" />
+      <PackUpdatesPanel v-else-if="section === 2" :key="'pack'+store.activeInstance?.id"/>
+      <DlcPanel v-else-if="section === 3" :key="'dlc'+store.activeInstance?.id"/>
+      <CreatorPanel v-else-if="section === 4" :key="'create'+store.activeInstance?.id"/>
       <template v-else>
       <div class="flex items-center justify-between">
         <div>
@@ -129,6 +145,9 @@ function openContent(inst: EraInstance) {
         </div>
         <div class="col-span-2">
           <button @click="createInstance" class="btn-primary w-full h-[38px] text-xs">{{ t('instances.confirmCreate') }}</button>
+        </div>
+        <div class="col-span-12 pt-1">
+          <VaultPickerSection v-model="preinstallVault" />
         </div>
       </div>
 

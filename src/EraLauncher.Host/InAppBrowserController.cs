@@ -24,9 +24,11 @@ internal sealed partial class InAppBrowserController : IDisposable
     private readonly Button _reloadBtn;
     private readonly Button _translateBtn;
     private readonly Button _modeBtn;
+    private readonly Button _downloadsBtn;
     private readonly Button _externalBtn;
     private readonly Button _closeBtn;
     private readonly WebView2 _webView;
+    private readonly InAppBrowserDownloads _downloads;
     private readonly EraServices _services;
     private readonly AppPaths _paths;
     private readonly Action<string, object> _emit;
@@ -49,8 +51,8 @@ internal sealed partial class InAppBrowserController : IDisposable
         RowDefinition uiRow, RowDefinition browserRow,
         Grid panel, Border toolbar, TextBox urlBox,
         Button backBtn, Button fwdBtn, Button reloadBtn,
-        Button translateBtn, Button modeBtn, Button externalBtn, Button closeBtn,
-        WebView2 webView, EraServices services, AppPaths paths, Action<string, object> emit)
+        Button translateBtn, Button modeBtn, Button downloadsBtn, Button externalBtn, Button closeBtn,
+        WebView2 webView, InAppBrowserDownloads downloads, EraServices services, AppPaths paths, Action<string, object> emit)
     {
         _uiRow = uiRow;
         _browserRow = browserRow;
@@ -62,9 +64,11 @@ internal sealed partial class InAppBrowserController : IDisposable
         _reloadBtn = reloadBtn;
         _translateBtn = translateBtn;
         _modeBtn = modeBtn;
+        _downloadsBtn = downloadsBtn;
         _externalBtn = externalBtn;
         _closeBtn = closeBtn;
         _webView = webView;
+        _downloads = downloads;
         _services = services;
         _paths = paths;
         _emit = emit;
@@ -164,6 +168,7 @@ internal sealed partial class InAppBrowserController : IDisposable
             if (_translateTarget != "off") await InjectAndApplyTranslationAsync();
         };
         core.WebMessageReceived += (_, args) => _ = HandleWebMessageAsync(args);
+        _downloads.Attach(core);
         _initialized = true;
     }
 
@@ -312,13 +317,16 @@ internal sealed partial class InAppBrowserController : IDisposable
         _urlBox.Background = new SolidColorBrush(inputBg);
         _urlBox.Foreground = new SolidColorBrush(fg);
         _urlBox.BorderBrush = new SolidColorBrush(border);
-        foreach (var b in new[] { _backBtn, _fwdBtn, _reloadBtn, _translateBtn, _modeBtn, _externalBtn, _closeBtn })
+        foreach (var b in new[] { _backBtn, _fwdBtn, _reloadBtn, _translateBtn, _modeBtn, _downloadsBtn, _externalBtn, _closeBtn })
         {
             b.Background = new SolidColorBrush(inputBg);
             b.Foreground = new SolidColorBrush(fg);
             b.BorderBrush = new SolidColorBrush(border);
         }
+        _downloads.ApplyTheme(isDark);
     }
+
+    internal void SetLanguage(string lang) => _downloads.SetLanguage(lang);
 
     private void EmitState()
     {
