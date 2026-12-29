@@ -23,7 +23,7 @@ internal static class NewsSourceFetchers
         {
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             cts.CancelAfter(SourceTimeout);
-            using var resp = await http.GetAsync("https://launchercontent.mojang.com/news.json", cts.Token);
+            using var resp = await http.GetAsync("https://launchercontent.mojang.com/v2/news.json", cts.Token);
             resp.EnsureSuccessStatusCode();
 
             using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync(cts.Token));
@@ -31,7 +31,7 @@ internal static class NewsSourceFetchers
                 return;
 
             var batch = new List<NewsItem>();
-            foreach (var e in entries.EnumerateArray().Take(24))
+            foreach (var e in entries.EnumerateArray().Take(36))
             {
                 var id = GetStr(e, "id") ?? Guid.NewGuid().ToString("N");
                 var title = GetStr(e, "title") ?? "";

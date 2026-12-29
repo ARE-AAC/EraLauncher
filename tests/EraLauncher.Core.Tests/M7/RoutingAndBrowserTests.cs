@@ -234,12 +234,17 @@ public sealed class RoutingAndBrowserTests : Fixture
         using var http = new HttpClient(handler);
         var svc = new EraLauncher.Core.News.NewsService(Paths, cfg, http);
 
-        var all = await svc.FetchFeedAsync("all", forceRefresh: true);
+        // Legacy cache JSON without cacheVersion must never be treated as current
+        File.WriteAllText(Paths.NewsCacheFile, """{"items":[{"id":"stale","title":"Old 2024","summary":"","category":"official","sourceName":"Old","url":"https://example.com","publishedUtc":"2024-01-01T00:00:00Z"}],"fetchedUtc":"2099-01-01T00:00:00Z"}""");
+
+        var all = await svc.FetchFeedAsync("all", forceRefresh: false);
+        Assert.False(all.FromCache);
+        Assert.DoesNotContain(all.Items, i => i.Id == "stale");
         Assert.Contains(all.Items, i => i.Category == "changelog" && i.Title.Contains("26.4.1"));
         Assert.Contains(all.Items, i => i.Category == "loader" && i.SourceName == "NeoForge 官方");
         Assert.Contains(all.Items, i => i.Category == "loader" && i.SourceName == "Fabric 官方");
         Assert.Contains(all.Items, i => i.Category == "visuals" && i.Title.Contains("Photon"));
-        Assert.Equal(2, all.CacheVersion);
+        Assert.Equal(3, all.CacheVersion);
 
         var onlyLoaders = await svc.FetchFeedAsync("loader", forceRefresh: false);
         Assert.True(onlyLoaders.FromCache);

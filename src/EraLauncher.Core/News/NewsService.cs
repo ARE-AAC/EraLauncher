@@ -19,7 +19,7 @@ public sealed record NewsItem
 
 public sealed record NewsFeedResponse
 {
-    public int CacheVersion { get; init; } = 2;
+    public int CacheVersion { get; init; }
     public List<NewsItem> Items { get; init; } = new();
     public List<string> SourceWarnings { get; init; } = new();
     public DateTimeOffset FetchedUtc { get; init; } = DateTimeOffset.UtcNow;
@@ -28,7 +28,7 @@ public sealed record NewsFeedResponse
 
 public sealed class NewsService
 {
-    private const int CurrentCacheVersion = 2;
+    private const int CurrentCacheVersion = 3;
     private static readonly JsonSerializerOptions JsonOptions = EraJson.File;
     private static readonly TimeSpan CacheTtl = TimeSpan.FromMinutes(30);
 
@@ -90,7 +90,7 @@ public sealed class NewsService
             .GroupBy(i => i.Id, StringComparer.OrdinalIgnoreCase)
             .Select(g => g.First())
             .OrderByDescending(i => i.PublishedUtc)
-            .Take(160)
+            .Take(200)
             .ToList();
 
         var response = new NewsFeedResponse

@@ -2,6 +2,12 @@
 
 所有重要版本变更均记录于此。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [0.8.12] - M7.12 (2026-12-29)
+
+### 修复
+- **Minecraft 官方资讯切换至最新 `v2/news.json`（彻底告别 2024 年停更旧源）**：Mojang 已在 2024 年 1 月冻结旧版 `/news.json`，现已切换至官方实时 `https://launchercontent.mojang.com/v2/news.json`（拉取最新 36 篇 2026 年官方动态），总聚合容量进一步提升至 200 条；
+- **修复旧版资讯缓存未自动失效的问题**：`NewsFeedResponse.CacheVersion` 改为默认 `0` 并升级至版本 `3`，彻底修复旧版缺少 `cacheVersion` 字段的缓存文件被误判为最新而一直停留在旧 30 条的问题。
+
 ## [0.8.11] - M7.11 (2026-12-29)
 
 ### 全面升级：多源社区资讯中心
