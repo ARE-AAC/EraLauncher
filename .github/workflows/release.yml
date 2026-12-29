@@ -48,10 +48,10 @@ jobs:
         run: dotnet test EraLauncher.sln -c Release --verbosity minimal
 
       - name: Build Lite, Portable & latest.json
-        run: powershell -ExecutionPolicy Bypass -File scripts\build-release.ps1
+        run: pwsh -NoProfile -File scripts\build-release.ps1
 
       - name: Build Windows Setup Installer (Inno Setup 6)
-        run: powershell -ExecutionPolicy Bypass -File scripts\build-installer.ps1 -Version "${{ inputs.version }}" -Label "${{ inputs.label }}"
+        run: pwsh -NoProfile -File scripts\build-installer.ps1 -Version "${{ inputs.version }}" -Label "${{ inputs.label }}"
 
       - name: Upload all release assets
         env:

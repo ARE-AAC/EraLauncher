@@ -104,7 +104,7 @@ public sealed class RefactorRegressionTests : PackFixture
         Assert.Equal("7", doc.RootElement.GetProperty("id").GetString());
         Assert.Contains("unknown", doc.RootElement.GetProperty("error").GetString());
         Assert.Equal(-32601, doc.RootElement.GetProperty("code").GetInt32());
-        Assert.Equal("0.8.1", UpdateService.CurrentVersion);
+        Assert.Equal("0.8.2", UpdateService.CurrentVersion);
     }
 
     [Fact]

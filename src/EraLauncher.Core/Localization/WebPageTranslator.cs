@@ -59,10 +59,13 @@ public sealed class WebPageTranslator(AppPaths paths, ConfigStore config, ModelM
         if (pending.Count == 0) return results;
 
         var fresh = new Dictionary<string, string>(StringComparer.Ordinal);
-        var translated = await TryLocalAiBatchAsync(target, pending.Select(p => p.Text).Distinct().ToArray(), ct);
-        if (translated.Count == 0)
+        var distinctPending = pending.Select(p => p.Text).Distinct().ToArray();
+        var translated = await TryLocalAiBatchAsync(target, distinctPending, ct);
+        var missed = distinctPending.Where(s => !translated.ContainsKey(s)).ToArray();
+        if (missed.Length > 0)
         {
-            translated = await TryOnlineBatchAsync(target, pending.Select(p => p.Text).Distinct().ToArray(), ct);
+            var online = await TryOnlineBatchAsync(target, missed, ct);
+            foreach (var (k, v) in online) translated.TryAdd(k, v);
         }
 
         foreach (var (idx, src) in pending)
@@ -84,12 +87,12 @@ public sealed class WebPageTranslator(AppPaths paths, ConfigStore config, ModelM
 
     internal static bool AlreadyInTargetLanguage(string text, string target)
     {
-        bool hasCjk = Regex.IsMatch(text, @"[\u3400-\u9fff]");
-        bool hasLatin = Regex.IsMatch(text, @"[A-Za-z]");
+        int cjk = Regex.Matches(text, @"[\u3400-\u9fff]").Count;
+        int latin = Regex.Matches(text, @"[A-Za-z]").Count;
         return target switch
         {
-            "en-US" => !hasCjk && hasLatin,
-            "zh-CN" => hasCjk && !hasLatin,
+            "en-US" => cjk == 0 && latin > 0,
+            "zh-CN" => cjk >= 2 && (latin == 0 || cjk * 3 >= latin),
             _ => false
         };
     }

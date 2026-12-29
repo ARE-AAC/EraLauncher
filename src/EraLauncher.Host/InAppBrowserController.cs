@@ -38,6 +38,7 @@ internal sealed class InAppBrowserController
     private string _currentTitle = "";
     private string _translateTarget = "off"; // off | zh-CN | zh-TW | en-US
     private string _translateMode = "bilingual"; // bilingual | replace
+    private bool _translateBusy;
 
     internal InAppBrowserController(
         RowDefinition uiRow, RowDefinition browserRow,
@@ -80,6 +81,7 @@ internal sealed class InAppBrowserController
                 _ = OpenAsync(uri.AbsoluteUri);
         };
         UpdateTranslateLabels();
+        ApplyTheme(true);
     }
 
     internal void HandleCommand(string action, string? url)
@@ -235,13 +237,14 @@ internal sealed class InAppBrowserController
 
     private void UpdateTranslateLabels()
     {
-        _translateBtn.Content = _translateTarget switch
+        var baseLabel = _translateTarget switch
         {
             "zh-CN" => "译: 简中",
             "zh-TW" => "译: 繁中",
             "en-US" => "Tr: EN",
             _ => "自动翻译: 关"
         };
+        _translateBtn.Content = _translateBusy && _translateTarget != "off" ? baseLabel + " …" : baseLabel;
         _modeBtn.Content = _translateMode == "bilingual" ? "双语" : "替换";
         _modeBtn.Visibility = _translateTarget == "off" ? Visibility.Collapsed : Visibility.Visible;
     }
@@ -266,7 +269,14 @@ internal sealed class InAppBrowserController
             if (string.IsNullOrWhiteSpace(raw)) return;
             using var doc = JsonDocument.Parse(raw);
             var root = doc.RootElement;
-            if (!root.TryGetProperty("type", out var tEl) || tEl.GetString() != "era-web-translate") return;
+            var msgType = root.TryGetProperty("type", out var tEl) ? tEl.GetString() : null;
+            if (msgType == "era-web-translate-status")
+            {
+                _translateBusy = root.TryGetProperty("busy", out var bEl) && bEl.ValueKind == JsonValueKind.True;
+                await _panel.Dispatcher.InvokeAsync(UpdateTranslateLabels);
+                return;
+            }
+            if (msgType != "era-web-translate") return;
             var reqId = root.GetProperty("reqId").GetInt32();
             var target = root.TryGetProperty("targetLang", out var lEl) ? lEl.GetString() ?? "zh-CN" : "zh-CN";
             var texts = root.GetProperty("texts").EnumerateArray().Select(e => e.GetString() ?? "").ToArray();

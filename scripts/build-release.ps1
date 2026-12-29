@@ -4,10 +4,10 @@ $webDir = Join-Path $root "src\EraLauncher.Web"
 $hostProj = Join-Path $root "src\EraLauncher.Host\EraLauncher.Host.csproj"
 $outRoot = Join-Path $root "publish"
 
-$version = "0.8.1"
+$version = "0.8.2"
 $tag = "v$version"
 $repo = "ARE-AAC/EraLauncher"
-$label = "M7.1"
+$label = "M7.2"
 
 Write-Host "[1/5] Building Vue 3 frontend..."
 Push-Location $webDir
@@ -91,12 +91,20 @@ $liteSize = (Get-Item $liteZip).Length
 $portSize = (Get-Item $portZip).Length
 $patchSize = (Get-Item $patchZip).Length
 
+$changelogPath = Join-Path $root "CHANGELOG.md"
+$releaseNotes = "StarEra Launcher v$version ($label)"
+if (Test-Path $changelogPath) {
+    $cl = [System.IO.File]::ReadAllText($changelogPath, [System.Text.Encoding]::UTF8)
+    $m = [System.Text.RegularExpressions.Regex]::Match($cl, "(?ms)^##\s+\[$([regex]::Escape($version))\].*?(?=^##\s+\[|\z)")
+    if ($m.Success) { $releaseNotes = $m.Value.Trim() }
+}
+
 $manifestObj = [ordered]@{
     version = $version
     tag = $tag
     publishedAt = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
     releaseUrl = "https://github.com/$repo/releases/tag/$tag"
-    notes = "浮星启动器 v$version ($label)`n- 新增内置 Chromium 网页浏览器（支持后台保活不关闭，随时切回「启动」「资源」下载与启动游戏），工具栏自带一键网页自动翻译（支持双语对照 / 原地替换，优先复用本地离线 AI 并支持在线极速兜底）。`n- 离线翻译升级为多语种双向引擎：同时支持 Mod、资源包与光影包的简中汉化、繁中化与英化（各自生成独立无损包 EraAutoChinese / EraAutoTraditional / EraAutoEnglish 及 .EraZH/.EraTW/.EraEN 光影副本，互不覆盖）。`n- 修复双击最大化窗口四边裁切问题，优化 1080p/2K 宽屏最大化布局留白。"
+    notes = $releaseNotes
     lite = [ordered]@{
         url = "https://github.com/$repo/releases/download/$tag/$liteZipName"
         sha256 = $liteHash
