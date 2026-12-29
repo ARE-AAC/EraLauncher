@@ -14,6 +14,8 @@ namespace EraLauncher.Host;
 
 internal sealed class InAppBrowserController
 {
+    private readonly RowDefinition _uiRow;
+    private readonly RowDefinition _browserRow;
     private readonly Grid _panel;
     private readonly Border _toolbar;
     private readonly TextBox _urlBox;
@@ -38,11 +40,14 @@ internal sealed class InAppBrowserController
     private string _translateMode = "bilingual"; // bilingual | replace
 
     internal InAppBrowserController(
+        RowDefinition uiRow, RowDefinition browserRow,
         Grid panel, Border toolbar, TextBox urlBox,
         Button backBtn, Button fwdBtn, Button reloadBtn,
         Button translateBtn, Button modeBtn, Button externalBtn, Button closeBtn,
         WebView2 webView, EraServices services, AppPaths paths, Action<string, object> emit)
     {
+        _uiRow = uiRow;
+        _browserRow = browserRow;
         _panel = panel;
         _toolbar = toolbar;
         _urlBox = urlBox;
@@ -143,7 +148,7 @@ internal sealed class InAppBrowserController
             _isOpen = true;
             _currentUrl = url;
             _urlBox.Text = url;
-            _panel.Visibility = Visibility.Visible;
+            SetBrowserVisible(true);
             _webView.CoreWebView2.Navigate(url);
             EmitState();
         }
@@ -153,10 +158,27 @@ internal sealed class InAppBrowserController
         }
     }
 
+    private void SetBrowserVisible(bool visible)
+    {
+        if (visible)
+        {
+            // Separate non-overlapping Grid rows completely eliminate WPF WebView2 HwndHost airspace overlap
+            _uiRow.Height = new GridLength(60, GridUnitType.Pixel);
+            _browserRow.Height = new GridLength(1, GridUnitType.Star);
+            _panel.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            _panel.Visibility = Visibility.Collapsed;
+            _browserRow.Height = new GridLength(0, GridUnitType.Pixel);
+            _uiRow.Height = new GridLength(1, GridUnitType.Star);
+        }
+    }
+
     private void Show()
     {
         if (!_isOpen) return;
-        _panel.Visibility = Visibility.Visible;
+        SetBrowserVisible(true);
         EmitState();
     }
 
@@ -164,7 +186,7 @@ internal sealed class InAppBrowserController
     {
         if (_panel.Visibility == Visibility.Visible)
         {
-            _panel.Visibility = Visibility.Collapsed;
+            SetBrowserVisible(false);
             EmitState();
         }
     }
@@ -174,7 +196,7 @@ internal sealed class InAppBrowserController
         _isOpen = false;
         _currentUrl = "";
         _currentTitle = "";
-        _panel.Visibility = Visibility.Collapsed;
+        SetBrowserVisible(false);
         if (_initialized && _webView.CoreWebView2 != null)
             _webView.CoreWebView2.Navigate("about:blank");
         EmitState();

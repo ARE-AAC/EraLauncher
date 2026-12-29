@@ -1,7 +1,7 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <Version>0.8.0</Version>
+    <Version>0.8.1</Version>
     <Product>浮星启动器 · StarEra Launcher</Product>
     <AssemblyTitle>浮星启动器 · StarEra Launcher</AssemblyTitle>
     <OutputType>WinExe</OutputType>

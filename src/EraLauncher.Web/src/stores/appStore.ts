@@ -57,7 +57,7 @@ export const useAppStore = defineStore('app', () => {
     translationEngine: 'hy-mt1.5-1.8b',
     customNewsRssUrls: []
   })
-  const appInfo = ref({ name: 'StarEra Launcher', displayName: '浮星启动器', version: '0.8.0', isPortable: false, dataRoot: '' })
+  const appInfo = ref({ name: 'StarEra Launcher', displayName: '浮星启动器', version: '0.8.1', isPortable: false, dataRoot: '' })
   const updateInfo = ref<UpdateInfo | null>(null)
   const checkingUpdate = ref(false)
   const applyingUpdate = ref(false)

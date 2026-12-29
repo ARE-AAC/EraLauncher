@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { appApi } from '../api/app'
-import { computed, ref, onMounted, onBeforeUnmount } from 'vue'
+import { computed, ref, watch, onMounted, onBeforeUnmount } from 'vue'
 import { Play, SlidersHorizontal, Compass, Globe, Globe2, Languages, Layers, Newspaper, Settings, Minus, Square, X, Palette, Check, ArrowUpCircle } from 'lucide-vue-next'
 import { useAppStore, THEME_PRESETS, type MainTab } from '../stores/appStore'
 import { bridge } from '../api/bridge'
@@ -12,6 +12,11 @@ const showThemes = ref(false)
 const showLangs = ref(false)
 const themeMenuRef = ref<HTMLElement | null>(null)
 const langMenuRef = ref<HTMLElement | null>(null)
+
+watch([showThemes, showLangs], ([tOpen, lOpen]) => {
+  if (!bridge.isHostAvailable || store.nav !== 'browser' || !store.browserState.open) return
+  appApi.browser({ action: tOpen || lOpen ? 'hide' : 'show' }).catch(() => {})
+})
 
 const mainTabs = computed<{ id: MainTab; label: string; icon: import("vue").Component }[]>(() => [
   { id: 'play', label: t('nav.play'), icon: Play },

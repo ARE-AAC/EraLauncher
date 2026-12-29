@@ -49,6 +49,7 @@ public partial class MainWindow : Window
         var services = EraServices.Create(_paths, dialogHooks);
         _dispatcher = services.Dispatcher;
         _browser = new InAppBrowserController(
+            UiRow, BrowserRow,
             BrowserPanel, BrowserToolbar, BrowserUrlBox,
             BrowserBackBtn, BrowserFwdBtn, BrowserReloadBtn,
             BrowserTranslateBtn, BrowserModeBtn, BrowserExternalBtn, BrowserCloseBtn,

@@ -1,4 +1,4 @@
-﻿<Window x:Class="EraLauncher.Host.MainWindow"
+<Window x:Class="EraLauncher.Host.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
@@ -17,8 +17,12 @@
                       UseAeroCaptionButtons="False" />
     </WindowChrome.WindowChrome>
     <Grid x:Name="RootGrid" Background="#F3F4FA">
-        <wv2:WebView2 x:Name="WebView" DefaultBackgroundColor="#F3F4FA" />
-        <Grid x:Name="BrowserPanel" Margin="0,60,0,0" Visibility="Collapsed">
+        <Grid.RowDefinitions>
+            <RowDefinition x:Name="UiRow" Height="*" />
+            <RowDefinition x:Name="BrowserRow" Height="0" />
+        </Grid.RowDefinitions>
+        <wv2:WebView2 x:Name="WebView" Grid.Row="0" DefaultBackgroundColor="#F3F4FA" />
+        <Grid x:Name="BrowserPanel" Grid.Row="1" Visibility="Collapsed">
             <Grid.RowDefinitions>
                 <RowDefinition Height="44" />
                 <RowDefinition Height="*" />

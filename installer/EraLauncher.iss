@@ -1,11 +1,11 @@
-﻿; 浮星启动器 StarEra Launcher — Windows 安装程序脚本 (Inno Setup 6)
+; 浮星启动器 StarEra Launcher — Windows 安装程序脚本 (Inno Setup 6)
 ; 用法：powershell -ExecutionPolicy Bypass -File scripts\build-installer.ps1
 
 #ifndef AppVersion
-  #define AppVersion "0.8.0"
+  #define AppVersion "0.8.1"
 #endif
 #ifndef SourceDir
-  #define SourceDir "..\publish\EraLauncher-M7.0-Portable-win-x64"
+  #define SourceDir "..\publish\EraLauncher-M7.1-Portable-win-x64"
 #endif
 #ifndef OutputDir
   #define OutputDir "..\publish"
