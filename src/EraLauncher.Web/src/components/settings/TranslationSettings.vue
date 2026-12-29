@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '../../i18n'
 import { errorMessage } from '../../api/bridge'
 import { dialogApi } from '../../api/app'
 import { i18nApi } from '../../api/localization'
@@ -13,8 +14,8 @@ const store = useAppStore()
 const status = ref<ModelStatus>()
 const busy = ref(false)
 const fields = [
-  { key: 'translationModelPath', label: 'GGUF 模型', filter: 'GGUF 模型|*.gguf' },
-  { key: 'translationServerPath', label: 'llama-server.exe', filter: 'llama.cpp 引擎|llama-server.exe' }
+  { key: 'translationModelPath', label: 'dialog.model', mask: '*.gguf' },
+  { key: 'translationServerPath', label: 'dialog.engine', mask: 'llama-server.exe' }
 ] as const
 
 async function refresh(save = false) {
@@ -38,7 +39,10 @@ async function run(action: 'install' | 'sync' | 'check') {
 }
 async function choose(field: typeof fields[number], clear: boolean) {
   try {
-    const path = clear ? null : (await dialogApi.pickFile({ title: '选择 ' + field.label, filter: field.filter })).path
+    const name = t(field.label)
+    const path = clear ? null : (await dialogApi.pickFile({
+      title: t('dialog.select', { name }), filter: name + '|' + field.mask
+    })).path
     if (!clear && !path) return
     store.config[field.key] = path
     await refresh(true)
@@ -69,7 +73,7 @@ onMounted(() => run('check'))
     </div>
     <p style="color:var(--text-secondary)">推荐 HY-MT1.5-1.8B Q4_K_M（约 1.13 GB）与 llama.cpp CPU 版。当前来源：{{ store.config.mirrorSource === 'official' ? '官方直连' : '国内镜像优先' }}。</p>
     <div v-for="field in fields" :key="field.key" class="flex items-center gap-2">
-      <span class="w-32">{{ field.label }}</span>
+      <span class="w-32">{{ t(field.label) }}</span>
       <input class="field-control px-3 flex-1 min-w-0" readonly :value="store.config[field.key] || (field.key === 'translationModelPath' ? status?.modelPath : status?.serverPath)" />
       <button class="btn-secondary px-3 py-2 inline-flex gap-1" @click="choose(field, false)"><FolderOpen class="w-4 h-4"/>选择</button>
       <button class="btn-ghost px-2 py-2" @click="choose(field, true)">恢复默认</button>

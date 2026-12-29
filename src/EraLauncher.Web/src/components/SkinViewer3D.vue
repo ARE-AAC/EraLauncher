@@ -77,8 +77,8 @@ async function importLocalPng() {
   if (!accountId || busy.value) return
   try {
     const picked = await dialogApi.pickFile({
-      title: '选择 Minecraft 皮肤图片 (PNG)',
-      filter: 'PNG 皮肤图片|*.png'
+      title: t('dialog.skin'),
+      filter: t('dialog.skinPng') + '|*.png'
     })
     if (!picked.path || accountId !== store.activeAccount?.id) return
     busy.value = true

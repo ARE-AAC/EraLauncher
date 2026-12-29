@@ -11,7 +11,7 @@ namespace EraLauncher.Core.Localization;
 /// 2) Bing Translator (China-direct no-VPN neural MT with short-lived cached token)
 /// 3) MyMemory safe line-marked batch + sentence-chunk fallback
 /// </summary>
-internal sealed class WebOnlineProviders(HttpClient http) : IDisposable
+internal sealed partial class WebOnlineProviders(HttpClient http) : IDisposable
 {
     private const string BrowserUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
@@ -28,23 +28,48 @@ internal sealed class WebOnlineProviders(HttpClient http) : IDisposable
 
     private sealed record BingAuthToken(string Key, string Token, string Ig, DateTimeOffset FetchedUtc);
 
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, DateTimeOffset> _pause = new();
+
+    private async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+    {
+        var host = request.RequestUri!.Host;
+        if (_pause.TryGetValue(host, out var until) && until > DateTimeOffset.UtcNow)
+            throw new HttpRequestException("Provider cooling down.");
+        var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+        if ((int)response.StatusCode != 429) return response;
+        var retry = response.Headers.RetryAfter;
+        var seconds = (retry?.Delta ?? retry?.Date - DateTimeOffset.UtcNow)?.TotalSeconds ?? 60;
+        _pause[host] = DateTimeOffset.UtcNow.AddSeconds(Math.Clamp(seconds, 1, 3600));
+        response.Dispose();
+        throw new HttpRequestException("Provider rate limit.");
+    }
+
+    private static async Task TierAsync(Func<CancellationToken, Task> run, int seconds, CancellationToken ct)
+    {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        deadline.CancelAfter(TimeSpan.FromSeconds(seconds));
+        try { await run(deadline.Token); }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return; }
+        ct.ThrowIfCancellationRequested();
+    }
+
     internal async Task<Dictionary<string, string>> TranslateAllAsync(string target, string[] items, CancellationToken ct)
     {
         var map = new Dictionary<string, string>(StringComparer.Ordinal);
         if (items.Length == 0) return map;
 
         // Tier 1: Google clients5 native JSON array batching
-        await TryGoogleClients5Async(target, items, map, ct);
+        await TierAsync(token => TryGoogleClients5Async(target, items, map, token), 6, ct);
         var missed = items.Where(s => !map.ContainsKey(s)).ToArray();
         if (missed.Length == 0) return map;
 
         // Tier 2: Bing Translator (China-direct neural MT without VPN)
-        await TryBingAsync(target, missed, map, ct);
+        await TierAsync(token => TryBingAsync(target, missed, map, token), 8, ct);
         missed = items.Where(s => !map.ContainsKey(s)).ToArray();
         if (missed.Length == 0) return map;
 
         // Tier 3: MyMemory line-marked batch + sentence chunking fallback
-        await TryMyMemoryAsync(target, missed, map, ct);
+        await TierAsync(token => TryMyMemoryAsync(target, missed, map, token), 5, ct);
         return map;
     }
 
@@ -65,24 +90,24 @@ internal sealed class WebOnlineProviders(HttpClient http) : IDisposable
                     $"https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=auto&tl={dst}");
                 req.Headers.TryAddWithoutValidation("User-Agent", BrowserUserAgent);
                 req.Content = new StringContent(form, Encoding.UTF8, "application/x-www-form-urlencoded");
-                using var resp = await http.SendAsync(req, cts.Token);
+                using var resp = await SendAsync(req, cts.Token);
                 if (!resp.IsSuccessStatusCode) return;
 
-                var body = await resp.Content.ReadAsStringAsync(cts.Token);
+                var body = await HttpBody.TextAsync(resp.Content, 2 << 20, cts.Token);
                 if (TryParseClients5Response(body, batch.Count, out var lines))
                 {
                     lock (map)
                     {
                         for (int i = 0; i < batch.Count; i++)
                         {
-                            var cleaned = WebTranslationGlossary.CleanOutput(lines[i], target);
+                            var cleaned = WebTranslationGlossary.CleanOutput(lines[i], target, batch[i]);
                             if (cleaned.Length > 0) map[batch[i]] = cleaned;
                         }
                     }
                 }
             }
             catch (Exception ex) when (!ct.IsCancellationRequested &&
-                ex is HttpRequestException or OperationCanceledException or JsonException or IOException)
+                ex is HttpRequestException or OperationCanceledException or JsonException or IOException or InvalidOperationException)
             {
                 System.Diagnostics.Debug.WriteLine("clients5: " + ex.GetType().Name);
             }
@@ -127,116 +152,6 @@ internal sealed class WebOnlineProviders(HttpClient http) : IDisposable
         return true;
     }
 
-    private async Task TryBingAsync(string target, string[] items, Dictionary<string, string> map, CancellationToken ct)
-    {
-        var auth = await GetBingAuthAsync(ct);
-        if (auth == null) return;
-
-        var dst = target switch { "en-US" => "en", "zh-TW" => "zh-Hant", _ => "zh-Hans" };
-        var batches = PackLineMarkedBatches(items, maxUtf8Bytes: 1800);
-        using var sem = new SemaphoreSlim(3);
-        var tasks = batches.Select(async batch =>
-        {
-            await sem.WaitAsync(ct);
-            try
-            {
-                if (batch.Count == 1)
-                {
-                    var tr = await TranslateSingleBingAsync(auth, dst, batch[0], ct);
-                    if (!string.IsNullOrWhiteSpace(tr))
-                        lock (map) map[batch[0]] = WebTranslationGlossary.CleanOutput(tr, target);
-                    return;
-                }
-
-                var raw = await TranslateSingleBingAsync(auth, dst, WebTranslationLines.Join(batch), ct);
-                if (WebTranslationLines.TryAlign(raw, batch.Count, out var lines))
-                {
-                    lock (map)
-                    {
-                        for (int i = 0; i < batch.Count; i++)
-                            map[batch[i]] = WebTranslationGlossary.CleanOutput(lines[i], target);
-                    }
-                    return;
-                }
-
-                foreach (var src in batch)
-                {
-                    var tr = await TranslateSingleBingAsync(auth, dst, src, ct);
-                    if (!string.IsNullOrWhiteSpace(tr))
-                        lock (map) map[src] = WebTranslationGlossary.CleanOutput(tr, target);
-                }
-            }
-            catch (Exception ex) when (!ct.IsCancellationRequested &&
-                ex is HttpRequestException or OperationCanceledException or JsonException or IOException)
-            {
-                System.Diagnostics.Debug.WriteLine("bing: " + ex.GetType().Name);
-            }
-            finally { sem.Release(); }
-        });
-        await Task.WhenAll(tasks);
-    }
-
-    private async Task<BingAuthToken?> GetBingAuthAsync(CancellationToken ct)
-    {
-        var cached = _bingAuth;
-        if (cached != null && DateTimeOffset.UtcNow - cached.FetchedUtc < TimeSpan.FromMinutes(20))
-            return cached;
-
-        await _bingAuthLock.WaitAsync(ct);
-        try
-        {
-            if (_bingAuth != null && DateTimeOffset.UtcNow - _bingAuth.FetchedUtc < TimeSpan.FromMinutes(20))
-                return _bingAuth;
-
-            using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            cts.CancelAfter(TimeSpan.FromSeconds(6));
-            using var req = new HttpRequestMessage(HttpMethod.Get, "https://www.bing.com/translator");
-            req.Headers.TryAddWithoutValidation("User-Agent", BrowserUserAgent);
-            using var resp = await http.SendAsync(req, cts.Token);
-            if (!resp.IsSuccessStatusCode) return null;
-            var html = await resp.Content.ReadAsStringAsync(cts.Token);
-            var m = BingAbuseRegex.Match(html);
-            if (!m.Success) return null;
-            var ig = BingIgRegex.Match(html);
-            _bingAuth = new BingAuthToken(
-                m.Groups["key"].Value,
-                m.Groups["token"].Value,
-                ig.Success ? ig.Groups["ig"].Value : "",
-                DateTimeOffset.UtcNow);
-            return _bingAuth;
-        }
-        catch (Exception ex) when (!ct.IsCancellationRequested &&
-            ex is HttpRequestException or OperationCanceledException or IOException)
-        {
-            return null;
-        }
-        finally { _bingAuthLock.Release(); }
-    }
-
-    private async Task<string?> TranslateSingleBingAsync(BingAuthToken auth, string dst, string text, CancellationToken ct)
-    {
-        if (text.Length > 2500) return null;
-        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        cts.CancelAfter(TimeSpan.FromSeconds(7));
-        var form = $"fromLang=auto-detect&text={Uri.EscapeDataString(text)}&to={Uri.EscapeDataString(dst)}&token={Uri.EscapeDataString(auth.Token)}&key={Uri.EscapeDataString(auth.Key)}";
-        using var req = new HttpRequestMessage(HttpMethod.Post,
-            $"https://www.bing.com/ttranslatev3?isVertical=1&IG={Uri.EscapeDataString(auth.Ig)}&IID=translator.5028");
-        req.Headers.TryAddWithoutValidation("User-Agent", BrowserUserAgent);
-        req.Headers.Referrer = new Uri("https://www.bing.com/translator");
-        req.Content = new StringContent(form, Encoding.UTF8, "application/x-www-form-urlencoded");
-        using var resp = await http.SendAsync(req, cts.Token);
-        if (!resp.IsSuccessStatusCode) return null;
-        using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync(cts.Token));
-        if (doc.RootElement.ValueKind == JsonValueKind.Array && doc.RootElement.GetArrayLength() > 0 &&
-            doc.RootElement[0].TryGetProperty("translations", out var trs) &&
-            trs.ValueKind == JsonValueKind.Array && trs.GetArrayLength() > 0 &&
-            trs[0].TryGetProperty("text", out var txt) && txt.ValueKind == JsonValueKind.String)
-        {
-            return txt.GetString();
-        }
-        return null;
-    }
-
     private async Task TryMyMemoryAsync(string target, string[] items, Dictionary<string, string> map, CancellationToken ct)
     {
         var groups = PackLineMarkedBatches(items, maxUtf8Bytes: 480);
@@ -250,7 +165,7 @@ internal sealed class WebOnlineProviders(HttpClient http) : IDisposable
                 {
                     var tr = await TranslateSingleOrChunkedMyMemoryAsync(target, group[0], ct);
                     if (!string.IsNullOrWhiteSpace(tr))
-                        lock (map) map[group[0]] = WebTranslationGlossary.CleanOutput(tr, target);
+                        lock (map) map[group[0]] = WebTranslationGlossary.CleanOutput(tr, target, group[0]);
                     return;
                 }
 
@@ -260,7 +175,7 @@ internal sealed class WebOnlineProviders(HttpClient http) : IDisposable
                     lock (map)
                     {
                         for (int i = 0; i < group.Count; i++)
-                            map[group[i]] = WebTranslationGlossary.CleanOutput(lines[i], target);
+                            map[group[i]] = WebTranslationGlossary.CleanOutput(lines[i], target, group[i]);
                     }
                     return;
                 }
@@ -269,11 +184,11 @@ internal sealed class WebOnlineProviders(HttpClient http) : IDisposable
                 {
                     var tr = await TranslateSingleOrChunkedMyMemoryAsync(target, src, ct);
                     if (!string.IsNullOrWhiteSpace(tr))
-                        lock (map) map[src] = WebTranslationGlossary.CleanOutput(tr, target);
+                        lock (map) map[src] = WebTranslationGlossary.CleanOutput(tr, target, src);
                 }
             }
             catch (Exception ex) when (!ct.IsCancellationRequested &&
-                ex is HttpRequestException or OperationCanceledException or JsonException or IOException)
+                ex is HttpRequestException or OperationCanceledException or JsonException or IOException or InvalidOperationException)
             {
                 System.Diagnostics.Debug.WriteLine("mymemory: " + ex.GetType().Name);
             }
@@ -331,9 +246,9 @@ internal sealed class WebOnlineProviders(HttpClient http) : IDisposable
         using var req = new HttpRequestMessage(HttpMethod.Get,
             $"https://api.mymemory.translated.net/get?q={Uri.EscapeDataString(text)}&langpair={srcLang}|{dstLang}");
         req.Headers.TryAddWithoutValidation("User-Agent", EraHttp.UserAgent);
-        using var resp = await http.SendAsync(req, cts.Token);
+        using var resp = await SendAsync(req, cts.Token);
         if (!resp.IsSuccessStatusCode) return null;
-        using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync(cts.Token));
+        using var doc = JsonDocument.Parse(await HttpBody.TextAsync(resp.Content, 2 << 20, cts.Token));
         if (doc.RootElement.ValueKind == JsonValueKind.Object &&
             doc.RootElement.TryGetProperty("responseData", out var rd) && rd.ValueKind == JsonValueKind.Object &&
             rd.TryGetProperty("translatedText", out var tt) && tt.ValueKind == JsonValueKind.String)
@@ -383,5 +298,6 @@ internal sealed class WebOnlineProviders(HttpClient http) : IDisposable
         return batches;
     }
 
-    public void Dispose() => _bingAuthLock.Dispose();
+    // A cancelled request can still be completing its finally block.
+    public void Dispose() => Interlocked.Exchange(ref _bingAuth, null);
 }

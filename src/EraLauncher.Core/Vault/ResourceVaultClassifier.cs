@@ -1,4 +1,7 @@
 using System.IO.Compression;
+using System.Text.Json;
+using EraLauncher.Core.Infrastructure;
+using EraLauncher.Core.PackUpdates;
 
 namespace EraLauncher.Core.Vault;
 
@@ -53,84 +56,72 @@ public static class ResourceVaultClassifier
     /// </summary>
     public static string DetectKind(string filePath, string? hintKind = null)
     {
-        var ext = Path.GetExtension(filePath);
-        if (ext.Equals(".jar", StringComparison.OrdinalIgnoreCase)) return "mod";
-        if (ext.Equals(".mrpack", StringComparison.OrdinalIgnoreCase)) return "modpack";
-
-        if (ext.Equals(".zip", StringComparison.OrdinalIgnoreCase) && File.Exists(filePath))
+        if (!IsSupportedArchive(filePath)) throw new InvalidDataException("不支持的文件类型。");
+        PackIo.Segment(Path.GetFileName(filePath));
+        if (new FileInfo(filePath).LinkTarget != null) throw new InvalidDataException("请使用原文件。");
+        using var archive = ArchiveReader.Open(filePath);
+        var entries = Inspect(archive);
+        var ext = Path.GetExtension(filePath).ToLowerInvariant();
+        if (ext == ".jar")
         {
-            var inspected = InspectZipKind(filePath);
-            if (inspected != null) return inspected;
+            string[] markers = ["fabric.mod.json", "quilt.mod.json", "META-INF/mods.toml",
+                "META-INF/neoforge.mods.toml", "META-INF/jarjar/metadata.json", "mcmod.info"];
+            if (markers.Any(entries.ContainsKey)) return "mod";
+            throw new InvalidDataException("未识别到模组描述文件。");
         }
 
-        return IsValidKind(hintKind) ? NormalizeKind(hintKind) : "resourcepack";
+        var kinds = new List<string>();
+        if (entries.TryGetValue("modrinth.index.json", out var index)
+            && Manifest(index, "game", "minecraft", "files", JsonValueKind.Array))
+            kinds.Add("modpack");
+        if (ext == ".mrpack" && kinds.Count == 0) throw new InvalidDataException("整合包索引缺失。");
+        if (entries.TryGetValue("manifest.json", out var manifest)
+            && Manifest(manifest, "manifestType", "minecraftModpack", "minecraft", JsonValueKind.Object))
+            kinds.Add("modpack");
+        if (entries.Keys.Any(n => n == "level.dat" ||
+            n.EndsWith("/level.dat", StringComparison.Ordinal) && n.Count(c => c == '/') == 1))
+            kinds.Add("map");
+        if (entries.Keys.Any(n => n.StartsWith("shaders/", StringComparison.Ordinal)
+            && Path.GetExtension(n) is ".fsh" or ".vsh" or ".properties")) kinds.Add("shader");
+        if (entries.ContainsKey("pack.mcmeta"))
+        {
+            var data = entries.Keys.Any(n => n.StartsWith("data/", StringComparison.Ordinal));
+            var assets = entries.Keys.Any(n => n.StartsWith("assets/", StringComparison.Ordinal));
+            if (data && assets && hintKind is not ("resourcepack" or "datapack"))
+                throw new InvalidDataException("双用途包请先指定资源包或数据包分类。");
+            if (data || assets) kinds.Add(data && assets ? hintKind! : data ? "datapack" : "resourcepack");
+        }
+        return kinds.Count == 1 ? kinds[0] : throw new InvalidDataException("未识别或存在冲突的资源结构。");
     }
 
-    private static string? InspectZipKind(string zipPath)
+    private static bool Manifest(ZipArchiveEntry entry, string key, string expected, string field, JsonValueKind kind)
     {
         try
         {
-            using var zip = ZipFile.OpenRead(zipPath);
-            bool hasPackMeta = false;
-            bool hasAssets = false;
-            bool hasData = false;
-            bool hasShader = false;
-            bool hasLevelDat = false;
-
-            int scanned = 0;
-            foreach (var entry in zip.Entries)
-            {
-                if (++scanned > 4000) break;
-                var name = entry.FullName.Replace('\\', '/').TrimStart('/');
-                if (name.Length == 0) continue;
-
-                if (name.Equals("modrinth.index.json", StringComparison.OrdinalIgnoreCase)
-                    || name.Equals("mcbbs.packmeta", StringComparison.OrdinalIgnoreCase)
-                    || name.Equals("manifest.json", StringComparison.OrdinalIgnoreCase))
-                {
-                    if (name.Equals("manifest.json", StringComparison.OrdinalIgnoreCase))
-                    {
-                        using var sr = new StreamReader(entry.Open());
-                        var head = sr.ReadToEnd();
-                        if (head.Contains("\"minecraft\"", StringComparison.OrdinalIgnoreCase)
-                            && head.Contains("\"manifestType\"", StringComparison.OrdinalIgnoreCase))
-                            return "modpack";
-                    }
-                    else
-                    {
-                        return "modpack";
-                    }
-                }
-
-                if (name.Equals("level.dat", StringComparison.OrdinalIgnoreCase)
-                    || (name.EndsWith("/level.dat", StringComparison.OrdinalIgnoreCase) && name.Count(c => c == '/') == 1))
-                {
-                    hasLevelDat = true;
-                }
-
-                if (name.Equals("shaders/shaders.properties", StringComparison.OrdinalIgnoreCase)
-                    || (name.StartsWith("shaders/", StringComparison.OrdinalIgnoreCase)
-                        && (name.EndsWith(".fsh", StringComparison.OrdinalIgnoreCase)
-                            || name.EndsWith(".vsh", StringComparison.OrdinalIgnoreCase)
-                            || name.EndsWith(".properties", StringComparison.OrdinalIgnoreCase))))
-                {
-                    hasShader = true;
-                }
-
-                if (name.Equals("pack.mcmeta", StringComparison.OrdinalIgnoreCase)) hasPackMeta = true;
-                if (name.StartsWith("assets/", StringComparison.OrdinalIgnoreCase)) hasAssets = true;
-                if (name.StartsWith("data/", StringComparison.OrdinalIgnoreCase)) hasData = true;
-            }
-
-            if (hasLevelDat) return "map";
-            if (hasShader) return "shader";
-            if (hasPackMeta && hasData && !hasAssets) return "datapack";
-            if (hasPackMeta) return "resourcepack";
+            using var doc = JsonDocument.Parse(LocalFiles.Read(entry, 4 << 20));
+            var root = doc.RootElement;
+            return root.ValueKind == JsonValueKind.Object && root.TryGetProperty(key, out var value)
+                && value.ValueKind == JsonValueKind.String && value.GetString() == expected
+                && root.TryGetProperty(field, out var data) && data.ValueKind == kind;
         }
-        catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
+        catch (JsonException ex) { throw new InvalidDataException("清单格式错误。", ex); }
+    }
+
+    private static Dictionary<string, ZipArchiveEntry> Inspect(ZipArchive zip)
+    {
+        if (zip.Entries.Count > 65536) throw new InvalidDataException("压缩条目过多。");
+        var result = new Dictionary<string, ZipArchiveEntry>(StringComparer.Ordinal);
+        long left = 4L << 30;
+        foreach (var entry in zip.Entries)
         {
-            // Non-standard or locked archive: fall back gracefully to hint.
+            var name = PackIo.Relative(entry.FullName.TrimEnd('/'));
+            if (name.Count(c => c == '/') > 32 || ((entry.ExternalAttributes >> 16) & 0xf000) == 0xa000
+                || (entry.ExternalAttributes & (int)FileAttributes.ReparsePoint) != 0
+                || entry.Length > left || entry.Length > 512L << 20 || entry.Length / 500 > Math.Max(8192, entry.CompressedLength))
+                throw new InvalidDataException("不支持的归档结构或大小。");
+            left -= entry.Length;
+            if (entry.Name.Length > 0 && !result.TryAdd(name, entry)) throw new InvalidDataException("重复压缩条目。");
         }
-        return null;
+        return result;
     }
 }

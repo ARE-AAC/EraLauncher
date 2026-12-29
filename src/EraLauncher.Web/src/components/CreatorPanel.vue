@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '../i18n'
 import { errorMessage } from '../api/bridge'
 import { dialogApi } from '../api/app'
 import { packPublishApi } from '../api/packs'
@@ -24,7 +25,7 @@ const fromInstance = computed(() => mode.value === 'pack' && !form.input && !!in
 const enabled = computed(() => (form.input || fromInstance.value) && form.output && form.packId && form.name && form.version &&
   form.baseUrl && (mode.value === 'dlc' ? form.dlcId : fromInstance.value || form.mcVersion))
 const fields = [
-  { key:'input', title:'输入目录' }, { key:'output', title:'输出目录' }, { key:'previous', title:'上版清单（可选）' }
+  { key:'input', title:'dialog.input' }, { key:'output', title:'dialog.output' }, { key:'previous', title:'dialog.previous' }
 ] as const
 async function choose(key: typeof fields[number]['key'], title:string) {
   try {
@@ -63,9 +64,9 @@ async function build() {
         <label>发布版本<input v-model.trim="form.version" class="field-control" placeholder="1.0.0"/></label>
       </div>
       <div v-for="f in fields" :key="f.key" class="flex items-center gap-2">
-        <span class="w-28">{{ f.title }}</span>
+        <span class="w-28">{{ t(f.title) }}</span>
         <input v-model.trim="form[f.key]" class="field-control px-3 flex-1 min-w-0" :placeholder="f.key === 'input' && fromInstance ? '使用当前实例：' + inst?.name : f.key === 'previous' ? (mode === 'pack' ? 'pack-manifest.json':'dlc-catalog.json') : '请选择本地目录'" />
-        <button class="btn-secondary flex gap-1.5 px-4 py-2" @click="choose(f.key,f.title)"><FolderOpen class="w-4 h-4"/>选择</button>
+        <button class="btn-secondary flex gap-1.5 px-4 py-2" @click="choose(f.key,t(f.title))"><FolderOpen class="w-4 h-4"/>选择</button>
       </div>
       <label>下载 URL 前缀<input v-model.trim="form.baseUrl" class="field-control" placeholder="https://github.com/owner/repo/releases/download/tag/" /></label>
       <template v-if="mode === 'pack'">

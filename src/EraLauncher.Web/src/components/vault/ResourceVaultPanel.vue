@@ -64,7 +64,7 @@ function kindLabel(kind: VaultKind): string {
 }
 
 function toggleSelect(item: VaultItem) {
-  if (item.kind === 'modpack') return
+  if (busy.value || item.kind === 'modpack' || item.kind === 'datapack') return
   const next = new Set(selected.value)
   const k = keyOf(item)
   if (next.has(k)) next.delete(k)
@@ -72,42 +72,47 @@ function toggleSelect(item: VaultItem) {
   selected.value = next
 }
 
+let revision = 0
 async function load() {
+  const ticket = ++revision
   loading.value = true
   try {
     const [list, sum] = await Promise.all([vaultApi.list({ kind: 'all' }), vaultApi.summary()])
+    if (revision !== ticket) return
     items.value = list
     summary.value = sum
     if (!targetInstanceId.value && store.activeInstance?.id) targetInstanceId.value = store.activeInstance.id
     const valid = new Set(list.map(keyOf))
     selected.value = new Set(Array.from(selected.value).filter((k) => valid.has(k)))
   } catch (e) {
-    store.showNotice(errorMessage(e) || '读取资源库失败', 'error')
+    if (revision === ticket) store.showNotice(errorMessage(e) || t('audit.loadError'), 'error')
   } finally {
-    loading.value = false
+    if (ticket === revision) loading.value = false
   }
 }
 
 async function importLocal() {
+  if (busy.value) return
   busy.value = true
   try {
     const hint = activeKind.value === 'all' ? undefined : activeKind.value
     const added = await vaultApi.importLocal({ kind: hint })
     if (added.length > 0) {
-      store.showNotice(`已存入 ${added.length} 项资源到个人资源库`, 'success')
+      store.showNotice(t('audit.add', { count: added.length }), 'success')
       await load()
     }
   } catch (e) {
-    store.showNotice(errorMessage(e) || '导入失败', 'error')
+    store.showNotice(errorMessage(e) || t('audit.importFail'), 'error')
   } finally {
     busy.value = false
   }
 }
 
 async function deployItems(refs: VaultDeployRef[]) {
-  const targetId = targetInstanceId.value || store.activeInstance?.id
+  if (busy.value) return
+  const targetId = targetInstanceId.value
   if (!targetId) {
-    store.showNotice('请先创建一个游戏实例再装入资源', 'error')
+    store.showNotice(t('audit.choose'), 'error')
     return
   }
   if (refs.length === 0) return
@@ -115,14 +120,16 @@ async function deployItems(refs: VaultDeployRef[]) {
   try {
     const report = await vaultApi.installToInstance({ instanceId: targetId, items: refs })
     await store.reloadInstances()
+    if (targetInstanceId.value !== targetId) return
+    const stats = { count: report.installedCount, skipped: report.skippedCount }
     if (report.errors.length > 0) {
-      store.showNotice(`已装入 ${report.installedCount} 项，跳过 ${report.skippedCount} 项，失败：${report.errors[0]}`, 'error')
+      store.showNotice(t('audit.deploy', stats) + ' · ' + report.errors[0], 'error')
     } else {
-      store.showNotice(`已装入 ${report.installedCount} 项资源${report.skippedCount > 0 ? `（${report.skippedCount} 项已存在）` : ''}`, 'success')
+      store.showNotice(t('audit.deploy', stats), 'success')
+      selected.value = new Set()
     }
-    selected.value = new Set()
   } catch (e) {
-    store.showNotice(errorMessage(e) || '装入实例失败', 'error')
+    store.showNotice(errorMessage(e) || t('audit.installError'), 'error')
   } finally {
     busy.value = false
   }
@@ -131,7 +138,7 @@ async function deployItems(refs: VaultDeployRef[]) {
 async function deploySelected() {
   const refs: VaultDeployRef[] = []
   for (const item of items.value) {
-    if (selected.value.has(keyOf(item)) && item.kind !== 'modpack') {
+    if (selected.value.has(keyOf(item)) && item.kind !== 'modpack' && item.kind !== 'datapack') {
       refs.push({ kind: item.kind, fileName: item.fileName })
     }
   }
@@ -139,14 +146,16 @@ async function deploySelected() {
 }
 
 async function importModpack(item: VaultItem) {
+  if (busy.value) return
   busy.value = true
   try {
+    const previous = store.activeInstance?.id
     const res = await vaultApi.installModpack({ fileName: item.fileName, customName: item.displayName || undefined })
     await store.reloadInstances()
-    await store.setActiveInstance(res.instance.id)
-    store.showNotice(`已从资源库导入整合包「${res.instance.name}」`, 'success')
+    if (store.activeInstance?.id === previous) await store.setActiveInstance(res.instance.id)
+    store.showNotice(t('audit.pack', { name: res.instance.name }), 'success')
   } catch (e) {
-    store.showNotice(errorMessage(e) || '导入整合包失败', 'error')
+    store.showNotice(errorMessage(e) || t('audit.importFail'), 'error')
   } finally {
     busy.value = false
     store.taskProgress = null
@@ -154,14 +163,15 @@ async function importModpack(item: VaultItem) {
 }
 
 async function removeItem(item: VaultItem) {
+  if (busy.value) return
   busy.value = true
   try {
     const res = await vaultApi.delete({ kind: item.kind, fileName: item.fileName })
     confirmDeleteKey.value = ''
-    store.showNotice(`已移出 ${item.fileName}，释放 ${bytes(res.freedBytes)}`, 'success')
+    store.showNotice(t('audit.removed', { name: item.fileName, size: bytes(res.freedBytes) }), 'success')
     await load()
   } catch (e) {
-    store.showNotice(errorMessage(e) || '删除失败', 'error')
+    store.showNotice(errorMessage(e) || t('audit.removeFail'), 'error')
   } finally {
     busy.value = false
   }
@@ -224,7 +234,7 @@ onMounted(() => { void load() })
           pill
           :placeholder="t('vault.selectTargetInstance')"
           :groups="instanceGroups"
-          @update:model-value="targetInstanceId = $event"
+          @update:model-value="!busy && (targetInstanceId = $event)"
         />
         <button
           v-if="selected.size > 0"
@@ -254,7 +264,7 @@ onMounted(() => { void load() })
       >
         <div class="flex items-center gap-3 min-w-0 flex-1">
           <button
-            v-if="item.kind !== 'modpack'"
+            v-if="item.kind !== 'modpack' && item.kind !== 'datapack'"
             type="button"
             class="w-4 h-4 rounded-md border flex items-center justify-center shrink-0"
             :style="selected.has(keyOf(item)) ? { borderColor: 'var(--accent)', background: 'var(--accent)', color: '#fff' } : { borderColor: 'var(--border-subtle)' }"
@@ -273,7 +283,7 @@ onMounted(() => { void load() })
               <span>{{ bytes(item.sizeBytes) }}</span>
               <span v-if="item.version">v{{ item.version }}</span>
               <span v-if="item.mcVersion">MC {{ item.mcVersion }}</span>
-              <span v-if="item.hasChineseLang" class="text-emerald-500">含简中</span>
+              <span v-if="item.hasChineseLang" class="text-emerald-500">{{ t('audit.chinese') }}</span>
             </div>
           </div>
         </div>
@@ -287,6 +297,7 @@ onMounted(() => { void load() })
           >
             <PackagePlus class="w-3 h-3" /> {{ t('vault.importAsInstance') }}
           </button>
+          <span v-else-if="item.kind === 'datapack'" class="text-xs max-w-48">{{ t('audit.data') }}</span>
           <button
             v-else
             class="btn-primary px-3 py-1.5 text-[11px] flex items-center gap-1"

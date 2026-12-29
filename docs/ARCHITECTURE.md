@@ -10,7 +10,7 @@ Vue view → channel / settings component → api/{domain}.ts → endpoint → b
                                             ↓ WebView2 消息
 Host: MainWindow + MainWindow.Chrome → EraServices.Create(paths, dialogHooks)
                                             ↓
-Core: RpcDispatcher → IRpcModule × 8 → Maps / Maintenance / Discover / PackUpdates / Dlc / ...
+Core: RpcDispatcher → IRpcModule × 9 → Maps / Maintenance / Discover / PackUpdates / Dlc / ...
                                             ↓
                     Infrastructure (EraJson, MirrorPolicy, ResilientDownloadClient,
                                     ArchiveReader, LegacyText) + LocalFiles
@@ -29,7 +29,7 @@ CLI:  EraLauncher.Pack → PackPublisherService
 2. **换肤和挂载**。`GameLaunchService` 用实例 ID 和规范化目录避免并发启动。`LoaderInstallation` 准备加载器，`GameArguments` 组装参数。离线账号由 `SkinService` 限制大小、PNG 签名、分块和尺寸；`LocalSkinServer` 提供临时回环服务，`OfflineSkinPackWriter` 写带所有权标记的 `EraOfflineSkin.zip`。账号切换或清除后在下次启动同步。无效或不属于启动器的同名包不覆盖；挂载失败可从启动日志排查。
    语言包和皮肤包共用 `ResourcePackOptions` 的锁和解析器。保留 BOM、其他行及无关条目的相对次序；新空列表先放 vanilla。拒绝重复行、坏 JSON 和读取后发生的变化。先写临时 ZIP，再挂载并替换；改名失败时仅在设置仍匹配本次结果时补偿。它不是跨进程或断电事务。`TranslationTarget.IsGeneratedPack` 统一列出三语及皮肤包；`PackIo` 复用导出策略保护个人输出。
 3. **两个 WebView**。主界面用本地虚拟主机，只有核准来源的消息进入 RpcDispatcher。外部 HTTPS 文档使用独立 `webview2-browser`，禁 Host 对象，零业务 RPC；只处理受限翻译消息。导航、隐藏、关闭、切目标/模式会取消旧请求；会话号、递增批次和来源校验保护回写。脚本在停止时拆掉观察器和滚动监听；只还原仍为原译文的文本节点，跳过表单、代码、数字与版本号。关闭导航到空白页，最终释放在宿主退出。
-   `WebPageTranslator` 先用术语表和缓存，之后尝试 MyMemory；带行号的批次必须逐行对齐，否则分开请求。过长文本不截断外发；未命中再尝试已就绪的本地模型或保留原文。网页翻译与 Mod/光影本地翻译是两条路径：后者按 `TranslationTarget` 选择 zh_cn / zh_tw / en_us、词典、缓存域和独立输出文件。
+   `WebPageTranslator` 先用术语表和缓存，之后依次尝试 Google clients5、Bing、MyMemory；带行号的批次必须逐行对齐，否则分开请求。过长文本不截断外发；未命中再尝试已就绪的本地模型或保留原文。网页翻译与 Mod/光影本地翻译是两条路径：后者按 `TranslationTarget` 选择 zh_cn / zh_tw / en_us、词典、缓存域和独立输出文件。
 4. **网络路由**。`EraServices` 把配置接到共享 API、下载和更新的 `EraHttp`。显式代理优先，无效配置拒绝保存；自动模式下，指定国内域名的无正文 GET/HEAD 优先直连，失败再走系统。其他请求仅对确认拒绝连接的回环系统代理回退；有正文或非幂等请求在交给传输层前决定路线，回退层不重发。可重试请求创建新消息；取消不触发重试。镜像地址选择仍归 MirrorPolicy。此策略不控制系统浏览器或第三方独立网络栈。
 5. **保活和数据归属**。`App.vue` 保活 Discover / News，Discover 再保活频道。搜索以实例 ID、MC 版本和加载器判定是否失效，隐藏期间只标记，重新激活再查。`ResourceDetailModal` 固定下载目标，迟到结果不写到下一实例。`appStore` 负责组合与串行保存；默认值归 `defaultConfig.ts`。主页拆出 `PlayNews` 和 `usePackPreview`。设置卡片通过 `t` 读三个同构字典。见 [参与指南](../CONTRIBUTING.md) 的守卫、四处版本同步和本地打包清单。
 
@@ -64,3 +64,13 @@ CLI:  EraLauncher.Pack → PackPublisherService
 - `ShaderArchive` 使用 ArchiveReader 和 PackIo 路径校验，不落盘解压。拒绝链接、穿越、重名、多根和异常压缩比；上限 5 万项、单项 128 MiB、总展开 512 MiB。目录按排序后的完整内容识别；受管目录拒绝发布。源 ZIP 的字节哈希继续作为缓存键。
 - `ShaderConfigService` 串行化提交，经 PackIo.Gate、组合根注入的启动进程互斥检查、配置锁，再复查源哈希及账本。`ShaderPublication` 以私有 `data/shader-sync` 回执保存源、输出及初始设置摘要，后缀本身不授予删除权。首次复制用户参数；后续按初始摘要判定单侧更新或拒绝双侧冲突。版本戳包括目标文件名，阻止跨副本旧页面保存。
 - 独立 ZIP 由 LocalFiles.Replace 原子替换，重读校验后提交设置、回执，最后原子更新 `config/iris.properties`（非 ASCII 文件名转义）。`ShaderMutation` 对一般写入异常回退，非跨文件断电事务。清理只删除有回执且哈希匹配的副本；选中时切回原名，不强制开启已关闭的光影。不会更新整合包账本。运行状态仅覆盖本启动器跟踪的进程。
+
+## M7.14 本地候选：生命周期与资源事务
+
+- 浏览器只让 BrowserDownloads 选择下载目录的直属文件。打开白名单限普通文本和几种位图；目录按钮只传目录参数。活动任务不占历史的 40 项配额。WPF 每 200 ms 采样可见进度条，结束解绑；收起面板继续下载，关闭网页取消传输。历史只保存无查询、无片段、无用户信息的 HTTPS 来源。
+- 关窗到托盘仍保留工作；退出先拒绝新操作，取消请求并异步等待已接收的 RPC 与快捷写入，再释放浏览器、主 WebView、服务及互斥量。系统会话结束不阻拦系统关机。陶瓦自动关闭只认本次启动握手确认的端口，用户的手动关闭命令独立。
+- 资源库导入与浏览器快装共用分类器。存入资源库不代表已安装。世界数据包仅收藏，请复制到对应实例的 saves/世界名/datapacks；不推测第三方全局加载器。混合用途包需指定分类。模组识别依赖常见加载器标记，不代表来源可信。目录、条目与摘要检查也不代表游戏能加载。
+- 安装在启动服务内预约实例 ID 和规范目录，复用启动互斥。库与快装逐文件原子发布：相同内容跳过，不覆盖同名不同内容的文件；部分成功保留并报告。地图继续由地图安装器处理。列表只缓存轻量字段，按路径、大小、写入与创建时间失效；摘要不解析模组。Modrinth 入库校验所有提供的 SHA-1/SHA-512，不再静默回退别的版本。
+- 网页翻译单批协作取消预算 6/8/5 秒，最后给就绪的本地模型 6 秒。认证拒绝后仅刷新一次，限流按主机冷却。WebView2 只为视口附近候选测量布局，结构变动按子树更新；失效的译文不得覆盖新 DOM。
+- 资讯缓存保持协议 3，以来源和代理指纹判定是否可复用。生产图由 EraHttp 提供独立自定义订阅传输，不跟随重定向；只连接校验后的公网地址。显式代理下暂停自定义源而非绕过代理。订阅最多 16 个，每组 8 个。外部注入的 HttpClient 由调用者负责等价策略。
+- 原生打开、另存为和目录选择窗口：业务页面通过强类型字典在点击时取标题和筛选描述，文件掩码留在代码中。AppAndConfigRpcModule 按当前语言补缺省项，保留调用方显式传入的值。

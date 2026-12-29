@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { errorMessage } from '../api/bridge'
 import { instancesApi } from '../api/instances'
-import { vaultApi } from '../api/vault'
+import { finishCreation } from '../components/vault/finishCreation'
 import type { VaultDeployRef } from '../api/contracts'
 import PackUpdatesPanel from '../components/PackUpdatesPanel.vue'
 import DlcPanel from '../components/DlcPanel.vue'
@@ -46,13 +46,17 @@ const loaderGroups: SelectOptionGroup[] = [
       { value: 'NeoForge', label: 'NeoForge' },
       { value: 'Fabric', label: 'Fabric' },
       { value: 'Forge', label: 'Forge' },
-      { value: 'Vanilla', label: 'Vanilla 原版' }
+      { value: 'Vanilla', label: 'Vanilla' }
     ]
   }
 ]
 
+const creating = ref(false)
 async function createInstance() {
-  if (!newName.value.trim()) return
+  if (creating.value || !newName.value.trim()) return
+  creating.value = true
+  const previous = store.activeInstance?.id
+  const selection = preinstallVault.value.slice()
   try {
     const inst = await instancesApi.create({
       name: newName.value.trim(),
@@ -61,22 +65,14 @@ async function createInstance() {
       loaderVersion: newLoader.value === 'Vanilla' || !newLoaderVersion.value.trim() ? undefined : newLoaderVersion.value.trim(),
       memoryMb: newMemoryMb.value
     })
-    let deployed = 0
-    if (preinstallVault.value.length > 0) {
-      const report = await vaultApi.installToInstance({ instanceId: inst.id, items: preinstallVault.value })
-      deployed = report.installedCount
-    }
-    await store.reloadInstances()
-    await store.setActiveInstance(inst.id)
     showCreate.value = false
     newName.value = ''
     preinstallVault.value = []
-    store.showNotice(
-      deployed > 0 ? `已创建实例「${inst.name}」并预装 ${deployed} 项资源库文件` : `已创建实例「${inst.name}」`,
-      'success'
-    )
+    await finishCreation(inst, selection, store, previous)
   } catch (e) {
-    store.showNotice(errorMessage(e) || '创建失败', 'error')
+    store.showNotice(errorMessage(e) || t('audit.newFail'), 'error')
+  } finally {
+    creating.value = false
   }
 }
 
@@ -119,14 +115,14 @@ function openContent(inst: EraInstance) {
           <button @click="emit('open-import')" class="btn-secondary px-4 py-2 text-xs flex items-center gap-1.5">
             <FolderOpen class="w-3.5 h-3.5" /> {{ t('instances.importAdopt') }}
           </button>
-          <button @click="showCreate = !showCreate" class="btn-primary px-4 py-2 text-xs flex items-center gap-1.5">
+          <button :disabled="creating" @click="showCreate = !showCreate; preinstallVault = []" class="btn-primary px-4 py-2 text-xs flex items-center gap-1.5">
             <Plus class="w-3.5 h-3.5" /> {{ t('instances.create') }}
           </button>
         </div>
       </div>
 
       <ModLocalization />
-      <div v-if="showCreate" class="surface-card p-5 grid grid-cols-12 gap-3 items-end">
+      <div v-if="showCreate" :inert="creating" class="surface-card p-5 grid grid-cols-12 gap-3 items-end">
         <div class="col-span-3 space-y-1.5">
           <label class="text-[11px]" style="color: var(--text-muted);">{{ t('instances.nameLabel') }}</label>
           <input v-model="newName" :placeholder="t('instances.namePlaceholder')" class="field-control w-full px-3.5 text-xs" />
@@ -144,7 +140,7 @@ function openContent(inst: EraInstance) {
           <input v-model="newLoaderVersion" :disabled="newLoader === 'Vanilla'" :placeholder="t('instances.loaderAuto')" class="field-control w-full px-3 text-xs disabled:opacity-45" />
         </div>
         <div class="col-span-2">
-          <button @click="createInstance" class="btn-primary w-full h-[38px] text-xs">{{ t('instances.confirmCreate') }}</button>
+          <button :disabled="creating" @click="createInstance" class="btn-primary w-full h-[38px] text-xs">{{ t('instances.confirmCreate') }}</button>
         </div>
         <div class="col-span-12 pt-1">
           <VaultPickerSection v-model="preinstallVault" />
@@ -172,7 +168,7 @@ function openContent(inst: EraInstance) {
               <span class="font-bold text-sm truncate">{{ inst.name }}</span>
               <span class="tag-badge shrink-0" style="color: var(--accent); background: var(--bg-active);">{{ inst.loaderType }}</span>
             </div>
-            <div class="text-xs mt-1.5" style="color: var(--text-secondary);">MC {{ inst.mcVersion }} · {{ inst.modCount }} Mod · {{ inst.shaderCount }} 光影</div>
+            <div class="text-xs mt-1.5" style="color: var(--text-secondary);">MC {{ inst.mcVersion }} · {{ inst.modCount }} Mod · {{ inst.shaderCount }} {{ t('vault.kindShader') }}</div>
             <div class="text-[11px] mt-2 truncate font-mono" style="color: var(--text-muted);" :title="inst.gameDir">{{ inst.gameDir }}</div>
           </div>
 

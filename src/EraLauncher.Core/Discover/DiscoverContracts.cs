@@ -55,7 +55,10 @@ public sealed record ModrinthVersionDownload(
     string FileName,
     string DownloadUrl,
     string? Sha1,
-    List<string> RequiredDependencyProjectIds);
+    List<string> RequiredDependencyProjectIds)
+{
+    public string? Sha512 { get; init; }
+}
 
 public sealed record ResourceInstallResult
 {

@@ -37,7 +37,7 @@ public sealed class WebPageTranslator(AppPaths paths, ConfigStore config, ModelM
         if (texts.Count == 0) return [];
         var target = NormalizeTarget(targetLang);
         var results = new string[texts.Count];
-        var cacheDomain = "web:v3:" + target; // v3 upgrades engine to neural MT (Google clients5 / Bing) + MC glossary.
+        var cacheDomain = "web:v5:" + target; // Source-aware glossary + loader/license/filename guards.
         var cache = new TranslationCacheStore(paths);
         var cached = cache.Lookup(cacheDomain, texts);
 
@@ -63,8 +63,15 @@ public sealed class WebPageTranslator(AppPaths paths, ConfigStore config, ModelM
         var missed = distinctPending.Where(s => !translated.ContainsKey(s)).ToArray();
         if (missed.Length > 0)
         {
-            var local = await TryLocalAiBatchAsync(target, missed, ct);
-            foreach (var (k, v) in local) translated.TryAdd(k, WebTranslationGlossary.CleanOutput(v, target));
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            deadline.CancelAfter(TimeSpan.FromSeconds(6));
+            try
+            {
+                var local = await TryLocalAiBatchAsync(target, missed, deadline.Token);
+                foreach (var (k, v) in local) translated.TryAdd(k, WebTranslationGlossary.CleanOutput(v, target, k));
+            }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+            { System.Diagnostics.Debug.WriteLine("Web AI time budget reached."); }
         }
 
         foreach (var (idx, src) in pending)

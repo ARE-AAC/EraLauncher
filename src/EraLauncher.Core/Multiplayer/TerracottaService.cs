@@ -39,6 +39,7 @@ public sealed class TerracottaService : IDisposable
     private readonly SemaphoreSlim _lifecycleLock = new(1, 1);
 
     private int _port;
+    private int _startedPort;
     private string? _version;
     private string? _easytierVersion;
     private long _lastIndex = -1;
@@ -176,30 +177,8 @@ public sealed class TerracottaService : IDisposable
             using var bootstrap = Process.Start(psi)
                 ?? throw new InvalidOperationException("无法启动 terracotta 进程。");
 
-            var deadline = DateTimeOffset.UtcNow.AddSeconds(12);
-            int discoveredPort = 0;
-            while (DateTimeOffset.UtcNow < deadline)
-            {
-                ct.ThrowIfCancellationRequested();
-                if (File.Exists(portFile))
-                {
-                    try
-                    {
-                        var text = await File.ReadAllTextAsync(portFile, ct);
-                        using var doc = JsonDocument.Parse(text);
-                        if (doc.RootElement.TryGetProperty("port", out var pEl) && pEl.TryGetInt32(out var p) && p > 0)
-                        {
-                            discoveredPort = p;
-                            break;
-                        }
-                    }
-                    catch { }
-                }
-                await Task.Delay(150, ct);
-            }
-
-            try { if (File.Exists(portFile)) File.Delete(portFile); } catch { }
-
+            int discoveredPort = await TerracottaHandshake.WaitAsync(portFile, ct);
+            bool fromHandshake = discoveredPort > 0;
             // Fallback: check %TEMP%\terracotta\terracotta.lock (2-byte big-endian port)
             if (discoveredPort == 0)
             {
@@ -209,6 +188,7 @@ public sealed class TerracottaService : IDisposable
             if (discoveredPort == 0 || !await ProbeMetaAsync(discoveredPort, ct))
                 throw new TimeoutException("等待陶瓦联机本地服务就绪超时，请检查杀毒软件是否拦截了 terracotta.exe。");
 
+            _startedPort = fromHandshake ? discoveredPort : 0;
             _port = discoveredPort;
             _lastIndex = -1;
             return await PollStateInternalAsync(ct);
@@ -239,7 +219,7 @@ public sealed class TerracottaService : IDisposable
         {
             return await PollStateInternalAsync(ct);
         }
-        catch
+        catch (Exception) when (!ct.IsCancellationRequested)
         {
             _port = 0;
             _lastIndex = -1;
@@ -291,6 +271,9 @@ public sealed class TerracottaService : IDisposable
         return await PollStateInternalAsync(ct);
     }
 
+    internal Task ShutdownOwnedAsync(CancellationToken ct) =>
+        _startedPort > 0 && _port == _startedPort ? ShutdownAsync(ct) : Task.CompletedTask;
+
     public async Task ShutdownAsync(CancellationToken ct = default)
     {
         if (_port <= 0) return;
@@ -303,7 +286,7 @@ public sealed class TerracottaService : IDisposable
         {
             System.Diagnostics.Debug.WriteLine(ex.Message);
         }
-        _port = 0;
+        _startedPort = _port = 0;
         _lastIndex = -1;
         _lastValidStatus = null;
     }
@@ -319,7 +302,7 @@ public sealed class TerracottaService : IDisposable
             _easytierVersion = doc.RootElement.TryGetProperty("easytier_version", out var ev) ? ev.GetString() : null;
             return true;
         }
-        catch
+        catch (Exception) when (!ct.IsCancellationRequested)
         {
             return false;
         }

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '../i18n'
 import type { CrashReport } from '../api/contracts'
 import { errorMessage } from '../api/bridge'
 import { dialogApi } from '../api/app'
@@ -19,9 +20,9 @@ async function exportCrashZip() {
   const now = new Date()
   const stamp = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}_${String(now.getHours()).padStart(2, '0')}.${String(now.getMinutes()).padStart(2, '0')}.${String(now.getSeconds()).padStart(2, '0')}`
   const save = await dialogApi.saveFile({
-    title: '导出游戏错误报告压缩包（已自动脱敏）',
-    defaultName: `错误报告-${stamp}.zip`,
-    filter: 'ZIP 错误报告|*.zip'
+    title: t('dialog.report'),
+    defaultName: t('dialog.reportName') + '-' + stamp + '.zip',
+    filter: t('dialog.reportZip') + '|*.zip'
   })
   if (!save.path) return
 

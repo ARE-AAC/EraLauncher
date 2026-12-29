@@ -58,7 +58,7 @@ internal sealed class ResilientDownloadClient(HttpClient http, int timeoutSecond
 
     internal async Task DownloadAsync((string Label, string Url)[] sources, string? digest, string dest, long limit,
         int concurrency, Action<int, string?> progress, CancellationToken ct, long? exactSize = null, Action<long>? bytes = null,
-        string? modrinthSha1 = null)
+        string? modrinthSha1 = null, string? modrinthSha512 = null)
     {
         for (int i = 0; i < sources.Length; i++)
         {
@@ -96,6 +96,13 @@ internal sealed class ResilientDownloadClient(HttpClient http, int timeoutSecond
                 if (digest != null && !await VerifySha256Async(tmp, digest, ct))
                     throw new InvalidDataException("SHA-256 不匹配，已丢弃下载文件。");
 
+                if (modrinthSha512 != null)
+                {
+                    await using var file = File.OpenRead(tmp);
+                    var actual = Convert.ToHexString(await SHA512.HashDataAsync(file, ct));
+                    if (!actual.Equals(modrinthSha512, StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidDataException("下载资源 SHA-512 校验失败。");
+                }
                 if (modrinthSha1 != null) await VerifyResourceAsync(tmp, modrinthSha1, ct);
                 ct.ThrowIfCancellationRequested();
                 File.Move(tmp, dest, overwrite: true);

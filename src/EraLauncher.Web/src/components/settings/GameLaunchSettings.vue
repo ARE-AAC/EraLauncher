@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '../../i18n'
 import { useSettings } from './useSettings'
 import type { JavaRuntime } from '../../api/contracts'
 import { errorMessage } from '../../api/bridge'
@@ -103,8 +104,8 @@ async function downloadJava(major: number) {
 
 async function pickCustomJava() {
   const res = await dialogApi.pickFile({
-    title: '选择 javaw.exe 或 java.exe',
-    filter: 'Java 可执行文件|javaw.exe;java.exe|所有文件|*.*'
+    title: t('dialog.java'),
+    filter: t('dialog.javaFiles') + '|javaw.exe;java.exe|' + t('dialog.all') + '|*.*'
   })
   if (!res.path) return
   store.config.autoSelectJava = false

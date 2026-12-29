@@ -1,4 +1,4 @@
-using System.Text;
+using EraLauncher.Core.Infrastructure;
 using System.Text.Json;
 using EraLauncher.Core.Config;
 
@@ -19,6 +19,7 @@ public sealed record NewsItem
 
 public sealed record NewsFeedResponse
 {
+    public string? SourceKey { get; init; }
     public int CacheVersion { get; init; }
     public List<NewsItem> Items { get; init; } = new();
     public List<string> SourceWarnings { get; init; } = new();
@@ -29,6 +30,8 @@ public sealed record NewsFeedResponse
 public sealed class NewsService
 {
     private const int CurrentCacheVersion = 3;
+    private static readonly SemaphoreSlim Refresh = new(1, 1);
+    private readonly HttpClient _feeds;
     private static readonly JsonSerializerOptions JsonOptions = EraJson.File;
     private static readonly TimeSpan CacheTtl = TimeSpan.FromMinutes(30);
 
@@ -36,8 +39,13 @@ public sealed class NewsService
     private readonly ConfigStore _configStore;
     private readonly HttpClient _http;
 
+    // Injected transports are caller-owned. The production composition root supplies a pinned RSS transport.
     public NewsService(AppPaths paths, ConfigStore configStore, HttpClient http)
+        : this(paths, configStore, http, http) { }
+
+    internal NewsService(AppPaths paths, ConfigStore configStore, HttpClient http, HttpClient feeds)
     {
+        _feeds = feeds;
         _paths = paths;
         _configStore = configStore;
         _http = http;
@@ -45,24 +53,37 @@ public sealed class NewsService
 
     public async Task<NewsFeedResponse> FetchFeedAsync(string? category = null, bool forceRefresh = false, CancellationToken ct = default)
     {
+        await Refresh.WaitAsync(ct);
+        try { return await ReadOrRefreshAsync(category, forceRefresh, ct); }
+        finally { Refresh.Release(); }
+    }
+
+    private async Task<NewsFeedResponse> ReadOrRefreshAsync(string? category, bool forceRefresh, CancellationToken ct)
+    {
         _paths.EnsureDirectories();
+        var cfg = await _configStore.LoadAsync(ct);
+        var urls = (cfg.CustomNewsRssUrls ?? []).Where(u => !string.IsNullOrWhiteSpace(u))
+            .Distinct(StringComparer.Ordinal).Take(16).ToList();
+        var key = LocalFiles.Hash(JsonSerializer.Serialize(new { urls, cfg.ProxyUrl }, EraJson.Web));
         if (!forceRefresh && File.Exists(_paths.NewsCacheFile))
         {
             try
             {
-                var cached = JsonSerializer.Deserialize<NewsFeedResponse>(await File.ReadAllTextAsync(_paths.NewsCacheFile, ct), JsonOptions);
+                var cached = JsonSerializer.Deserialize<NewsFeedResponse>(LocalFiles.Read(_paths.NewsCacheFile, 8 << 20), JsonOptions);
                 if (cached is not null &&
                     cached.CacheVersion == CurrentCacheVersion &&
-                    cached.Items.Count > 0 &&
+                    cached.SourceKey == key && cached.Items is { Count: > 0 } &&
+                    cached.Items.All(i => i?.Category != null && i.Url != null) && cached.SourceWarnings != null &&
+                    cached.FetchedUtc <= DateTimeOffset.UtcNow &&
                     DateTimeOffset.UtcNow - cached.FetchedUtc < CacheTtl)
                 {
                     return FilterCategory(cached with { FromCache = true }, category);
                 }
             }
-            catch { }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or JsonException or ArgumentException)
+            { System.Diagnostics.Trace.TraceWarning(e.Message); }
         }
 
-        var cfg = await _configStore.LoadAsync(ct);
         var allItems = new List<NewsItem>();
         var warnings = new List<string>();
         var sync = new object();
@@ -79,12 +100,19 @@ public sealed class NewsService
             NewsSourceFetchers.FetchModrinthChannelAsync(_http, "[[\"project_type:shader\",\"project_type:resourcepack\"]]", "updated", 20, "visuals", "Modrinth 光影/材质", null, allItems, warnings, sync, ct)
         };
 
-        foreach (var rssUrl in cfg.CustomNewsRssUrls.Where(u => !string.IsNullOrWhiteSpace(u)).Distinct(StringComparer.OrdinalIgnoreCase))
-        {
-            tasks.Add(NewsSourceFetchers.FetchFeedXmlAsync(_http, rssUrl, "rss", null, 16, allItems, warnings, sync, ct));
-        }
-
         await Task.WhenAll(tasks);
+        ct.ThrowIfCancellationRequested();
+        if (urls.Count > 0 && !string.IsNullOrWhiteSpace(cfg.ProxyUrl))
+            warnings.Add("自定义订阅需要可校验的直连地址；已配置代理，未绕过代理访问。");
+        else
+        {
+            foreach (var group in urls.Chunk(8))
+            {
+                await Task.WhenAll(group.Select(url => NewsSourceFetchers.FetchFeedXmlAsync(
+                    _feeds, url, "rss", null, 16, allItems, warnings, sync, ct)));
+                ct.ThrowIfCancellationRequested();
+            }
+        }
 
         var sorted = allItems
             .GroupBy(i => i.Id, StringComparer.OrdinalIgnoreCase)
@@ -95,6 +123,7 @@ public sealed class NewsService
 
         var response = new NewsFeedResponse
         {
+            SourceKey = key,
             CacheVersion = CurrentCacheVersion,
             Items = sorted,
             SourceWarnings = warnings,
@@ -104,9 +133,11 @@ public sealed class NewsService
 
         try
         {
-            await File.WriteAllTextAsync(_paths.NewsCacheFile, JsonSerializer.Serialize(response, JsonOptions), Encoding.UTF8, ct);
+            ct.ThrowIfCancellationRequested();
+            if (sorted.Count > 0) LocalFiles.Write(_paths.NewsCacheFile, JsonSerializer.Serialize(response, JsonOptions));
         }
-        catch { }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        { System.Diagnostics.Trace.TraceWarning(e.Message); }
 
         return FilterCategory(response, category);
     }

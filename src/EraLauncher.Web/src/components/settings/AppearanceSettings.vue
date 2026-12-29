@@ -24,8 +24,8 @@ function themeDesc(id: string): string {
 
 async function pickCustomHero() {
   const res = await dialogApi.pickFile({
-    title: '选择启动器首页自定义背景图',
-    filter: '图片文件|*.png;*.jpg;*.jpeg;*.webp'
+    title: t('dialog.image'),
+    filter: t('dialog.images') + '|*.png;*.jpg;*.jpeg;*.webp'
   })
   if (!res.path) return
   try {

@@ -24,11 +24,10 @@ const tabs = computed<{ id: VaultKind | 'all'; label: string }[]>(() => [
   { id: 'mod', label: t('vault.kindMod') },
   { id: 'shader', label: t('vault.kindShader') },
   { id: 'resourcepack', label: t('vault.kindResourcePack') },
-  { id: 'datapack', label: t('vault.kindDataPack') },
   { id: 'map', label: t('vault.kindMap') }
 ])
 
-const deployable = computed(() => items.value.filter((i) => i.kind !== 'modpack'))
+const deployable = computed(() => items.value.filter((i) => i.kind !== 'modpack' && i.kind !== 'datapack'))
 
 const filtered = computed(() => {
   const k = props.fixedKind ?? activeKind.value
@@ -78,18 +77,23 @@ function kindBadge(kind: VaultKind): string {
   return t('vault.kindMap')
 }
 
+let revision = 0
 async function load() {
+  const ticket = ++revision
   loading.value = true
   try {
-    items.value = await vaultApi.list({ kind: props.fixedKind ?? 'all' })
+    const next = await vaultApi.list({ kind: props.fixedKind ?? 'all' })
+    if (ticket === revision) items.value = next
   } catch {
-    items.value = []
+    if (ticket === revision) items.value = []
   } finally {
-    loading.value = false
+    if (ticket === revision) loading.value = false
   }
 }
 
 watch(() => props.fixedKind, (next) => {
+  items.value = []
+  clearSelection()
   activeKind.value = next ?? 'all'
   void load()
 })

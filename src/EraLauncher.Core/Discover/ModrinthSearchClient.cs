@@ -201,7 +201,10 @@ internal sealed class ModrinthSearchClient(HttpClient http)
             }
         }
 
-        return new ModrinthVersionDownload(verId, verNum, fileName, dlUrl, sha1, requiredDeps);
+        return new ModrinthVersionDownload(verId, verNum, fileName, dlUrl, sha1, requiredDeps)
+        {
+            Sha512 = h.ValueKind == JsonValueKind.Object && h.TryGetProperty("sha512", out var sha) ? sha.GetString() : null
+        };
     }
 
     /// <summary>

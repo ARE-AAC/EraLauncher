@@ -1,3 +1,5 @@
+using System.Xml;
+using EraLauncher.Core.Infrastructure;
 using System.Globalization;
 using System.Net;
 using System.Security.Cryptography;
@@ -23,10 +25,10 @@ internal static class NewsSourceFetchers
         {
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             cts.CancelAfter(SourceTimeout);
-            using var resp = await http.GetAsync("https://launchercontent.mojang.com/v2/news.json", cts.Token);
+            using var resp = await http.GetAsync("https://launchercontent.mojang.com/v2/news.json", HttpCompletionOption.ResponseHeadersRead, cts.Token);
             resp.EnsureSuccessStatusCode();
 
-            using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync(cts.Token));
+            using var doc = JsonDocument.Parse(await HttpBody.TextAsync(resp.Content, 8 << 20, cts.Token));
             if (!doc.RootElement.TryGetProperty("entries", out var entries) || entries.ValueKind != JsonValueKind.Array)
                 return;
 
@@ -59,7 +61,7 @@ internal static class NewsSourceFetchers
 
             lock (sync) { target.AddRange(batch); }
         }
-        catch (Exception ex)
+        catch (Exception ex) when (!ct.IsCancellationRequested)
         {
             lock (sync) { warnings.Add($"Minecraft 官方资讯暂不可达：{ex.Message}"); }
         }
@@ -71,10 +73,10 @@ internal static class NewsSourceFetchers
         {
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             cts.CancelAfter(SourceTimeout);
-            using var resp = await http.GetAsync("https://launchercontent.mojang.com/v2/javaPatchNotes.json", cts.Token);
+            using var resp = await http.GetAsync("https://launchercontent.mojang.com/v2/javaPatchNotes.json", HttpCompletionOption.ResponseHeadersRead, cts.Token);
             resp.EnsureSuccessStatusCode();
 
-            using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync(cts.Token));
+            using var doc = JsonDocument.Parse(await HttpBody.TextAsync(resp.Content, 8 << 20, cts.Token));
             if (!doc.RootElement.TryGetProperty("entries", out var entries) || entries.ValueKind != JsonValueKind.Array)
                 return;
 
@@ -112,7 +114,7 @@ internal static class NewsSourceFetchers
 
             lock (sync) { target.AddRange(batch); }
         }
-        catch (Exception ex)
+        catch (Exception ex) when (!ct.IsCancellationRequested)
         {
             lock (sync) { warnings.Add($"Java 更新日志暂不可达：{ex.Message}"); }
         }
@@ -138,10 +140,10 @@ internal static class NewsSourceFetchers
             var url = $"https://api.modrinth.com/v2/search?facets={Uri.EscapeDataString(facetsJson)}&index={index}&limit={limit}";
             using var req = new HttpRequestMessage(HttpMethod.Get, url);
             req.Headers.UserAgent.ParseAdd(Infrastructure.EraHttp.UserAgent);
-            using var resp = await http.SendAsync(req, cts.Token);
+            using var resp = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cts.Token);
             resp.EnsureSuccessStatusCode();
 
-            using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync(cts.Token));
+            using var doc = JsonDocument.Parse(await HttpBody.TextAsync(resp.Content, 8 << 20, cts.Token));
             if (!doc.RootElement.TryGetProperty("hits", out var hits) || hits.ValueKind != JsonValueKind.Array)
                 return;
 
@@ -182,7 +184,7 @@ internal static class NewsSourceFetchers
 
             lock (sync) { target.AddRange(batch); }
         }
-        catch (Exception ex)
+        catch (Exception ex) when (!ct.IsCancellationRequested)
         {
             lock (sync) { warnings.Add($"{sourceName} 暂不可达：{ex.Message}"); }
         }
@@ -202,11 +204,9 @@ internal static class NewsSourceFetchers
         try
         {
             if (!Uri.TryCreate(rssUrl, UriKind.Absolute, out var uri) ||
-                uri.Scheme != Uri.UriSchemeHttps ||
-                uri.IsLoopback ||
-                IsPrivateHost(uri.Host))
+                !PublicFeed.Allowed(uri))
             {
-                lock (sync) { warnings.Add($"已拦截不安全的订阅源（仅允许公网 HTTPS）：{rssUrl}"); }
+                lock (sync) { warnings.Add("已跳过不符合公网 HTTPS 要求的订阅源。"); }
                 return;
             }
 
@@ -214,16 +214,22 @@ internal static class NewsSourceFetchers
             cts.CancelAfter(SourceTimeout);
             using var req = new HttpRequestMessage(HttpMethod.Get, uri);
             req.Headers.UserAgent.ParseAdd(Infrastructure.EraHttp.UserAgent);
-            using var resp = await http.SendAsync(req, cts.Token);
+            using var resp = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cts.Token);
             resp.EnsureSuccessStatusCode();
-            var xml = await resp.Content.ReadAsStringAsync(cts.Token);
-            var xdoc = XDocument.Parse(xml);
+            var xml = await HttpBody.TextAsync(resp.Content, 2 << 20, cts.Token);
+            using var text = new StringReader(xml);
+            using var reader = XmlReader.Create(text, new XmlReaderSettings
+            {
+                DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, MaxCharactersInDocument = 2 << 20
+            });
+            var xdoc = XDocument.Load(reader);
 
             var batch = new List<NewsItem>();
             var items = xdoc.Descendants().Where(e => e.Name.LocalName is "item" or "entry").Take(maxItems);
             foreach (var el in items)
             {
                 var title = WebUtility.HtmlDecode(el.Elements().FirstOrDefault(x => x.Name.LocalName == "title")?.Value.Trim() ?? "未命名资讯");
+                if (title.Length > 512) title = title[..512];
                 var rawDesc = el.Elements().FirstOrDefault(x => x.Name.LocalName is "description" or "summary" or "content")?.Value ?? "";
                 var desc = WebUtility.HtmlDecode(HtmlTagPattern.Replace(rawDesc, " "));
                 desc = Regex.Replace(desc, @"\s+", " ").Trim();
@@ -231,7 +237,7 @@ internal static class NewsSourceFetchers
 
                 var linkEl = el.Elements().FirstOrDefault(x => x.Name.LocalName == "link");
                 var rawLink = linkEl?.Attribute("href")?.Value ?? linkEl?.Value.Trim() ?? rssUrl;
-                var link = SafeHttps(rawLink) ?? rssUrl;
+                var link = SafeHttps(rawLink) ?? uri.GetLeftPart(UriPartial.Path);
                 var dateRaw = el.Elements().FirstOrDefault(x => x.Name.LocalName is "pubDate" or "updated" or "published")?.Value;
                 var dt = ParseDate(dateRaw, DateTimeOffset.UtcNow);
 
@@ -251,9 +257,9 @@ internal static class NewsSourceFetchers
 
             lock (sync) { target.AddRange(batch); }
         }
-        catch (Exception ex)
+        catch (Exception ex) when (!ct.IsCancellationRequested)
         {
-            lock (sync) { warnings.Add($"{sourceNameOverride ?? rssUrl} 拉取失败：{ex.Message}"); }
+            lock (sync) { warnings.Add($"{sourceNameOverride ?? "RSS"} 拉取失败：{ex.GetType().Name}"); }
         }
     }
 
@@ -274,23 +280,8 @@ internal static class NewsSourceFetchers
     }
 
     private static string? SafeHttps(string? raw)
-        => !string.IsNullOrWhiteSpace(raw) && Uri.TryCreate(raw.Trim(), UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps
+        => !string.IsNullOrWhiteSpace(raw) && Uri.TryCreate(raw.Trim(), UriKind.Absolute, out var uri) && PublicFeed.Allowed(uri)
             ? uri.AbsoluteUri
             : null;
 
-    private static bool IsPrivateHost(string host)
-    {
-        if (host.Equals("localhost", StringComparison.OrdinalIgnoreCase)) return true;
-        if (!IPAddress.TryParse(host, out var ip)) return false;
-        if (IPAddress.IsLoopback(ip)) return true;
-        var b = ip.GetAddressBytes();
-        if (b.Length == 4)
-        {
-            if (b[0] == 10 || b[0] == 127) return true;
-            if (b[0] == 172 && b[1] >= 16 && b[1] <= 31) return true;
-            if (b[0] == 192 && b[1] == 168) return true;
-            if (b[0] == 169 && b[1] == 254) return true;
-        }
-        return false;
-    }
 }

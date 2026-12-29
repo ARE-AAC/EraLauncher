@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '../../i18n'
 import { computed, onMounted, ref, watch } from 'vue'
 import { Archive, ArrowUpRight, Compass, Download, FileArchive, FolderOpen, Globe, Map, PlusCircle, RefreshCw, Search } from 'lucide-vue-next'
 import OnlineMapsBrowser from './OnlineMapsBrowser.vue'
@@ -86,7 +87,7 @@ function install(source: 'file' | 'url' | FeaturedMap) {
   return run(label, async instanceId => {
     let world: World
     if (source === 'file') {
-      const { path } = await dialogApi.pickFile({ title: '选择世界地图', filter: '地图 ZIP|*.zip' })
+      const { path } = await dialogApi.pickFile({ title: t('dialog.world'), filter: t('dialog.maps') + '|*.zip' })
       if (!path) return
       world = await mapsApi.importZip({ instanceId, path })
     } else {
@@ -104,7 +105,7 @@ function install(source: 'file' | 'url' | FeaturedMap) {
 function backup(world: string) {
   return run('正在创建备份', async instanceId => {
     const { path } = await dialogApi.saveFile({
-      title: '导出世界备份', defaultName: world + '-' + new Date().toISOString().slice(0, 10) + '.zip', filter: '备份 ZIP|*.zip'
+      title: t('dialog.backup'), defaultName: world + '-' + new Date().toISOString().slice(0, 10) + '.zip', filter: t('dialog.backupZip') + '|*.zip'
     })
     if (!path) return
     const result = await mapsApi.backupWorld({ instanceId, world, outputPath: path })

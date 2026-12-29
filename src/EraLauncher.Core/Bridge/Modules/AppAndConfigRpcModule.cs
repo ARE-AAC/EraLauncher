@@ -166,20 +166,31 @@ internal sealed class AppAndConfigRpcModule : RpcModule
             await Services.Config.SaveAsync(cfg, ct);
             return cfg;
         });
+        string Local(string cn, string tw, string en) => Services.UiLanguage switch
+        {
+            "zh-TW" => tw, "en-US" => en, _ => cn
+        };
+
         Register("dialog.pickFile", async (p, ct) =>
         {
             if (Services.Dialogs.PickFileAsync is null) return new { path = (string?)null };
-            return new { path = await Services.Dialogs.PickFileAsync(GetStr(p, "title") ?? "选择文件", GetStr(p, "filter") ?? "所有文件|*.*") };
+            return new { path = await Services.Dialogs.PickFileAsync(
+                GetStr(p, "title") ?? Local("选择文件", "選擇檔案", "Choose a file"),
+                GetStr(p, "filter") ?? Local("所有文件|*.*", "所有檔案|*.*", "All files|*.*")) };
         });
         Register("dialog.pickFolder", async (p, ct) =>
         {
             if (Services.Dialogs.PickFolderAsync is null) return new { path = (string?)null };
-            return new { path = await Services.Dialogs.PickFolderAsync(GetStr(p, "title") ?? "选择目录") };
+            return new { path = await Services.Dialogs.PickFolderAsync(
+                GetStr(p, "title") ?? Local("选择目录", "選擇資料夾", "Choose a folder")) };
         });
         Register("dialog.saveFile", async (p, ct) =>
         {
             if (Services.Dialogs.SaveFileAsync is null) return new { path = (string?)null };
-            return new { path = await Services.Dialogs.SaveFileAsync(GetStr(p, "title") ?? "保存文件", GetStr(p, "defaultName") ?? "export.zip", GetStr(p, "filter") ?? "ZIP 压缩包|*.zip") };
+            return new { path = await Services.Dialogs.SaveFileAsync(
+                GetStr(p, "title") ?? Local("保存文件", "儲存檔案", "Save a file"),
+                GetStr(p, "defaultName") ?? "export.zip",
+                GetStr(p, "filter") ?? Local("ZIP 压缩包|*.zip", "ZIP 壓縮檔|*.zip", "ZIP archive|*.zip")) };
         });
     }
 }

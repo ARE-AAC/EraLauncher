@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '../i18n'
 import { onMounted, ref } from 'vue'
 import { X, Trash2, ShieldAlert, Archive, HardDrive, FolderMinus } from 'lucide-vue-next'
 import { errorMessage } from '../api/bridge'
@@ -40,9 +41,9 @@ async function confirmUninstall() {
     if (deleteDisk && backupSaves.value && (summary.value?.worldCount ?? 0) > 0) {
       const safeName = props.instance.name.replace(/[\\/:*?"<>|]/g, '_')
       const pick = await dialogApi.saveFile({
-        title: '选择卸载前的存档备份 ZIP 保存位置',
+        title: t('dialog.saves'),
         defaultName: `${safeName}-saves-backup.zip`,
-        filter: 'ZIP 存档备份|*.zip'
+        filter: t('dialog.savesZip') + '|*.zip'
       })
       if (!pick.path) {
         busy.value = false

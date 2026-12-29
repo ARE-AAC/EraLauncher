@@ -11,20 +11,24 @@ namespace EraLauncher.Core.Maintenance;
 /// MANIFEST.MF version, embedded icon PNG, dependencies, and zh_cn language presence)
 /// directly from an installed mod JAR without launching Minecraft.
 /// </summary>
-public static class ModJarInspector
+public static partial class ModJarInspector
 {
     private const int MaxMetaBytes = 512 * 1024;
     private const int MaxIconBytes = 512 * 1024;
     private static readonly Regex ZhLangEntry = new(@"^assets/[a-z0-9_.-]+/lang/zh_cn\.json$",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
 
-    public static InstalledModDetail Inspect(string jarPath, bool enabled)
+    public static InstalledModDetail Inspect(string jarPath, bool enabled) => Read(jarPath, enabled, true);
+
+    internal static InstalledModDetail Summary(string path) => Read(path, true, false);
+
+    private static InstalledModDetail Read(string jarPath, bool enabled, bool detail)
     {
         var info = new FileInfo(jarPath);
         if (!info.Exists)
             throw new FileNotFoundException($"找不到 Mod 文件：{Path.GetFileName(jarPath)}");
 
-        var sha1 = ComputeSha1(jarPath);
+        var sha1 = detail ? ComputeSha1(jarPath) : "";
         var fileName = info.Name;
         var fallbackName = StripModExtension(fileName);
 
@@ -45,12 +49,12 @@ public static class ModJarInspector
 
         try
         {
-            using var zip = ZipFile.OpenRead(jarPath);
+            using var zip = Infrastructure.ArchiveReader.Open(jarPath);
             ReadArchiveMetadata(zip,
                 ref loader, ref modId, ref displayName, ref version, ref authors, ref license,
                 ref description, ref homepage, ref issueUrl, ref iconPath, deps);
 
-            iconDataUrl = TryReadIconDataUrl(zip, iconPath);
+            if (detail) iconDataUrl = TryReadIconDataUrl(zip, iconPath);
 
             // Handle Jar-in-Jar library wrappers (e.g. Kotlin for Forge) whose mods.toml lives inside META-INF/jarjar/*.jar
             if (loader == "Unknown")
@@ -63,16 +67,14 @@ public static class ModJarInspector
                 {
                     try
                     {
-                        using var ms = new MemoryStream();
-                        using (var ns = nested.Open()) ns.CopyTo(ms);
-                        ms.Position = 0;
+                        using var ms = new MemoryStream(LocalFiles.ReadBytes(nested, 8 << 20), false);
                         using var innerZip = new ZipArchive(ms, ZipArchiveMode.Read, leaveOpen: false);
                         ReadArchiveMetadata(innerZip,
                             ref loader, ref modId, ref displayName, ref version, ref authors, ref license,
                             ref description, ref homepage, ref issueUrl, ref iconPath, deps);
                         if (loader != "Unknown")
                         {
-                            iconDataUrl ??= TryReadIconDataUrl(innerZip, iconPath);
+                            if (detail) iconDataUrl ??= TryReadIconDataUrl(innerZip, iconPath);
                             break;
                         }
                     }
@@ -85,7 +87,7 @@ public static class ModJarInspector
 
             (hasZh, zhKeys) = CountZhLangKeys(zip);
         }
-        catch (Exception ex) when (ex is InvalidDataException or IOException or JsonException)
+        catch (Exception ex) when (ex is InvalidDataException or IOException or JsonException or InvalidOperationException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
             description = $"无法完整解析 JAR 元数据（可能损坏或非标准压缩包）：{ex.Message}";
         }
@@ -212,130 +214,6 @@ public static class ModJarInspector
         }
     }
 
-    private static void ParseFabricJson(
-        string json,
-        ref string modId, ref string displayName, ref string version, ref string authors,
-        ref string license, ref string description, ref string? homepage, ref string? issueUrl,
-        ref string? iconPath, List<ModDependencyInfo> deps)
-    {
-        using var doc = JsonDocument.Parse(json, new() { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
-        var root = doc.RootElement;
-        if (root.ValueKind != JsonValueKind.Object) return;
-
-        modId = GetJsonString(root, "id") ?? modId;
-        displayName = GetJsonString(root, "name") ?? displayName;
-        version = GetJsonString(root, "version") ?? version;
-        description = GetJsonString(root, "description") ?? description;
-        license = ReadStringOrArray(root, "license");
-        authors = ReadAuthors(root);
-
-        if (root.TryGetProperty("icon", out var iconEl))
-        {
-            if (iconEl.ValueKind == JsonValueKind.String) iconPath = iconEl.GetString();
-            else if (iconEl.ValueKind == JsonValueKind.Object)
-                iconPath = iconEl.EnumerateObject().Select(p => p.Value.GetString()).LastOrDefault(v => !string.IsNullOrWhiteSpace(v));
-        }
-        if (root.TryGetProperty("contact", out var contact) && contact.ValueKind == JsonValueKind.Object)
-        {
-            homepage = GetJsonString(contact, "homepage") ?? GetJsonString(contact, "sources");
-            issueUrl = GetJsonString(contact, "issues");
-        }
-        if (root.TryGetProperty("depends", out var depends) && depends.ValueKind == JsonValueKind.Object)
-        {
-            foreach (var p in depends.EnumerateObject())
-                deps.Add(new ModDependencyInfo(p.Name, p.Value.ValueKind == JsonValueKind.String ? p.Value.GetString() ?? "*" : p.Value.ToString(), true));
-        }
-    }
-
-    private static void ParseQuiltJson(
-        string json,
-        ref string modId, ref string displayName, ref string version, ref string authors,
-        ref string license, ref string description, ref string? homepage, ref string? issueUrl,
-        ref string? iconPath, List<ModDependencyInfo> deps)
-    {
-        using var doc = JsonDocument.Parse(json, new() { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
-        if (!doc.RootElement.TryGetProperty("quilt_loader", out var ql) || ql.ValueKind != JsonValueKind.Object) return;
-        modId = GetJsonString(ql, "id") ?? modId;
-        version = GetJsonString(ql, "version") ?? version;
-        if (ql.TryGetProperty("metadata", out var meta) && meta.ValueKind == JsonValueKind.Object)
-        {
-            displayName = GetJsonString(meta, "name") ?? displayName;
-            description = GetJsonString(meta, "description") ?? description;
-            license = ReadStringOrArray(meta, "license");
-            if (meta.TryGetProperty("contributors", out var c) && c.ValueKind == JsonValueKind.Object)
-                authors = string.Join(", ", c.EnumerateObject().Select(p => p.Name));
-            if (meta.TryGetProperty("icon", out var iconEl) && iconEl.ValueKind == JsonValueKind.String)
-                iconPath = iconEl.GetString();
-            if (meta.TryGetProperty("contact", out var contact) && contact.ValueKind == JsonValueKind.Object)
-            {
-                homepage = GetJsonString(contact, "homepage") ?? GetJsonString(contact, "sources");
-                issueUrl = GetJsonString(contact, "issues");
-            }
-        }
-        if (ql.TryGetProperty("depends", out var depArr) && depArr.ValueKind == JsonValueKind.Array)
-        {
-            foreach (var d in depArr.EnumerateArray())
-            {
-                if (d.ValueKind == JsonValueKind.Object && GetJsonString(d, "id") is { } id)
-                    deps.Add(new ModDependencyInfo(id, GetJsonString(d, "versions") ?? "*", true));
-            }
-        }
-    }
-
-    private static void ParseLegacyMcmodInfo(
-        string json,
-        ref string modId, ref string displayName, ref string version, ref string authors,
-        ref string description, ref string? homepage, ref string? iconPath)
-    {
-        using var doc = JsonDocument.Parse(json, new() { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
-        var first = doc.RootElement.ValueKind == JsonValueKind.Array && doc.RootElement.GetArrayLength() > 0
-            ? doc.RootElement[0]
-            : (doc.RootElement.TryGetProperty("modList", out var ml) && ml.ValueKind == JsonValueKind.Array && ml.GetArrayLength() > 0 ? ml[0] : default);
-        if (first.ValueKind != JsonValueKind.Object) return;
-        modId = GetJsonString(first, "modid") ?? modId;
-        displayName = GetJsonString(first, "name") ?? displayName;
-        version = GetJsonString(first, "version") ?? version;
-        description = GetJsonString(first, "description") ?? description;
-        homepage = GetJsonString(first, "url") ?? homepage;
-        iconPath = GetJsonString(first, "logoFile") ?? iconPath;
-        authors = ReadStringOrArray(first, "authorList");
-    }
-
-    private static string? TryReadIconDataUrl(ZipArchive zip, string? iconPath)
-    {
-        if (string.IsNullOrWhiteSpace(iconPath)) return null;
-        var clean = iconPath.Trim().TrimStart('/', '\\').Replace('\\', '/');
-        var entry = FindEntry(zip, clean);
-        if (entry == null || entry.Length is <= 16 or > MaxIconBytes) return null;
-        using var s = entry.Open();
-        using var ms = new MemoryStream();
-        s.CopyTo(ms);
-        var bytes = ms.ToArray();
-        if (bytes.Length < 8 || bytes[0] != 0x89 || bytes[1] != 0x50 || bytes[2] != 0x4E || bytes[3] != 0x47)
-            return null;
-        return "data:image/png;base64," + Convert.ToBase64String(bytes);
-    }
-
-    private static (bool HasZh, int KeyCount) CountZhLangKeys(ZipArchive zip)
-    {
-        bool has = false;
-        int keys = 0;
-        foreach (var entry in zip.Entries)
-        {
-            if (!ZhLangEntry.IsMatch(entry.FullName.Replace('\\', '/'))) continue;
-            has = true;
-            if (entry.Length > 4 << 20) continue;
-            try
-            {
-                using var doc = JsonDocument.Parse(ReadText(entry), new() { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
-                if (doc.RootElement.ValueKind == JsonValueKind.Object)
-                    keys += doc.RootElement.EnumerateObject().Count();
-            }
-            catch { }
-        }
-        return (has, keys);
-    }
-
     private static string? ReadManifestVersion(ZipArchive zip)
     {
         if (FindEntry(zip, "META-INF/MANIFEST.MF") is not { } mf) return null;
@@ -350,8 +228,7 @@ public static class ModJarInspector
     private static string ReadText(ZipArchiveEntry entry)
     {
         if (entry.Length > MaxMetaBytes) return "";
-        using var reader = new StreamReader(entry.Open(), Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
-        return reader.ReadToEnd();
+        return LocalFiles.Read(entry, MaxMetaBytes);
     }
 
     private static string? MatchTomlMultiline(string block, string key)

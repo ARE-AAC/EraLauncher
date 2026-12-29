@@ -88,6 +88,21 @@ internal static class WebTranslationGlossary
         ["Minecraft: Java Edition"] = ("我的世界：Java 版", "當個創世神：Java 版")
     };
 
+    private static readonly HashSet<string> PreservedTerms = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Fabric", "Forge", "NeoForge", "Quilt", "OptiFine", "Iris", "Sodium",
+        "Modrinth", "CurseForge", "GitHub", "GitLab", "Discord",
+        "MIT", "GPL", "LGPL", "AGPL", "BSD", "Apache", "ISC", "MPL", "CC0", "Zlib", "Unlicense"
+    };
+
+    private static readonly Regex BareLicensePattern = new(
+        @"^(?<lic>(?:MIT|BSD|Apache|GPL|LGPL|AGPL|MPL|ISC|CC0|Zlib|Unlicense)(?:[- ]?(?:v?\d+(?:\.\d+)*|Clause|only|or-later))*)(?<suffix>\s+License)?$",
+        RegexOptions.IgnoreCase | RegexOptions.NonBacktracking);
+
+    private static readonly Regex FileNamePattern = new(
+        @"^[A-Za-z0-9][A-Za-z0-9_.+-]+\.(?:jar|zip|mrpack|json|toml|ya?ml|ini|cfg|conf|properties|exe|msi|dll|sh|bat|ps1|gz|png|jpe?g|webp|svg|md|txt|log)$",
+        RegexOptions.IgnoreCase | RegexOptions.NonBacktracking);
+
     private static readonly Regex LicensedPattern = new(
         @"^(?:Licensed|License)\s+(?<lic>[A-Za-z0-9._+\-/\s()]{2,48})$",
         RegexOptions.IgnoreCase | RegexOptions.NonBacktracking);
@@ -100,7 +115,7 @@ internal static class WebTranslationGlossary
         @"^(?<num>\d+|a|an)\s+(?<unit>second|minute|hour|day|week|month|year)s?\s+ago$",
         RegexOptions.IgnoreCase | RegexOptions.NonBacktracking);
 
-    private static readonly Regex ZeroWidthChars = new(@"[\u200B-\u200D\uFEFF]", RegexOptions.NonBacktracking);
+    private static readonly Regex ZeroWidthChars = new(@"[\u200B\uFEFF]", RegexOptions.NonBacktracking);
 
     internal static bool TryTranslate(string text, string target, out string translated)
     {
@@ -110,13 +125,29 @@ internal static class WebTranslationGlossary
             return false;
         }
         bool tw = target == "zh-TW";
+        if (PreservedTerms.Contains(text) || (text.Length <= 140 && FileNamePattern.IsMatch(text)))
+        {
+            translated = text;
+            return true;
+        }
+        var bareLic = BareLicensePattern.Match(text);
+        if (bareLic.Success)
+        {
+            var licName = bareLic.Groups["lic"].Value.Trim();
+            translated = bareLic.Groups["suffix"].Success
+                ? licName + (tw ? " 授權協議" : " 开源协议")
+                : licName;
+            return true;
+        }
         if (ExactTerms.TryGetValue(text, out var entry))
         {
             translated = tw ? entry.ZhTw : entry.ZhCn;
             return true;
         }
         var lic = LicensedPattern.Match(text);
-        if (lic.Success)
+        if (lic.Success && Regex.IsMatch(lic.Groups["lic"].Value,
+            @"^(?:All Rights Reserved|MIT|BSD|Apache|GPL|LGPL|AGPL|MPL|CC|ISC|Unlicense|Zlib)(?:$|[- .0-9])",
+            RegexOptions.IgnoreCase | RegexOptions.NonBacktracking))
         {
             var rawLic = lic.Groups["lic"].Value.Trim();
             var licText = rawLic.Equals("All Rights Reserved", StringComparison.OrdinalIgnoreCase)
@@ -159,22 +190,20 @@ internal static class WebTranslationGlossary
         return false;
     }
 
-    internal static string CleanOutput(string text, string target)
+    internal static string CleanOutput(string text, string target, string source)
     {
         var cleaned = ZeroWidthChars.Replace(text, "").Trim();
         if (target is not ("zh-CN" or "zh-TW") || cleaned.Length == 0) return cleaned;
-        cleaned = cleaned
-            .Replace("莫德林", "Modrinth", StringComparison.Ordinal)
-            .Replace("诅咒锻造", "CurseForge", StringComparison.Ordinal)
-            .Replace("詛咒鍛造", "CurseForge", StringComparison.Ordinal);
-        if (target == "zh-CN")
-        {
-            cleaned = cleaned
-                .Replace("原始库存位置", "原有物品栏槽位", StringComparison.Ordinal)
+        if (source.Contains("Modrinth", StringComparison.OrdinalIgnoreCase))
+            cleaned = cleaned.Replace("莫德林", "Modrinth", StringComparison.Ordinal);
+        if (source.Contains("CurseForge", StringComparison.OrdinalIgnoreCase))
+            cleaned = cleaned.Replace("诅咒锻造", "CurseForge", StringComparison.Ordinal)
+                .Replace("詛咒鍛造", "CurseForge", StringComparison.Ordinal);
+        if (target == "zh-CN" && Regex.IsMatch(source, @"\binventory\s+slots?\b", RegexOptions.IgnoreCase))
+            cleaned = cleaned.Replace("原始库存位置", "原有物品栏槽位", StringComparison.Ordinal)
                 .Replace("原来的库存位置", "原有的物品栏槽位", StringComparison.Ordinal)
                 .Replace("库存位置", "物品栏槽位", StringComparison.Ordinal)
                 .Replace("库存槽", "物品栏槽位", StringComparison.Ordinal);
-        }
         return cleaned;
     }
 

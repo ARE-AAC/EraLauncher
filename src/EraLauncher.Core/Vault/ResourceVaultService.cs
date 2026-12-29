@@ -1,51 +1,15 @@
 using System.Diagnostics;
-using System.Security.Cryptography;
+using EraLauncher.Core.PackUpdates;
 using System.Text.Json;
 using EraLauncher.Core.Config;
 using EraLauncher.Core.Discover;
 using EraLauncher.Core.Infrastructure;
 using EraLauncher.Core.Instances;
 using EraLauncher.Core.Launch;
-using EraLauncher.Core.Maintenance;
 using EraLauncher.Core.Maps;
 using EraLauncher.Core.Modpacks;
 
 namespace EraLauncher.Core.Vault;
-
-public sealed record VaultItem
-{
-    public required string Kind { get; init; } // mod | shader | resourcepack | datapack | map | modpack
-    public required string FileName { get; init; }
-    public required string FilePath { get; init; }
-    public long SizeBytes { get; init; }
-    public DateTimeOffset AddedUtc { get; init; }
-    public string DisplayName { get; init; } = "";
-    public string? Loader { get; init; }
-    public string? Version { get; init; }
-    public string? McVersion { get; init; }
-    public string? SourceUrl { get; init; }
-    public bool HasChineseLang { get; init; }
-}
-
-public sealed record VaultSummary(int TotalCount, long TotalBytes, Dictionary<string, int> Counts);
-
-public sealed record VaultDeployRef(string Kind, string FileName);
-
-public sealed record VaultDeployReport(
-    int InstalledCount,
-    int SkippedCount,
-    List<string> InstalledNames,
-    List<string> Errors);
-
-internal sealed record VaultMetaEntry
-{
-    public string? DisplayName { get; init; }
-    public string? Loader { get; init; }
-    public string? Version { get; init; }
-    public string? McVersion { get; init; }
-    public string? SourceUrl { get; init; }
-    public DateTimeOffset AddedUtc { get; init; }
-}
 
 internal sealed class ResourceVaultService(
     AppPaths paths,
@@ -53,15 +17,27 @@ internal sealed class ResourceVaultService(
     DiscoverService discover,
     MapArchiveInstaller worlds,
     ModpackImporter importer,
+    GameLaunchService launch,
     HttpClient downloadHttp)
 {
     private readonly object _metaLock = new();
-    private string MetaFile => Path.Combine(paths.VaultDir, "vault-meta.json");
+    private string MetaFile => PackIo.At(paths.VaultDir, "vault-meta.json");
 
     public IReadOnlyList<VaultItem> List(string? kindFilter = null)
     {
+        lock (_metaLock) return Enumerate(kindFilter, true);
+    }
+
+    private List<VaultItem> Enumerate(string? kindFilter, bool inspect)
+    {
         EnsureVaultFolders();
-        var meta = LoadMeta();
+        Dictionary<string, VaultMetaEntry> meta;
+        try { meta = LoadMeta(); }
+        catch (Exception e) when (e is InvalidDataException or ArgumentException)
+        {
+            Trace.TraceWarning(e.Message);
+            meta = new(StringComparer.OrdinalIgnoreCase); // Read-only fallback, never overwrite damaged metadata.
+        }
         var kinds = string.IsNullOrWhiteSpace(kindFilter) || kindFilter.Equals("all", StringComparison.OrdinalIgnoreCase)
             ? ResourceVaultClassifier.AllKinds
             : [ResourceVaultClassifier.NormalizeKind(kindFilter)];
@@ -74,7 +50,13 @@ internal sealed class ResourceVaultService(
             foreach (var file in Directory.EnumerateFiles(dir))
             {
                 if (!ResourceVaultClassifier.IsSupportedArchive(file)) continue;
-                list.Add(BuildItem(kind, file, meta));
+                try
+                {
+                    if ((File.GetAttributes(file) & FileAttributes.ReparsePoint) == 0)
+                        list.Add(_cache.BuildItem(kind, file, meta, inspect));
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                { Trace.TraceWarning(ex.Message); }
             }
         }
         return list.OrderByDescending(i => i.AddedUtc).ThenBy(i => i.FileName, StringComparer.OrdinalIgnoreCase).ToList();
@@ -82,7 +64,8 @@ internal sealed class ResourceVaultService(
 
     public VaultSummary Summary()
     {
-        var all = List();
+        List<VaultItem> all;
+        lock (_metaLock) all = Enumerate(null, false);
         var counts = ResourceVaultClassifier.AllKinds.ToDictionary(k => k, _ => 0, StringComparer.OrdinalIgnoreCase);
         long bytes = 0;
         foreach (var item in all)
@@ -106,31 +89,61 @@ internal sealed class ResourceVaultService(
         if (!ResourceVaultClassifier.IsSupportedArchive(sourceFilePath))
             throw new InvalidDataException("资源库仅支持 .jar / .zip / .mrpack 文件。");
 
-        EnsureVaultFolders();
+        using var input = File.OpenRead(sourceFilePath);
         var kind = ResourceVaultClassifier.DetectKind(sourceFilePath, hintKind);
-        var dir = KindDir(kind);
-        var safeName = SanitizeFileName(Path.GetFileName(sourceFilePath));
-        var destPath = ResolveUniqueDestination(dir, safeName, sourceFilePath);
-        if (!Path.GetFullPath(sourceFilePath).Equals(Path.GetFullPath(destPath), StringComparison.OrdinalIgnoreCase)
-            && !File.Exists(destPath))
+        return Store(input, kind, Path.GetFileName(sourceFilePath), new()
         {
-            File.Copy(sourceFilePath, destPath, overwrite: false);
-        }
-
-        var finalName = Path.GetFileName(destPath);
-        UpdateMeta(m =>
-        {
-            m[MetaKey(kind, finalName)] = new VaultMetaEntry
-            {
-                DisplayName = string.IsNullOrWhiteSpace(displayName) ? null : displayName.Trim(),
-                SourceUrl = string.IsNullOrWhiteSpace(sourceUrl) ? null : sourceUrl.Trim(),
-                McVersion = string.IsNullOrWhiteSpace(mcVersion) ? null : mcVersion.Trim(),
-                Loader = string.IsNullOrWhiteSpace(loader) ? null : loader.Trim(),
-                AddedUtc = DateTimeOffset.UtcNow
-            };
-        });
-        return BuildItem(kind, destPath, LoadMeta());
+            DisplayName = Clean(displayName), Loader = Clean(loader), McVersion = Clean(mcVersion),
+            SourceUrl = Uri.TryCreate(sourceUrl, UriKind.Absolute, out var uri) && uri.Scheme == "https"
+                && uri.UserInfo.Length == 0 ? uri.GetLeftPart(UriPartial.Path) : null
+        }, default);
     }
+
+    private static string? Clean(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+
+    private VaultItem Store(FileStream input, string kind, string name, VaultMetaEntry entry, CancellationToken ct)
+    {
+        lock (_metaLock)
+        {
+            EnsureVaultFolders();
+            ct.ThrowIfCancellationRequested();
+            var dest = VaultFiles.ResolveUniqueDestination(KindDir(kind), PackIo.Segment(name), input.Name);
+            var finalName = Path.GetFileName(dest);
+            bool created = !File.Exists(dest);
+            if (created) Copy(input, dest, ct);
+            try
+            {
+                ct.ThrowIfCancellationRequested();
+                var map = LoadMeta();
+                string key = MetaKey(kind, finalName);
+                if (!map.ContainsKey(key) || created)
+                {
+                    map[key] = entry with { AddedUtc = DateTimeOffset.UtcNow };
+                }
+                var result = _cache.BuildItem(kind, dest, map, true);
+                Save(map);
+                return result;
+            }
+            catch
+            {
+                if (created) File.Delete(dest);
+                throw;
+            }
+        }
+    }
+
+    private static void Copy(Stream input, string dest, CancellationToken ct) =>
+        LocalFiles.Replace(dest, output =>
+        {
+            var buffer = new byte[81920];
+            int count;
+            while ((count = input.Read(buffer)) > 0)
+            {
+                ct.ThrowIfCancellationRequested();
+                output.Write(buffer, 0, count);
+            }
+            ct.ThrowIfCancellationRequested();
+        }, overwrite: false);
 
     public async Task<VaultItem> DownloadModrinthToVaultAsync(
         string projectId,
@@ -145,18 +158,17 @@ internal sealed class ResourceVaultService(
             throw new ArgumentException("缺少项目 ID。");
 
         progress?.Report(new TransferProgress("解析 Modrinth 最新文件...", 10));
+        if (!ResourceVaultClassifier.IsValidKind(channel)) throw new InvalidDataException("不支持的资源分类。");
         var normKind = ResourceVaultClassifier.NormalizeKind(channel);
         var queryLoader = normKind == "mod" && !string.IsNullOrWhiteSpace(loader) && !loader.Equals("all", StringComparison.OrdinalIgnoreCase)
             ? loader.ToLowerInvariant()
             : null;
         var resolved = await discover.ResolveLatestDownloadAsync(projectId, mcVersion, queryLoader, ct)
-            ?? await discover.ResolveLatestDownloadAsync(projectId, null, queryLoader, ct)
-            ?? await discover.ResolveLatestDownloadAsync(projectId, null, null, ct)
-            ?? throw new InvalidDataException("未找到可下载的发行文件。");
-
-        EnsureVaultFolders();
-        var dir = KindDir(normKind);
-        var safeName = SanitizeFileName(resolved.FileName);
+            ?? throw new InvalidDataException("没有符合所选版本的文件。");
+        if (resolved.Sha512 == null && resolved.Sha1 == null)
+            throw new InvalidDataException("缺少下载校验值。");
+        var safeName = PackIo.Segment(resolved.FileName);
+        if (!ResourceVaultClassifier.IsSupportedArchive(safeName)) throw new InvalidDataException("不支持的资源文件。");
         var tempFile = Path.Combine(paths.CacheDir, $"vault-{Guid.NewGuid():N}{Path.GetExtension(safeName)}");
         Directory.CreateDirectory(paths.CacheDir);
         try
@@ -169,32 +181,21 @@ internal sealed class ResourceVaultService(
                 limit: 512L << 20,
                 concurrency: 4,
                 (pct, msg) => progress?.Report(new TransferProgress($"正在存入资源库：{safeName}", pct, Detail: msg)),
-                ct);
-
-            var destPath = ResolveUniqueDestination(dir, safeName, tempFile);
-            if (!File.Exists(destPath)) File.Move(tempFile, destPath);
-            else File.Delete(tempFile);
-
-            var finalName = Path.GetFileName(destPath);
-            UpdateMeta(m =>
+                ct, modrinthSha1: resolved.Sha1, modrinthSha512: resolved.Sha512);
+            ct.ThrowIfCancellationRequested();
+            using var input = File.OpenRead(tempFile);
+            if (ResourceVaultClassifier.DetectKind(tempFile, normKind) != normKind)
+                throw new InvalidDataException("资源分类与下载内容不符。");
+            var item = Store(input, normKind, safeName, new()
             {
-                m[MetaKey(normKind, finalName)] = new VaultMetaEntry
-                {
-                    DisplayName = string.IsNullOrWhiteSpace(title) ? null : title.Trim(),
-                    Version = resolved.VersionNumber,
-                    McVersion = string.IsNullOrWhiteSpace(mcVersion) ? null : mcVersion.Trim(),
-                    Loader = queryLoader,
-                    SourceUrl = $"https://modrinth.com/project/{projectId}",
-                    AddedUtc = DateTimeOffset.UtcNow
-                };
-            });
-            progress?.Report(new TransferProgress("已存入个人资源库", 100, Detail: finalName));
-            return BuildItem(normKind, destPath, LoadMeta());
+                DisplayName = Clean(title), Version = resolved.VersionNumber,
+                McVersion = Clean(mcVersion), Loader = queryLoader,
+                SourceUrl = $"https://modrinth.com/project/{Uri.EscapeDataString(projectId)}"
+            }, ct);
+            progress?.Report(new TransferProgress("已存入个人资源库", 100, Detail: item.FileName));
+            return item;
         }
-        finally
-        {
-            if (File.Exists(tempFile)) try { File.Delete(tempFile); } catch { }
-        }
+        finally { File.Delete(tempFile); }
     }
 
     public async Task<VaultDeployReport> InstallToInstanceAsync(
@@ -204,6 +205,7 @@ internal sealed class ResourceVaultService(
     {
         var inst = await instances.GetAsync(instanceId, ct)
             ?? throw new KeyNotFoundException("找不到目标游戏实例。");
+        using var lease = launch.ReserveInstall(inst);
         var installed = new List<string>();
         var errors = new List<string>();
         int skipped = 0;
@@ -213,37 +215,12 @@ internal sealed class ResourceVaultService(
             ct.ThrowIfCancellationRequested();
             try
             {
-                var kind = ResourceVaultClassifier.NormalizeKind(item.Kind);
+                var kind = ResourceVaultClassifier.IsValidKind(item.Kind) ? item.Kind.Trim().ToLowerInvariant()
+                    : throw new InvalidDataException("不支持的资源分类。");
                 var src = ResolveSafeExistingFile(kind, item.FileName);
-                if (kind == "modpack")
-                {
-                    errors.Add($"{item.FileName}：整合包请使用「导入为新实例」功能。");
-                    continue;
-                }
-                if (kind == "map")
-                {
-                    var w = worlds.Install(inst.GameDir, src, null, ct);
-                    installed.Add(w.Name);
-                    continue;
-                }
-
-                var subDir = kind switch
-                {
-                    "mod" => "mods",
-                    "shader" => "shaderpacks",
-                    "datapack" => "datapacks",
-                    _ => "resourcepacks"
-                };
-                var targetDir = Path.Combine(inst.GameDir, subDir);
-                Directory.CreateDirectory(targetDir);
-                var dest = Path.Combine(targetDir, Path.GetFileName(src));
-                if (File.Exists(dest) && FilesMatch(src, dest))
-                {
-                    skipped++;
-                    continue;
-                }
-                File.Copy(src, dest, overwrite: true);
-                installed.Add(Path.GetFileName(src));
+                var name = Deploy(inst.GameDir, src, kind, ct);
+                if (name == null) skipped++;
+                else installed.Add(name);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or FileNotFoundException)
             {
@@ -253,6 +230,32 @@ internal sealed class ResourceVaultService(
         return new VaultDeployReport(installed.Count, skipped, installed, errors);
     }
 
+    // Both entry points must reserve the instance before calling Deploy.
+    internal string? Deploy(string gameDir, string source, string kind, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        using var input = File.OpenRead(source);
+        if (ResourceVaultClassifier.DetectKind(source, kind) != kind)
+            throw new InvalidDataException("文件内容与所选分类不符。");
+        if (kind == "modpack") throw new InvalidDataException("请单独导入整合包。");
+        if (kind == "datapack") throw new InvalidDataException("请选择世界，手动放入 saves/<world>/datapacks。");
+        if (kind == "map")
+        {
+            _ = PackIo.At(gameDir, "saves");
+            return worlds.Install(gameDir, source, null, ct).Name;
+        }
+        string sub = kind switch { "mod" => "mods", "shader" => "shaderpacks", _ => "resourcepacks" };
+        var name = Path.GetFileName(source);
+        var dest = PackIo.At(gameDir, sub + "/" + name);
+        if (File.Exists(dest))
+        {
+            if (VaultFiles.FilesMatch(source, dest)) return null;
+            throw new IOException("同名文件内容不同，未覆盖。");
+        }
+        Copy(input, dest, ct);
+        return name;
+    }
+
     public async Task<ImportResult> ImportModpackFromVaultAsync(
         string fileName,
         string? customName,
@@ -260,18 +263,30 @@ internal sealed class ResourceVaultService(
         CancellationToken ct = default)
     {
         var src = ResolveSafeExistingFile("modpack", fileName);
+        using var input = File.OpenRead(src);
+        if (ResourceVaultClassifier.DetectKind(src) != "modpack") throw new InvalidDataException("整合包格式不符。");
         var options = new ImportOptions { CustomInstanceName = string.IsNullOrWhiteSpace(customName) ? null : customName.Trim() };
         return await importer.ImportAsync(src, options, progress, ct);
     }
 
     public long Delete(string kind, string fileName)
     {
-        var norm = ResourceVaultClassifier.NormalizeKind(kind);
-        var path = ResolveSafeExistingFile(norm, fileName);
-        var size = new FileInfo(path).Length;
-        File.Delete(path);
-        UpdateMeta(m => m.Remove(MetaKey(norm, Path.GetFileName(path))));
-        return size;
+        lock (_metaLock)
+        {
+            var path = ResolveSafeExistingFile(kind, fileName);
+            var size = new FileInfo(path).Length;
+            var map = LoadMeta();
+            map.Remove(MetaKey(kind.Trim(), fileName));
+            var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            if (File.GetAttributes(path).HasFlag(FileAttributes.ReadOnly))
+                throw new IOException("只读文件未移除。");
+            File.Move(path, temp);
+            try { Save(map); }
+            catch { File.Move(temp, path); throw; }
+            File.Delete(temp);
+            _cache.Remove(path);
+            return size;
+        }
     }
 
     public string OpenFolder(string? kind = null)
@@ -281,44 +296,15 @@ internal sealed class ResourceVaultService(
             ? paths.VaultDir
             : KindDir(ResourceVaultClassifier.NormalizeKind(kind));
         Directory.CreateDirectory(dir);
-        Process.Start(new ProcessStartInfo("explorer.exe", $"\"{dir}\"") { UseShellExecute = true });
+        Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"))
+        {
+            UseShellExecute = false, ArgumentList = { dir }
+        });
         return dir;
     }
 
-    private static VaultItem BuildItem(string kind, string filePath, Dictionary<string, VaultMetaEntry> meta)
-    {
-        var fi = new FileInfo(filePath);
-        meta.TryGetValue(MetaKey(kind, fi.Name), out var m);
-        string display = m?.DisplayName ?? Path.GetFileNameWithoutExtension(fi.Name);
-        string? loader = m?.Loader;
-        string? version = m?.Version;
-        bool hasZh = false;
-
-        if (kind == "mod")
-        {
-            var inspected = ModJarInspector.Inspect(filePath, enabled: true);
-            if (!string.IsNullOrWhiteSpace(inspected.DisplayName) && string.IsNullOrWhiteSpace(m?.DisplayName))
-                display = inspected.DisplayName;
-            loader ??= inspected.Loader;
-            version ??= inspected.Version;
-            hasZh = inspected.HasChineseLang;
-        }
-
-        return new VaultItem
-        {
-            Kind = kind,
-            FileName = fi.Name,
-            FilePath = fi.FullName,
-            SizeBytes = fi.Length,
-            AddedUtc = m?.AddedUtc is { Year: > 2000 } dt ? dt : fi.LastWriteTimeUtc,
-            DisplayName = display,
-            Loader = loader,
-            Version = version,
-            McVersion = m?.McVersion,
-            SourceUrl = m?.SourceUrl,
-            HasChineseLang = hasZh
-        };
-    }
+    private readonly VaultInspectionCache _cache = new();
+    internal int Inspections => _cache.Count;
 
     private void EnsureVaultFolders()
     {
@@ -327,84 +313,29 @@ internal sealed class ResourceVaultService(
             Directory.CreateDirectory(KindDir(k));
     }
 
-    private string KindDir(string kind) => Path.Combine(paths.VaultDir, ResourceVaultClassifier.FolderName(kind));
+    private string KindDir(string kind) => PackIo.At(paths.VaultDir, ResourceVaultClassifier.FolderName(kind));
 
     private string ResolveSafeExistingFile(string kind, string fileName)
     {
-        var safe = SanitizeFileName(fileName);
-        var root = Path.GetFullPath(KindDir(kind));
-        var full = Path.GetFullPath(Path.Combine(root, safe));
-        if (!full.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("非法的文件路径。");
-        if (!File.Exists(full))
-            throw new FileNotFoundException("资源库中找不到指定文件。", safe);
-        return full;
+        if (!ResourceVaultClassifier.IsValidKind(kind) || !ResourceVaultClassifier.IsSupportedArchive(fileName))
+            throw new InvalidDataException("无效的资源分类或扩展名。");
+        var path = PackIo.At(KindDir(kind), PackIo.Segment(fileName));
+        if (!File.Exists(path)) throw new FileNotFoundException("找不到资源。", fileName);
+        return path;
     }
 
-    private static string SanitizeFileName(string raw)
-    {
-        var name = Path.GetFileName(raw ?? "").Trim();
-        if (string.IsNullOrWhiteSpace(name) || name is "." or "..")
-            throw new InvalidDataException("文件名无效。");
-        foreach (var ch in Path.GetInvalidFileNameChars())
-            name = name.Replace(ch, '_');
-        return name;
-    }
-
-    private static string ResolveUniqueDestination(string dir, string fileName, string candidateFile)
-    {
-        var dest = Path.Combine(dir, fileName);
-        if (!File.Exists(dest) || FilesMatch(dest, candidateFile)) return dest;
-
-        var stem = Path.GetFileNameWithoutExtension(fileName);
-        var ext = Path.GetExtension(fileName);
-        for (int i = 2; i < 1000; i++)
-        {
-            var next = Path.Combine(dir, $"{stem}-{i}{ext}");
-            if (!File.Exists(next) || FilesMatch(next, candidateFile)) return next;
-        }
-        return Path.Combine(dir, $"{stem}-{Guid.NewGuid():N}{ext}");
-    }
-
-    private static bool FilesMatch(string a, string b)
-    {
-        var fa = new FileInfo(a);
-        var fb = new FileInfo(b);
-        if (fa.Length != fb.Length) return false;
-        using var sa = File.OpenRead(a);
-        using var sb = File.OpenRead(b);
-        return SHA256.HashData(sa).SequenceEqual(SHA256.HashData(sb));
-    }
-
-    private static string MetaKey(string kind, string fileName) => $"{kind}/{fileName}";
+    internal static string MetaKey(string kind, string fileName) => $"{kind}/{fileName}";
 
     private Dictionary<string, VaultMetaEntry> LoadMeta()
     {
         lock (_metaLock)
         {
             if (!File.Exists(MetaFile)) return new(StringComparer.OrdinalIgnoreCase);
-            try
-            {
-                var parsed = EraJson.Read<Dictionary<string, VaultMetaEntry>>(File.ReadAllText(MetaFile));
-                return new Dictionary<string, VaultMetaEntry>(parsed, StringComparer.OrdinalIgnoreCase);
-            }
-            catch
-            {
-                return new(StringComparer.OrdinalIgnoreCase);
-            }
+            var parsed = EraJson.Read<Dictionary<string, VaultMetaEntry>>(LocalFiles.Read(MetaFile, 16 << 20));
+            return new Dictionary<string, VaultMetaEntry>(parsed, StringComparer.OrdinalIgnoreCase);
         }
     }
 
-    private void UpdateMeta(Action<Dictionary<string, VaultMetaEntry>> mutate)
-    {
-        lock (_metaLock)
-        {
-            var map = LoadMeta();
-            mutate(map);
-            Directory.CreateDirectory(paths.VaultDir);
-            var tmp = MetaFile + ".tmp";
-            File.WriteAllText(tmp, JsonSerializer.Serialize(map, EraJson.File));
-            File.Move(tmp, MetaFile, overwrite: true);
-        }
-    }
+    private void Save(Dictionary<string, VaultMetaEntry> map) =>
+        LocalFiles.Write(MetaFile, JsonSerializer.Serialize(map, EraJson.File));
 }

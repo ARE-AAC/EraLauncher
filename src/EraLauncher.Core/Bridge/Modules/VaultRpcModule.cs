@@ -26,14 +26,20 @@ internal sealed class VaultRpcModule : RpcModule
             }
 
             string[] picked;
-            const string filter = "Minecraft 资源 (*.jar;*.zip;*.mrpack)|*.jar;*.zip;*.mrpack|所有文件 (*.*)|*.*";
+            var (title, files, all) = Services.UiLanguage switch
+            {
+                "en-US" => ("Choose files for your Vault", "Minecraft resources", "All files"),
+                "zh-TW" => ("選擇要存入個人資源庫的檔案", "Minecraft 資源", "所有檔案"),
+                _ => ("选择要存入个人资源库的文件", "Minecraft 资源", "所有文件")
+            };
+            string filter = $"{files} (*.jar;*.zip;*.mrpack)|*.jar;*.zip;*.mrpack|{all} (*.*)|*.*";
             if (Services.Dialogs.PickFilesAsync != null)
             {
-                picked = await Services.Dialogs.PickFilesAsync("选择要存入个人资源库的文件", filter);
+                picked = await Services.Dialogs.PickFilesAsync(title, filter);
             }
             else if (Services.Dialogs.PickFileAsync != null)
             {
-                var single = await Services.Dialogs.PickFileAsync("选择要存入个人资源库的文件", filter);
+                var single = await Services.Dialogs.PickFileAsync(title, filter);
                 picked = string.IsNullOrWhiteSpace(single) ? [] : [single];
             }
             else

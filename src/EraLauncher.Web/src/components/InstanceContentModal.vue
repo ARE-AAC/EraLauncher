@@ -16,13 +16,12 @@ const props = defineProps<{ instance: EraInstance }>()
 const emit = defineEmits<{ close: [] }>()
 const store = useAppStore()
 
-const tabs: { kind: ContentKind; label: string }[] = [
-  { kind: 'mod', label: 'Mod 模组' },
-  { kind: 'shader', label: '光影包' },
-  { kind: 'resourcepack', label: '资源包' },
-  { kind: 'world', label: '世界存档' }
-]
-
+const tabs = computed<{ kind: ContentKind; label: string }[]>(() => [
+  { kind: 'mod', label: t('vault.kindMod') },
+  { kind: 'shader', label: t('vault.kindShader') },
+  { kind: 'resourcepack', label: t('vault.kindResourcePack') },
+  { kind: 'world', label: t('audit.world') }
+])
 const activeKind = ref<ContentKind>('mod')
 const query = ref('')
 const items = ref<InstanceContentItem[]>([])
@@ -49,20 +48,27 @@ const filtered = computed(() => {
 
 const totalBytes = computed(() => items.value.reduce((acc, i) => acc + i.sizeBytes, 0))
 
+let revision = 0
 async function load() {
+  const ticket = ++revision
   loading.value = true
   error.value = ''
   confirmDeleteName.value = ''
   try {
-    items.value = await instancesApi.contentList({ instanceId: props.instance.id, kind: activeKind.value })
+    const next = await instancesApi.contentList({ instanceId: props.instance.id, kind: activeKind.value })
+    if (ticket === revision) items.value = next
   } catch (e) {
-    error.value = errorMessage(e) || '读取失败'
+    if (ticket === revision) error.value = errorMessage(e) || t('audit.loadError')
   } finally {
-    loading.value = false
+    if (ticket === revision) loading.value = false
   }
 }
 
-watch(activeKind, () => {
+let tab = 0
+watch([activeKind, () => props.instance.id], () => {
+  ++tab
+  items.value = []
+  showVaultAdd.value = false
   query.value = ''
   vaultSelected.value = []
   closeModDetail()
@@ -70,18 +76,21 @@ watch(activeKind, () => {
 })
 
 async function applyVaultSelection() {
-  if (vaultSelected.value.length === 0 || addingFromVault.value) return
+  if (vaultSelected.value.length === 0 || addingFromVault.value || busyName.value) return
+  const expected = tab
   addingFromVault.value = true
   error.value = ''
   try {
-    const report = await vaultApi.installToInstance({ instanceId: props.instance.id, items: vaultSelected.value })
+    const report = await vaultApi.installToInstance({ instanceId: props.instance.id, items: vaultSelected.value.slice() })
+    if (expected !== tab) { await store.reloadInstances(); return }
     vaultSelected.value = []
     showVaultAdd.value = false
     await Promise.all([load(), store.reloadInstances()])
+    if (expected !== tab) return
     if (report.errors.length > 0) error.value = report.errors[0]
-    else store.showNotice(`已从资源库装入 ${report.installedCount} 项资源`, 'success')
+    else store.showNotice(t('audit.deploy', { count: report.installedCount, skipped: report.skippedCount }), 'success')
   } catch (e) {
-    error.value = errorMessage(e) || '从资源库添加失败'
+    if (expected === tab) error.value = errorMessage(e) || t('audit.installError')
   } finally {
     addingFromVault.value = false
   }
@@ -108,7 +117,7 @@ async function openModDetail(item: InstanceContentItem) {
     modDetail.value = res
   } catch (e) {
     if (ticket !== detailTicket) return
-    detailError.value = errorMessage(e) || '读取 Mod 详情失败'
+    detailError.value = errorMessage(e) || t('audit.modRead')
   } finally {
     if (ticket === detailTicket) detailLoading.value = false
   }
@@ -119,7 +128,9 @@ async function toggleSelectedMod() {
   if (!cur) return
   const targetItem = items.value.find((i) => i.name === cur.fileName)
   if (!targetItem) return
+  const expected = tab
   await toggleMod(targetItem)
+  if (expected !== tab) return
   const nextName = cur.enabled ? `${cur.fileName}.disabled` : cur.fileName.replace(/\.disabled$/i, '')
   const nextItem = items.value.find((i) => i.name === nextName)
   if (nextItem) await openModDetail(nextItem)
@@ -130,6 +141,8 @@ onMounted(() => {
 })
 
 async function toggleMod(item: InstanceContentItem) {
+  if (busyName.value || addingFromVault.value) return
+  const expected = tab
   busyName.value = item.name
   error.value = ''
   try {
@@ -139,16 +152,20 @@ async function toggleMod(item: InstanceContentItem) {
       name: item.name,
       enabled: !item.enabled
     })
-    store.showNotice(`${next.enabled ? '已启用' : '已禁用'} ${next.name}`, 'info')
+    if (expected !== tab) return
+    store.showNotice(`${next.enabled ? t('audit.on') : t('audit.off')} ${next.name}`, 'info')
     await Promise.all([load(), store.reloadInstances()])
   } catch (e) {
-    error.value = errorMessage(e) || '切换失败'
+    if (expected !== tab) return
+    error.value = errorMessage(e) || t('audit.toggleFail')
   } finally {
     busyName.value = ''
   }
 }
 
 async function deleteItem(item: InstanceContentItem) {
+  if (busyName.value || addingFromVault.value) return
+  const expected = tab
   busyName.value = item.name
   error.value = ''
   try {
@@ -157,11 +174,13 @@ async function deleteItem(item: InstanceContentItem) {
       kind: item.kind,
       name: item.name
     })
+    if (expected !== tab) return
     confirmDeleteName.value = ''
-    store.showNotice(`已卸载 ${item.name}，释放 ${bytes(res.freedBytes)}`, 'success')
+    store.showNotice(t('audit.removed', { name: item.name, size: bytes(res.freedBytes) }), 'success')
     await Promise.all([load(), store.reloadInstances()])
   } catch (e) {
-    error.value = errorMessage(e) || '删除失败'
+    if (expected !== tab) return
+    error.value = errorMessage(e) || t('audit.removeFail')
   } finally {
     busyName.value = ''
   }
@@ -178,24 +197,24 @@ async function openInstanceFolder() {
 <template>
   <Teleport to="body">
     <div class="fixed inset-0 z-[92] bg-black/40 backdrop-blur-sm flex items-center justify-center p-6" @click.self="emit('close')">
-      <section role="dialog" aria-modal="true" aria-label="实例内容管理与卸载" class="popover-panel w-[760px] h-[80vh] flex flex-col p-6 gap-4 text-xs" style="color:var(--text-primary)">
+      <section role="dialog" aria-modal="true" :aria-label="t('audit.content')" class="popover-panel w-[760px] h-[80vh] flex flex-col p-6 gap-4 text-xs" style="color:var(--text-primary)">
         <div class="flex items-center gap-3">
           <div class="w-10 h-10 rounded-2xl flex items-center justify-center shrink-0" style="background:var(--bg-active); color:var(--accent)">
             <Package class="w-5 h-5" />
           </div>
           <div class="flex-1 min-w-0">
-            <h3 class="text-base font-bold truncate">{{ instance.name }} · 内容管理与单项卸载</h3>
+            <h3 class="text-base font-bold truncate">{{ instance.name }} · {{ t('audit.content') }}</h3>
             <p class="mt-0.5 text-[11px]" style="color:var(--text-muted)">
-              当前分类 {{ items.length }} 项 · 合计 {{ bytes(totalBytes) }}
+              {{ t('audit.stats', { count: items.length, size: bytes(totalBytes) }) }}
             </p>
           </div>
-          <button class="btn-primary px-3 py-1.5 text-[11px] flex items-center gap-1" @click="showVaultAdd = !showVaultAdd; vaultSelected = []">
+          <button class="btn-primary px-3 py-1.5 text-[11px] flex items-center gap-1" :disabled="addingFromVault" @click="showVaultAdd = !showVaultAdd; vaultSelected = []">
             <Archive class="w-3.5 h-3.5" /> {{ t('vault.addFromVault') }}
           </button>
           <button class="btn-secondary px-3 py-1.5 text-[11px] flex items-center gap-1" @click="openInstanceFolder">
-            <FolderOpen class="w-3.5 h-3.5" /> 打开目录
+            <FolderOpen class="w-3.5 h-3.5" /> {{ t('audit.folder') }}
           </button>
-          <button class="btn-ghost p-2" aria-label="关闭" @click="emit('close')"><X class="w-4 h-4" /></button>
+          <button class="btn-ghost p-2" :aria-label="t('topbar.close')" @click="emit('close')"><X class="w-4 h-4" /></button>
         </div>
 
         <div class="flex items-center justify-between gap-3 flex-wrap">
@@ -218,9 +237,9 @@ async function openInstanceFolder() {
           <div class="flex items-center gap-2 flex-1 min-w-[200px] max-w-[280px]">
             <div class="relative flex-1">
               <Search class="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2" style="color:var(--text-muted)" />
-              <input v-model="query" placeholder="筛选文件名..." class="field-control w-full pl-8 pr-3 h-9 text-xs" />
+              <input v-model="query" :placeholder="t('audit.filter')" class="field-control w-full pl-8 pr-3 h-9 text-xs" />
             </div>
-            <button class="btn-secondary p-2" :disabled="loading" title="刷新" @click="load">
+            <button class="btn-secondary p-2" :disabled="loading" :title="t('common.refresh')" @click="load">
               <RefreshCw class="w-3.5 h-3.5" :class="loading ? 'animate-spin' : ''" />
             </button>
           </div>
@@ -228,12 +247,12 @@ async function openInstanceFolder() {
 
         <p v-if="error" role="alert" class="text-rose-500">{{ error }}</p>
 
-        <div v-if="showVaultAdd" class="space-y-2">
+        <div v-if="showVaultAdd" :inert="addingFromVault" class="space-y-2">
           <VaultPickerSection v-model="vaultSelected" :fixed-kind="vaultKindForTab" compact />
           <div class="flex justify-end gap-2">
-            <button class="btn-secondary px-3 py-1.5 text-[11px]" @click="showVaultAdd = false; vaultSelected = []">取消</button>
+            <button class="btn-secondary px-3 py-1.5 text-[11px]" @click="showVaultAdd = false; vaultSelected = []">{{ t('common.cancel') }}</button>
             <button class="btn-primary px-3.5 py-1.5 text-[11px]" :disabled="vaultSelected.length === 0 || addingFromVault" @click="applyVaultSelection">
-              {{ addingFromVault ? '正在装入...' : t('vault.deploySelected', { count: vaultSelected.length }) }}
+              {{ addingFromVault ? t('audit.working') : t('vault.deploySelected', { count: vaultSelected.length }) }}
             </button>
           </div>
         </div>
@@ -250,9 +269,9 @@ async function openInstanceFolder() {
         />
 
         <div v-else class="flex-1 overflow-y-auto space-y-2 pr-1">
-          <div v-if="loading" class="p-10 text-center" style="color:var(--text-muted)">正在扫描实例目录...</div>
+          <div v-if="loading" class="p-10 text-center" style="color:var(--text-muted)">{{ t('audit.scanning') }}</div>
           <div v-else-if="filtered.length === 0" class="p-10 text-center rounded-2xl" style="background:var(--bg-subtle); color:var(--text-muted)">
-            {{ query ? '没有匹配的项目' : '该分类下暂无已安装文件' }}
+            {{ query ? t('audit.none') : t('audit.empty') }}
           </div>
           <div
             v-for="item in filtered"
@@ -267,9 +286,9 @@ async function openInstanceFolder() {
               <div class="text-[11px] mt-0.5 flex items-center gap-2" style="color:var(--text-muted)">
                 <span>{{ bytes(item.sizeBytes) }}</span>
                 <span v-if="item.kind === 'mod'" class="tag-badge text-[10px]" :style="item.enabled ? { color:'var(--accent)', background:'var(--bg-active)' } : {}">
-                  {{ item.enabled ? '已启用' : '已禁用' }}
+                  {{ item.enabled ? t('audit.on') : t('audit.off') }}
                 </span>
-                <span v-else-if="item.isDirectory" class="tag-badge text-[10px]">目录</span>
+                <span v-else-if="item.isDirectory" class="tag-badge text-[10px]">{{ t('audit.dir') }}</span>
               </div>
             </div>
 
@@ -277,11 +296,11 @@ async function openInstanceFolder() {
               <button
                 v-if="item.kind === 'mod'"
                 class="btn-secondary px-2.5 py-1.5 text-[11px] flex items-center gap-1"
-                title="查看 Mod 详情"
+                :title="t('audit.detail')"
                 @click="openModDetail(item)"
               >
                 <Info class="w-3 h-3" />
-                <span>详情</span>
+                <span>{{ t('audit.detail') }}</span>
               </button>
               <button
                 v-if="item.kind === 'mod'"
@@ -290,7 +309,7 @@ async function openInstanceFolder() {
                 @click="toggleMod(item)"
               >
                 <Power class="w-3 h-3" />
-                <span>{{ item.enabled ? '禁用' : '启用' }}</span>
+                <span>{{ item.enabled ? t('audit.disable') : t('audit.enable') }}</span>
               </button>
 
               <template v-if="confirmDeleteName === item.name">
@@ -299,15 +318,15 @@ async function openInstanceFolder() {
                   :disabled="busyName === item.name"
                   @click="deleteItem(item)"
                 >
-                  {{ busyName === item.name ? '删除中...' : item.kind === 'world' ? '确认删档' : '确认卸载' }}
+                  {{ busyName === item.name ? t('audit.deleting') : item.kind === 'world' ? t('audit.delSave') : t('audit.confirm') }}
                 </button>
-                <button class="btn-ghost px-2 py-1.5 text-[11px]" @click="confirmDeleteName = ''">取消</button>
+                <button class="btn-ghost px-2 py-1.5 text-[11px]" @click="confirmDeleteName = ''">{{ t('common.cancel') }}</button>
               </template>
               <button
                 v-else
                 class="btn-ghost p-1.5 text-rose-500"
                 :disabled="busyName === item.name"
-                title="卸载删除"
+                :title="t('audit.delete')"
                 @click="confirmDeleteName = item.name"
               >
                 <Trash2 class="w-3.5 h-3.5" />

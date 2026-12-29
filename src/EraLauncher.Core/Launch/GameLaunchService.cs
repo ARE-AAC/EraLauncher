@@ -36,6 +36,32 @@ public sealed class GameLaunchService
         CancellationToken ct = default)
         => LoaderInstallation.InstallAsync(_downloadHttp, instance, progress, ct);
 
+    // A deployment owns the same ID and canonical directory as LaunchAsync, never the lock during IO.
+    internal IDisposable ReserveInstall(EraInstance instance)
+    {
+        var directory = Path.TrimEndingDirectorySeparator(Path.GetFullPath(instance.GameDir));
+        lock (_procLock)
+        {
+            if (_starting.Contains(instance.Id) || _runningProcesses.ContainsKey(instance.Id) || !_occupied.Add(directory))
+                throw new InvalidOperationException("实例正在运行、启动或写入，请稍后重试。");
+            _starting.Add(instance.Id);
+        }
+        return new Reservation(() =>
+        {
+            lock (_procLock)
+            {
+                _starting.Remove(instance.Id);
+                _occupied.Remove(directory);
+            }
+        });
+    }
+
+    private sealed class Reservation(Action release) : IDisposable
+    {
+        private Action? _release = release;
+        public void Dispose() => Interlocked.Exchange(ref _release, null)?.Invoke();
+    }
+
     internal void WhileStopped(Action write)
     {
         lock (_procLock)

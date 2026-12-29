@@ -291,5 +291,5 @@ onBeforeUnmount(() => { visible = false; ++ticket })
     :disabled="loading"
     @change="goToPage"
   />
-  <ResourceDetailModal ref="detail" :mc-version="mcVersion" />
+  <ResourceDetailModal ref="detail" :mc-version="mcVersion" :loader="loader" />
 </template>

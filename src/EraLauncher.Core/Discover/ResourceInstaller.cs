@@ -20,13 +20,12 @@ internal sealed class ResourceInstaller(ModrinthSearchClient search)
         {
             "shader" => "shaderpacks",
             "resourcepack" => "resourcepacks",
-            "datapack" or "world" => Directory.Exists(Path.Combine(instance.GameDir, "moonlight-global-datapacks"))
-                ? "moonlight-global-datapacks"
-                : "datapacks",
-            _ => "mods"
+            "datapack" or "world" => throw new InvalidOperationException("请先存入资源库，再放入 saves/<world>/datapacks。"),
+            "mod" => "mods",
+            _ => throw new InvalidDataException("不支持的实例资源类别。")
         };
 
-        var targetDir = Path.Combine(instance.GameDir, targetSubDir);
+        var targetDir = PackUpdates.PackIo.At(instance.GameDir, targetSubDir);
         Directory.CreateDirectory(targetDir);
 
         var loaderFilter = ch == "mod" && instance.LoaderType != ModLoaderType.Vanilla

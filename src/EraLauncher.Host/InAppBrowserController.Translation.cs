@@ -90,7 +90,13 @@ internal sealed partial class InAppBrowserController
             try
             {
                 var token = _translation.Token;
-                var result = await _services.TranslateWebBatchAsync(_translateTarget, texts, token);
+                string[] result;
+                try { result = await _services.TranslateWebBatchAsync(_translateTarget, texts, token); }
+                catch (Exception ex) when (!token.IsCancellationRequested)
+                {
+                    Debug.WriteLine(ex.GetType().Name);
+                    result = texts;
+                }
                 if (token.IsCancellationRequested || session != _session || _disposed || result.Length != texts.Length) return;
                 var payload = JsonSerializer.Serialize(result);
                 // Release before JS queues the next batch; no await between validation and enqueue.
@@ -104,5 +110,34 @@ internal sealed partial class InAppBrowserController
             // Web messages come from untrusted remote documents, never dispatch them as launcher RPC.
             Debug.WriteLine(ex.GetType().Name);
         }
+    }
+
+    private string Say(string cn, string tw, string en) =>
+        _services.UiLanguage switch { "zh-TW" => tw, "en-US" => en, _ => cn };
+
+    internal void SetLanguage(string lang)
+    {
+        _backBtn.ToolTip = Say("后退", "上一頁", "Back");
+        _fwdBtn.ToolTip = Say("前进", "下一頁", "Forward");
+        _reloadBtn.ToolTip = Say("刷新", "重新整理", "Reload");
+        _translateBtn.ToolTip = Say("切换翻译语言", "切換翻譯語言", "Switch translation language");
+        _modeBtn.ToolTip = Say("切换显示方式", "切換顯示方式", "Change translation mode");
+        _downloadsBtn.ToolTip = Say("网页下载管理", "網頁下載管理", "Manage downloads");
+        _externalBtn.ToolTip = _externalBtn.Content = Say("外部打开", "外部開啟", "Open externally");
+        _closeBtn.Content = Say("关闭网页", "關閉網頁", "Close");
+        _closeBtn.ToolTip = Say("关闭网页并取消下载", "關閉網頁並取消下載", "Close page and cancel downloads");
+        UpdateTranslateLabels();
+        _downloads.SetLanguage(lang);
+    }
+
+    private void EmitState()
+    {
+        _emit("browser.state", new
+        {
+            open = _isOpen,
+            visible = _panel.Visibility == Visibility.Visible,
+            url = _currentUrl,
+            title = _currentTitle
+        });
     }
 }

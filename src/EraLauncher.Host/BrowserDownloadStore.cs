@@ -18,24 +18,16 @@ internal sealed class BrowserDownloadEntry
     public string State { get; set; } = "in_progress"; // in_progress | completed | interrupted | cancelled
     public DateTimeOffset StartedUtc { get; init; } = DateTimeOffset.UtcNow;
     public string? StatusNote { get; set; }
+    internal bool Busy { get; set; }
     public bool NoteIsError { get; set; }
     internal CoreWebView2DownloadOperation? Operation { get; set; }
 }
 
 internal static class BrowserDownloadStore
 {
-    private sealed record PersistedDownload(
-        string FileName, string FilePath, string SourceUrl,
-        long ReceivedBytes, long? TotalBytes, string State, DateTimeOffset StartedUtc);
-
     internal static List<BrowserDownloadEntry> Load(AppPaths paths)
     {
-        var path = HistoryPath(paths);
-        if (!File.Exists(path)) return [];
-        try
-        {
-            var saved = JsonSerializer.Deserialize<List<PersistedDownload>>(File.ReadAllText(path), EraJson.Web) ?? [];
-            return saved.Take(40).Select(p => new BrowserDownloadEntry
+        return BrowserDownloads.Load(HistoryPath(paths), ResolveSystemDownloadsDir()).Select(p => new BrowserDownloadEntry
             {
                 FileName = p.FileName,
                 FilePath = p.FilePath,
@@ -45,56 +37,47 @@ internal static class BrowserDownloadStore
                 State = p.State == "in_progress" ? "interrupted" : p.State,
                 StartedUtc = p.StartedUtc
             }).ToList();
-        }
-        catch
-        {
-            return [];
-        }
     }
 
     internal static void Save(AppPaths paths, IEnumerable<BrowserDownloadEntry> items)
     {
         try
         {
-            var payload = items.Where(i => i.State != "in_progress").Take(40)
-                .Select(i => new PersistedDownload(i.FileName, i.FilePath, i.SourceUrl, i.ReceivedBytes, i.TotalBytes, i.State, i.StartedUtc))
-                .ToList();
-            Directory.CreateDirectory(paths.CacheDir);
-            var file = HistoryPath(paths);
-            var tmp = file + ".tmp";
-            File.WriteAllText(tmp, JsonSerializer.Serialize(payload, EraJson.File));
-            File.Move(tmp, file, overwrite: true);
+            BrowserDownloads.Save(HistoryPath(paths), items.Select(i => new DownloadRecord(
+                i.FileName, i.FilePath, i.SourceUrl, i.ReceivedBytes, i.TotalBytes, i.State, i.StartedUtc)));
         }
-        catch { }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Trace.TraceWarning(e.Message); }
     }
 
-    internal static string ResolveDestination(string suggestedName)
+    internal static string ResolveDestination(string suggestedName, IEnumerable<string> active)
     {
         var dir = ResolveSystemDownloadsDir();
         Directory.CreateDirectory(dir);
-        var clean = Path.GetFileName(suggestedName);
-        if (string.IsNullOrWhiteSpace(clean)) clean = "download.bin";
-        foreach (var c in Path.GetInvalidFileNameChars()) clean = clean.Replace(c, '_');
-        var dest = Path.Combine(dir, clean);
-        if (!File.Exists(dest)) return dest;
-        var stem = Path.GetFileNameWithoutExtension(clean);
-        var ext = Path.GetExtension(clean);
-        for (int i = 1; i < 1000; i++)
-        {
-            var next = Path.Combine(dir, $"{stem} ({i}){ext}");
-            if (!File.Exists(next)) return next;
-        }
-        return Path.Combine(dir, $"{stem}-{Guid.NewGuid():N}{ext}");
+        return BrowserDownloads.Destination(dir, suggestedName, active);
+    }
+
+    internal static bool CanOpen(string path) => BrowserDownloads.CanOpen(ResolveSystemDownloadsDir(), path);
+
+    internal static void CheckFile(BrowserDownloadEntry entry)
+    {
+        if (!BrowserDownloads.IsLocal(ResolveSystemDownloadsDir(), entry.FilePath)
+            || !File.Exists(entry.FilePath) || new FileInfo(entry.FilePath).Length != entry.ReceivedBytes)
+            throw new IOException("Download missing or changed.");
     }
 
     internal static void OpenInExplorer(string path)
     {
-        try { Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") { UseShellExecute = true }); } catch { }
+        var dir = ResolveSystemDownloadsDir();
+        if (!BrowserDownloads.IsLocal(dir, path)) return;
+        Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"))
+        {
+            UseShellExecute = false, ArgumentList = { dir }
+        });
     }
 
     internal static void OpenFile(string path)
     {
-        try { Process.Start(new ProcessStartInfo(path) { UseShellExecute = true }); } catch { }
+        if (CanOpen(path)) Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
     }
 
     internal static long SafeFileSize(string path)
@@ -107,7 +90,7 @@ internal static class BrowserDownloadStore
         var label = en ? "Downloading" : tw ? "下載中" : "下载中";
         if (total is > 0)
         {
-            int pct = (int)Math.Clamp(received * 100 / total.Value, 0, 100);
+            int pct = (int)Math.Clamp(received * 100.0 / total.Value, 0, 100);
             return $"{label} {pct}% · {FormatBytes(received)} / {FormatBytes(total.Value)}";
         }
         return $"{label} · {FormatBytes(received)}";

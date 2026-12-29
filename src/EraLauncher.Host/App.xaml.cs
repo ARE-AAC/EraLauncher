@@ -48,14 +48,14 @@ public partial class App : Application
             {
                 if (MainWindow is EraLauncher.Host.MainWindow main && !main.IsClosed)
                     main.RestoreFromTray();
-                else if (MainWindow is null || (MainWindow is EraLauncher.Host.MainWindow closedMain && closedMain.IsClosed))
-                    Shutdown(0);
             });
         }, null, Timeout.Infinite, false);
 
         DispatcherUnhandledException += (_, args) =>
         {
-            MessageBox.Show($"发生未预期错误：{args.Exception.Message}", "浮星启动器", MessageBoxButton.OK, MessageBoxImage.Error);
+            var message = MainWindow is MainWindow main
+                ? main.Say("发生未预期错误", "發生未預期錯誤", "Unexpected error") : "Unexpected error";
+            MessageBox.Show($"{message}: {args.Exception.Message}", "StarEra Launcher", MessageBoxButton.OK, MessageBoxImage.Error);
             args.Handled = true;
         };
 
@@ -70,7 +70,6 @@ public partial class App : Application
         try { _singleInstanceMutex?.Dispose(); } catch { }
         _singleInstanceMutex = null;
         base.OnExit(e);
-        // Guarantee no stray WebView2/COM helper window or thread can keep a zombie process holding the mutex.
-        Environment.Exit(e.ApplicationExitCode);
+
     }
 }

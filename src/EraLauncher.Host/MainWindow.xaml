@@ -55,16 +55,16 @@
             <Border x:Name="BrowserToolbar" Grid.Row="0" Padding="10,6" BorderThickness="0,1,0,1" Background="#121622" BorderBrush="#2C344A">
                 <DockPanel LastChildFill="True">
                     <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" Margin="0,0,8,0">
-                        <Button x:Name="BrowserBackBtn" Style="{StaticResource BrowserToolBtn}" Content="←" Width="30" Margin="0,0,4,0" ToolTip="后退" />
-                        <Button x:Name="BrowserFwdBtn" Style="{StaticResource BrowserToolBtn}" Content="→" Width="30" Margin="0,0,4,0" ToolTip="前进" />
-                        <Button x:Name="BrowserReloadBtn" Style="{StaticResource BrowserToolBtn}" Content="↻" Width="30" ToolTip="刷新" />
+                        <Button x:Name="BrowserBackBtn" Style="{StaticResource BrowserToolBtn}" Content="←" Width="30" Margin="0,0,4,0" />
+                        <Button x:Name="BrowserFwdBtn" Style="{StaticResource BrowserToolBtn}" Content="→" Width="30" Margin="0,0,4,0" />
+                        <Button x:Name="BrowserReloadBtn" Style="{StaticResource BrowserToolBtn}" Content="↻" Width="30" />
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" Margin="8,0,0,0">
-                        <Button x:Name="BrowserTranslateBtn" Style="{StaticResource BrowserToolBtn}" Content="自动翻译: 关" Padding="10,0" Margin="0,0,6,0" ToolTip="切换网页自动翻译语言" />
-                        <Button x:Name="BrowserModeBtn" Style="{StaticResource BrowserToolBtn}" Content="双语" Padding="8,0" Margin="0,0,6,0" ToolTip="切换双语对照 / 原地替换" Visibility="Collapsed" />
-                        <Button x:Name="BrowserDownloadsBtn" Style="{StaticResource BrowserToolBtn}" Content="下载" Padding="10,0" Margin="0,0,6,0" ToolTip="网页下载管理" />
-                        <Button x:Name="BrowserExternalBtn" Style="{StaticResource BrowserToolBtn}" Content="外部打开" Padding="10,0" Margin="0,0,6,0" ToolTip="使用系统浏览器打开当前网页" />
-                        <Button x:Name="BrowserCloseBtn" Style="{StaticResource BrowserToolBtn}" Content="关闭网页" Padding="10,0" ToolTip="关闭内置网页" />
+                        <Button x:Name="BrowserTranslateBtn" Style="{StaticResource BrowserToolBtn}" Padding="10,0" Margin="0,0,6,0" />
+                        <Button x:Name="BrowserModeBtn" Style="{StaticResource BrowserToolBtn}" Padding="8,0" Margin="0,0,6,0" Visibility="Collapsed" />
+                        <Button x:Name="BrowserDownloadsBtn" Style="{StaticResource BrowserToolBtn}" Padding="10,0" Margin="0,0,6,0" />
+                        <Button x:Name="BrowserExternalBtn" Style="{StaticResource BrowserToolBtn}" Padding="10,0" Margin="0,0,6,0" />
+                        <Button x:Name="BrowserCloseBtn" Style="{StaticResource BrowserToolBtn}" Padding="10,0" />
                     </StackPanel>
                     <TextBox x:Name="BrowserUrlBox" Height="28" Padding="8,4" VerticalContentAlignment="Center" BorderThickness="1" FontFamily="Consolas" FontSize="12" />
                 </DockPanel>
@@ -84,10 +84,10 @@
                         <Border x:Name="BrowserDownloadsHeader" Grid.Row="0" Padding="12,0" BorderThickness="0,0,0,1" BorderBrush="#2C344A">
                             <DockPanel VerticalAlignment="Center">
                                 <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
-                                    <Button x:Name="BrowserDownloadsClearBtn" Style="{StaticResource BrowserToolBtn}" Content="清空" Height="24" Padding="8,0" FontSize="11" Margin="0,0,6,0" />
+                                    <Button x:Name="BrowserDownloadsClearBtn" Style="{StaticResource BrowserToolBtn}" Height="24" Padding="8,0" FontSize="11" Margin="0,0,6,0" />
                                     <Button x:Name="BrowserDownloadsCloseBtn" Style="{StaticResource BrowserToolBtn}" Content="✕" Width="24" Height="24" FontSize="11" />
                                 </StackPanel>
-                                <TextBlock x:Name="BrowserDownloadsTitle" Text="网页下载管理" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" Foreground="#ECF0FA" />
+                                <TextBlock x:Name="BrowserDownloadsTitle" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" Foreground="#ECF0FA" />
                             </DockPanel>
                         </Border>
                         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="10">

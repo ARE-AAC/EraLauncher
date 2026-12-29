@@ -9,6 +9,14 @@ public partial class MainWindow : Window, IDisposable
 {
     private TrayIconController? _tray;
     private bool _forceClosing;
+    private bool _sessionEnding;
+    private bool _draining;
+    private bool _drained;
+    private readonly System.Threading.CancellationTokenSource _lifetime = new();
+    private readonly HashSet<Task> _calls = [];
+
+    internal string Say(string cn, string tw, string en) =>
+        _services.UiLanguage switch { "zh-TW" => tw, "en-US" => en, _ => cn };
     private const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
     private const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
     private const int DWMWCP_DONOTROUND = 1;
@@ -35,7 +43,11 @@ public partial class MainWindow : Window, IDisposable
         UpdateWindowChromeForState();
     }
 
-    private void OnSessionEnding(object sender, SessionEndingCancelEventArgs args) => _forceClosing = true;
+    private void OnSessionEnding(object sender, SessionEndingCancelEventArgs args)
+    {
+        _sessionEnding = _forceClosing = true;
+        _lifetime.Cancel();
+    }
 
     private void OnHostClosed(object? sender, EventArgs args)
     {
@@ -54,6 +66,8 @@ public partial class MainWindow : Window, IDisposable
     {
         if (!disposing || _closed) return;
         _closed = true;
+        _lifetime.Cancel();
+        _lifetime.Dispose();
         if (Application.Current is { } app) app.SessionEnding -= OnSessionEnding;
         _services.SettingsChanged -= OnSettingsChanged;
         try { _tray?.Dispose(); } catch { }
@@ -70,15 +84,35 @@ public partial class MainWindow : Window, IDisposable
         if (!IsVisible && IsLoaded && !_services.CloseToTrayEnabled) RestoreFromTray();
     });
 
-    private void OnWindowClosing(object? sender, CancelEventArgs e)
+    private async void OnWindowClosing(object? sender, CancelEventArgs e)
     {
-        if (_forceClosing || !_services.CloseToTrayEnabled) return;
-        // Never leave an invisible or uncloseable window if Explorer refuses the tray icon.
-        if (_tray?.Show() == true)
+        if (_sessionEnding || _drained) return;
+        if (!_forceClosing && _services.CloseToTrayEnabled && _tray?.Show() == true)
         {
             e.Cancel = true;
             Hide();
+            return;
         }
+
+        e.Cancel = true;
+        if (_draining) return;
+        _draining = _forceClosing = true;
+        _lifetime.Cancel();
+        _dispatcher.CancelLocalization();
+        _dispatcher.CancelPackTask();
+        // Do not re-enter Closing synchronously, even when no work is pending.
+        await Task.Yield();
+        if (_closed) return;
+        try
+        {
+            var drain = Task.WhenAll(_calls.Append(_browser.DrainAsync()));
+            var finished = await Task.WhenAny(drain, Task.Delay(TimeSpan.FromSeconds(5)));
+            if (finished == drain) await drain;
+            else System.Diagnostics.Trace.TraceWarning("Window close drain timed out after 5s.");
+        }
+        catch (Exception ex) { System.Diagnostics.Trace.TraceWarning(ex.Message); }
+        _drained = true;
+        if (!_closed) Close();
     }
 
     internal void RestoreFromTray()

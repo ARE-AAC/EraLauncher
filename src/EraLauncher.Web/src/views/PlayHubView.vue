@@ -49,7 +49,7 @@ async function openInstanceFolder() {
 async function pickFolderToAdopt() {
   try {
     const picked = await dialogApi.pickFolder({
-      title: '选择已有的整合包或 .minecraft 根目录（零拷贝直接纳管）'
+      title: t('dialog.adopt')
     })
     if (!picked.path) return
     const inst = await instancesApi.adopt({ path: picked.path })

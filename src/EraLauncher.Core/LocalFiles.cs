@@ -30,13 +30,16 @@ internal static class LocalFiles
     }
 
     public static string Read(ZipArchiveEntry entry, int limit)
+        => Encoding.UTF8.GetString(ReadBytes(entry, limit)).TrimStart('\uFEFF');
+
+    public static byte[] ReadBytes(ZipArchiveEntry entry, int limit)
     {
         if (entry.Length > limit) throw new InvalidDataException("压缩条目过大：" + entry.Name);
         using var input = entry.Open();
         var bytes = new byte[(int)entry.Length];
         input.ReadExactly(bytes);
         if (input.ReadByte() != -1) throw new InvalidDataException("压缩条目长度异常。");
-        return Encoding.UTF8.GetString(bytes).TrimStart('\uFEFF');
+        return bytes;
     }
 
     public static void Replace(string path, Action<Stream> write, bool overwrite = true)

@@ -90,7 +90,7 @@ internal sealed partial class InAppBrowserController : IDisposable
                 _ = OpenAsync(uri.AbsoluteUri);
         };
         _panel.IsVisibleChanged += VisibilityChanged;
-        UpdateTranslateLabels();
+        SetLanguage(services.UiLanguage);
         ApplyTheme(true);
     }
 
@@ -238,6 +238,7 @@ internal sealed partial class InAppBrowserController : IDisposable
     private void Close()
     {
         ++_openTicket;
+        _downloads.CancelDownloads();
         _isOpen = false;
         _ready = false;
         ResetTranslation();
@@ -287,15 +288,17 @@ internal sealed partial class InAppBrowserController : IDisposable
     {
         var baseLabel = _translateTarget switch
         {
-            "zh-CN" => "译: 简中",
-            "zh-TW" => "译: 繁中",
-            "en-US" => "Tr: EN",
-            _ => "自动翻译: 关"
+            "zh-CN" => Say("译: 简中", "譯: 簡中", "To: zh-CN"),
+            "zh-TW" => Say("译: 繁中", "譯: 繁中", "To: zh-TW"),
+            "en-US" => Say("译: 英语", "譯: 英語", "To: English"),
+            _ => Say("自动翻译: 关", "自動翻譯: 關", "Translate: Off")
         };
         _translateBtn.Content = _translateBusy && _translateTarget != "off" ? baseLabel + " …" : baseLabel;
-        _modeBtn.Content = _translateMode == "bilingual" ? "双语" : "替换";
+        _modeBtn.Content = _translateMode == "bilingual" ? Say("双语", "雙語", "Bilingual") : Say("替换", "替換", "Replace");
         _modeBtn.Visibility = _translateTarget == "off" ? Visibility.Collapsed : Visibility.Visible;
     }
+
+    internal Task DrainAsync() => _downloads.DrainAsync();
 
     public void Dispose()
     {
@@ -303,6 +306,7 @@ internal sealed partial class InAppBrowserController : IDisposable
         _disposed = true;
         _panel.IsVisibleChanged -= VisibilityChanged;
         ResetTranslation();
+        _downloads.Dispose();
         _webView.Dispose();
     }
 
@@ -324,18 +328,5 @@ internal sealed partial class InAppBrowserController : IDisposable
             b.BorderBrush = new SolidColorBrush(border);
         }
         _downloads.ApplyTheme(isDark);
-    }
-
-    internal void SetLanguage(string lang) => _downloads.SetLanguage(lang);
-
-    private void EmitState()
-    {
-        _emit("browser.state", new
-        {
-            open = _isOpen,
-            visible = _panel.Visibility == Visibility.Visible,
-            url = _currentUrl,
-            title = _currentTitle
-        });
     }
 }

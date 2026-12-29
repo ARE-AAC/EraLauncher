@@ -86,38 +86,36 @@ public sealed class EraServices : IDisposable
         return item;
     }
 
-    public async Task<QuickInstallOutcome> InstallDownloadToActiveInstanceAsync(string filePath, CancellationToken ct = default)
+    public string? ActiveInstanceId => Config.Current.ActiveInstanceId;
+
+    public Task<QuickInstallOutcome> InstallDownloadToActiveInstanceAsync(string filePath, CancellationToken ct = default)
+        => InstallDownloadAsync(filePath, ActiveInstanceId, ct);
+
+    public async Task<QuickInstallOutcome> InstallDownloadAsync(string filePath, string? targetId, CancellationToken ct)
     {
-        if (!File.Exists(filePath)) return new(false, "", "文件不存在");
-        if (!ResourceVaultClassifier.IsSupportedArchive(filePath)) return new(false, "", "仅支持 .jar / .zip / .mrpack");
+        string Say(string cn, string tw, string en) => UiLanguage switch { "en-US" => en, "zh-TW" => tw, _ => cn };
+        if (!File.Exists(filePath) || !ResourceVaultClassifier.IsSupportedArchive(filePath))
+            return new(false, "", Say("文件不存在或类型不支持", "檔案不存在或類型不支援", "Missing or unsupported file"));
+        ct.ThrowIfCancellationRequested();
+        using var input = File.OpenRead(filePath);
         var kind = ResourceVaultClassifier.DetectKind(filePath);
         if (kind == "modpack")
         {
             var prog = new Progress<TransferProgress>(tp => Emit("task.progress", tp));
             var imported = await Importer.ImportAsync(filePath, new ImportOptions(), prog, ct);
             Emit("instances.changed", new { instanceId = imported.Instance.Id });
-            return new(true, kind, $"已导入整合包「{imported.Instance.Name}」");
+            return new(true, kind, Say("已导入整合包", "已匯入整合包", "Imported modpack") + ": " + imported.Instance.Name);
         }
-        var targetId = Config.Current.ActiveInstanceId;
-        var inst = !string.IsNullOrWhiteSpace(targetId) ? await Instances.GetAsync(targetId, ct) : null;
-        if (inst == null)
-        {
-            var all = await Instances.ListAsync(ct);
-            inst = all.Count > 0 ? all[0] : null;
-        }
-        if (inst == null) return new(false, kind, "请先创建或选择一个目标实例");
-        if (kind == "map")
-        {
-            var w = Worlds.Install(inst.GameDir, filePath, null, ct);
-            Emit("instances.changed", new { instanceId = inst.Id });
-            return new(true, kind, $"已将地图「{w.Name}」装入「{inst.Name}」");
-        }
-        var sub = kind switch { "mod" => "mods", "shader" => "shaderpacks", "datapack" => "datapacks", _ => "resourcepacks" };
-        var destDir = Path.Combine(inst.GameDir, sub);
-        Directory.CreateDirectory(destDir);
-        File.Copy(filePath, Path.Combine(destDir, Path.GetFileName(filePath)), overwrite: true);
-        Emit("instances.changed", new { instanceId = inst.Id });
-        return new(true, kind, $"已装入「{inst.Name}」({sub})");
+        if (kind == "datapack")
+            return new(false, kind, Say("请手动放入世界目录", "請手動放入世界目錄", "Copy manually to") + " saves/<world>/datapacks");
+        var inst = string.IsNullOrWhiteSpace(targetId) ? null : await Instances.GetAsync(targetId, ct);
+        if (inst == null || ActiveInstanceId != targetId)
+            return new(false, kind, Say("请重新选择实例", "請重新選擇實例", "Select the target instance again"));
+        using var lease = Launch.ReserveInstall(inst);
+        var name = Vault.Deploy(inst.GameDir, filePath, kind, ct);
+        if (name != null) Emit("instances.changed", new { instanceId = inst.Id });
+        var status = name == null ? Say("已存在", "已存在", "Already present") : Say("已装入", "已裝入", "Installed");
+        return new(true, kind, $"{status}: {inst.Name}");
     }
 
     public static EraServices Create(AppPaths paths, NativeDialogHooks dialogs)
@@ -137,7 +135,7 @@ public sealed class EraServices : IDisposable
         var modpackExporter = new ModpackExporter(hashLookup);
         var skinService = new SkinService(paths, accountStore, download);
         var discoverService = new DiscoverService(api);
-        var newsService = new NewsService(paths, configStore, api);
+        var newsService = new NewsService(paths, configStore, api, EraHttp.PublicSubscriptions);
         var terracotta = new TerracottaService(paths, download);
         var crashAnalyzer = new CrashAnalyzerService();
         return new EraServices(paths, configStore, instanceManager, accountStore, authService,
@@ -199,7 +197,7 @@ public sealed class EraServices : IDisposable
         Worlds = new();
         InstanceMaintenance = new(paths, instances);
         StorageMaintenance = new(paths);
-        Vault = new(paths, instances, discover, Worlds, importer, DownloadHttp);
+        Vault = new(paths, instances, discover, Worlds, importer, launch, DownloadHttp);
         _webTranslator = new(paths, config, Models, ownedApi ?? DownloadHttp);
         Dispatcher = dispatcher ?? new RpcDispatcher(this);
     }
@@ -227,7 +225,7 @@ public sealed class EraServices : IDisposable
             if (Config.Current.ShutdownTerracottaOnExit)
             {
                 using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(2));
-                Terracotta.ShutdownAsync(limit.Token).GetAwaiter().GetResult();
+                Terracotta.ShutdownOwnedAsync(limit.Token).GetAwaiter().GetResult();
             }
             Terracotta.Dispose();
             Config.Dispose();

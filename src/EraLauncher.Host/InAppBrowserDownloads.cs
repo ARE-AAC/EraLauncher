@@ -9,7 +9,7 @@ using Microsoft.Web.WebView2.Core;
 
 namespace EraLauncher.Host;
 
-internal sealed class InAppBrowserDownloads
+internal sealed partial class InAppBrowserDownloads : IDisposable
 {
     private readonly Border _panel;
     private readonly Border _header;
@@ -49,8 +49,6 @@ internal sealed class InAppBrowserDownloads
         RenderList();
     }
 
-    internal void Attach(CoreWebView2 core) => core.DownloadStarting += OnDownloadStarting;
-
     internal void SetLanguage(string lang)
     {
         _lang = lang;
@@ -85,59 +83,9 @@ internal sealed class InAppBrowserDownloads
         if (_panel.Visibility == Visibility.Visible) RenderList();
     }
 
-    private void OnDownloadStarting(object? sender, CoreWebView2DownloadStartingEventArgs args)
-    {
-        var op = args.DownloadOperation;
-        var dest = BrowserDownloadStore.ResolveDestination(args.ResultFilePath);
-        args.ResultFilePath = dest;
-        args.Handled = true;
-
-        var entry = new BrowserDownloadEntry
-        {
-            FileName = Path.GetFileName(dest),
-            FilePath = dest,
-            SourceUrl = op.Uri ?? "",
-            ReceivedBytes = op.BytesReceived,
-            TotalBytes = op.TotalBytesToReceive is > 0 ? (long)op.TotalBytesToReceive : null,
-            State = "in_progress",
-            Operation = op
-        };
-        _items.Insert(0, entry);
-        if (_items.Count > 50) _items.RemoveRange(50, _items.Count - 50);
-
-        op.BytesReceivedChanged += (_, _) =>
-        {
-            entry.ReceivedBytes = op.BytesReceived;
-            if (op.TotalBytesToReceive is > 0) entry.TotalBytes = (long)op.TotalBytesToReceive;
-            RenderList();
-        };
-        op.StateChanged += (_, _) =>
-        {
-            entry.ReceivedBytes = op.BytesReceived;
-            if (op.TotalBytesToReceive is > 0) entry.TotalBytes = (long)op.TotalBytesToReceive;
-            entry.State = op.State switch
-            {
-                CoreWebView2DownloadState.Completed => "completed",
-                CoreWebView2DownloadState.Interrupted => op.InterruptReason == CoreWebView2DownloadInterruptReason.UserCanceled ? "cancelled" : "interrupted",
-                _ => "in_progress"
-            };
-            if (entry.State != "in_progress")
-            {
-                entry.Operation = null;
-                BrowserDownloadStore.Save(_paths, _items);
-            }
-            UpdateLabels();
-            RenderList();
-        };
-
-        _panel.Visibility = Visibility.Visible;
-        UpdateLabels();
-        RenderList();
-    }
-
     private void ClearFinished()
     {
-        _items.RemoveAll(i => i.State != "in_progress");
+        _items.RemoveAll(i => !i.Busy && i.State != "in_progress");
         BrowserDownloadStore.Save(_paths, _items);
         UpdateLabels();
         RenderList();
@@ -152,10 +100,13 @@ internal sealed class InAppBrowserDownloads
         _toggleBtn.Content = active > 0 ? $"{baseLbl} ({active})" : baseLbl;
         _title.Text = en ? "Browser Downloads" : tw ? "網頁下載管理" : "网页下载管理";
         _clearBtn.Content = en ? "Clear" : "清空";
+        _closeBtn.ToolTip = en ? "Hide downloads" : tw ? "隱藏下載" : "隐藏下载";
     }
 
     private void RenderList()
     {
+        if (_disposed) return;
+        _rows.Clear();
         _list.Children.Clear();
         bool en = _lang.StartsWith("en", StringComparison.OrdinalIgnoreCase);
         bool tw = _lang.Equals("zh-TW", StringComparison.OrdinalIgnoreCase);
@@ -225,6 +176,8 @@ internal sealed class InAppBrowserDownloads
                 });
             }
 
+            if (item.Operation != null)
+                _rows[item] = ((TextBlock)stack.Children[1], (ProgressBar)stack.Children[2]);
             var actions = new WrapPanel { Margin = new Thickness(0, 7, 0, 0) };
             if (item.State == "in_progress")
             {
@@ -234,12 +187,14 @@ internal sealed class InAppBrowserDownloads
             {
                 if (ResourceVaultClassifier.IsSupportedArchive(item.FilePath))
                 {
-                    actions.Children.Add(MakeSmallBtn(en ? "Install" : tw ? "裝入實例" : "装入实例", () => _ = QuickInstallAsync(item), primary: true));
-                    actions.Children.Add(MakeSmallBtn(en ? "Save to Vault" : tw ? "存入資源庫" : "存入资源库", () => QuickSaveToVault(item, en, tw)));
+                    actions.Children.Add(MakeSmallBtn(en ? "Install" : tw ? "裝入實例" : "装入实例", () => StartAction(item, true), primary: true));
+                    actions.Children.Add(MakeSmallBtn(en ? "Save to Vault" : tw ? "存入資源庫" : "存入资源库", () => StartAction(item, false)));
                 }
                 actions.Children.Add(MakeSmallBtn(en ? "Folder" : tw ? "目錄" : "目录", () => BrowserDownloadStore.OpenInExplorer(item.FilePath)));
-                actions.Children.Add(MakeSmallBtn(en ? "Open" : tw ? "開啟" : "打开", () => BrowserDownloadStore.OpenFile(item.FilePath)));
+                if (BrowserDownloadStore.CanOpen(item.FilePath))
+                    actions.Children.Add(MakeSmallBtn(en ? "Open" : tw ? "開啟" : "打开", () => BrowserDownloadStore.OpenFile(item.FilePath)));
             }
+            actions.IsEnabled = !item.Busy;
             stack.Children.Add(actions);
 
             if (!string.IsNullOrWhiteSpace(item.StatusNote))
@@ -285,45 +240,13 @@ internal sealed class InAppBrowserDownloads
             BorderBrush = primary ? new SolidColorBrush(Color.FromRgb(129, 140, 248))
                 : new SolidColorBrush(_isDark ? Color.FromRgb(56, 68, 98) : Color.FromRgb(203, 213, 225))
         };
-        btn.Click += (_, _) => onClick();
+        btn.Click += (_, _) =>
+        {
+            try { onClick(); }
+            catch (Exception e) when (e is IOException or System.ComponentModel.Win32Exception or System.Runtime.InteropServices.COMException)
+            { MessageBox.Show(e.Message, TrayLabels.For(_lang).Tip); }
+        };
         return btn;
     }
 
-    private async Task QuickInstallAsync(BrowserDownloadEntry item)
-    {
-        item.NoteIsError = false;
-        item.StatusNote = _lang.StartsWith("en", StringComparison.OrdinalIgnoreCase) ? "Installing to active instance…" : "正在装入当前实例...";
-        RenderList();
-        try
-        {
-            var outcome = await Task.Run(() => _services.InstallDownloadToActiveInstanceAsync(item.FilePath));
-            item.NoteIsError = !outcome.Ok;
-            item.StatusNote = (outcome.Ok ? "✓ " : "! ") + outcome.Message;
-        }
-        catch (Exception ex)
-        {
-            item.NoteIsError = true;
-            item.StatusNote = "! " + ex.Message;
-        }
-        RenderList();
-    }
-
-    private void QuickSaveToVault(BrowserDownloadEntry item, bool en, bool tw)
-    {
-        try
-        {
-            var saved = _services.SaveDownloadToVault(item.FilePath, item.SourceUrl);
-            var kindText = BrowserDownloadStore.KindDisplayName(saved.Kind, en, tw);
-            item.NoteIsError = false;
-            item.StatusNote = en ? $"✓ Saved to Vault ({kindText})"
-                : tw ? $"✓ 已存入個人資源庫（{kindText}）"
-                : $"✓ 已存入个人资源库（{kindText}）";
-        }
-        catch (Exception ex)
-        {
-            item.NoteIsError = true;
-            item.StatusNote = "! " + ex.Message;
-        }
-        RenderList();
-    }
 }

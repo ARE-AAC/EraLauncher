@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '../i18n'
 import type { PackInspection } from '../api/contracts'
 import type { ExportResult } from '../api/contracts'
 import { errorMessage } from '../api/bridge'
@@ -62,8 +63,8 @@ const exportFormats = [
 
 async function pickImportArchive() {
   const res = await dialogApi.pickFile({
-    title: '选择整合包压缩文件（支持 .zip / .mrpack）',
-    filter: '整合包文件|*.zip;*.mrpack|所有文件|*.*'
+    title: t('dialog.pack'),
+    filter: t('dialog.archives') + '|*.zip;*.mrpack|' + t('dialog.all') + '|*.*'
   })
   if (!res.path) return
   importPath.value = res.path
@@ -72,7 +73,7 @@ async function pickImportArchive() {
 
 async function pickExternalFolder() {
   const res = await dialogApi.pickFolder({
-    title: '选择已有整合包或 .minecraft 根目录'
+    title: t('dialog.root')
   })
   if (!res.path) return
   busy.value = true
@@ -137,9 +138,9 @@ async function runExport() {
   }
   const ext = exportFormat.value === 'ModrinthMrpack' ? 'mrpack' : 'zip'
   const save = await dialogApi.saveFile({
-    title: '选择整合包导出保存位置',
+    title: t('dialog.export'),
     defaultName: `${exportName.value}-${exportVersion.value}.${ext}`,
-    filter: ext === 'mrpack' ? 'Modrinth 整合包|*.mrpack' : 'ZIP 整合包|*.zip'
+    filter: ext === 'mrpack' ? t('dialog.packModrinth') + '|*.mrpack' : t('dialog.packZip') + '|*.zip'
   })
   if (!save.path) return
 

@@ -66,6 +66,8 @@ public partial class MainWindow : Window
         {
             await _services.LoadSettingsAsync();
             if (_closed) return;
+            _browser.SetLanguage(_services.UiLanguage);
+            _tray?.SetLanguage(_services.UiLanguage);
             var userDataDir = Path.Combine(_paths.CacheDir, "webview2");
             var env = await CoreWebView2Environment.CreateAsync(userDataFolder: userDataDir);
             if (_closed) return;
@@ -111,7 +113,12 @@ public partial class MainWindow : Window
 
                 var raw = args.TryGetWebMessageAsString();
                 if (string.IsNullOrWhiteSpace(raw)) return;
-                var reply = await Task.Run(() => _dispatcher.DispatchAsync(raw));
+                if (_draining || _closed) return;
+                var pending = Task.Run(() => _dispatcher.DispatchAsync(raw, _lifetime.Token));
+                _calls.Add(pending);
+                string reply;
+                try { reply = await pending; }
+                finally { _calls.Remove(pending); }
                 _ = Dispatcher.BeginInvoke(() =>
                 {
                     if (!_closed) WebView.CoreWebView2?.PostWebMessageAsString(reply);
@@ -142,19 +149,15 @@ public partial class MainWindow : Window
             }
             else
             {
-                WebView.NavigateToString("""
-                    <html><body style="background:#0D0F14;color:#E8EAF0;font-family:Segoe UI,Microsoft YaHei;padding:48px;">
-                    <h2>浮星启动器（StarEra Launcher）前端尚未构建</h2>
-                    <p>请在 <code>src/EraLauncher.Web</code> 运行 <code>npm run build</code> 生成 web 产物。</p>
-                    </body></html>
-                    """);
+                var message = Say("前端尚未构建，请运行", "前端尚未建置，請執行", "Web UI missing. Run");
+                WebView.NavigateToString($"<p>{message} <code>npm --prefix src/EraLauncher.Web run build</code></p>");
             }
         }
         catch (Exception ex)
         {
             if (_closed) return;
-            MessageBox.Show($"初始化 WebView2 失败（请确认系统已安装 Microsoft Edge WebView2 Runtime）：\n{ex.Message}",
-                "浮星启动器", MessageBoxButton.OK, MessageBoxImage.Error);
+            var message = Say("WebView2 初始化失败，请检查运行时。", "WebView2 初始化失敗，請檢查執行階段。", "Check WebView2 Runtime.");
+            MessageBox.Show(message + Environment.NewLine + ex.Message, TrayLabels.For(_services.UiLanguage).Tip, MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 

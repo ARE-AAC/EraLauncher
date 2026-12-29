@@ -27,6 +27,7 @@ internal sealed class DiscoverAndMapsRpcModule : RpcModule
             var instId = GetStr(p, "instanceId") ?? "";
             var inst = await Services.Instances.GetAsync(instId, ct) ?? throw new KeyNotFoundException("请先创建或选择一个目标游戏实例后再下载资源。");
             var prog = new Progress<TransferProgress>(tp => Services.Emit("task.progress", tp));
+            using var lease = Services.Launch.ReserveInstall(inst);
             return await Services.Discover.DownloadResourceToInstanceAsync(
                 GetStr(p, "projectId") ?? "",
                 GetStr(p, "channel") ?? "mod",

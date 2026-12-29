@@ -11,6 +11,17 @@ internal static class EraHttp
     internal static HttpClient Create(TimeSpan timeout, Func<string?>? proxy = null)
         => new(new AutoDirectFallbackHandler(Handler(true), Handler(false), proxy)) { Timeout = timeout };
 
+    internal static HttpClient PublicSubscriptions { get; } = CustomFeeds();
+
+    private static HttpClient CustomFeeds()
+    {
+        var handler = Handler(false);
+        handler.AllowAutoRedirect = false;
+        handler.UseCookies = false;
+        handler.ConnectCallback = PublicFeed.Connect;
+        return new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(8) };
+    }
+
     private static SocketsHttpHandler Handler(bool useProxy) => new()
     {
         UseProxy = useProxy,

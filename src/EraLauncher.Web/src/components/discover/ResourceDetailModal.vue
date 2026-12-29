@@ -11,7 +11,7 @@ import { t } from '../../i18n'
 
 import type { ResourceItem, ResourceLink, InstallReport } from '../../api/contracts'
 const store = useAppStore()
-const props = defineProps<{ mcVersion: string }>()
+const props = defineProps<{ mcVersion: string; loader?: string }>()
 const selectedItem = ref<ResourceItem | null>(null)
 const fullLinks = ref<ResourceLink[]>([])
 const busyAction = ref(false)
@@ -54,7 +54,11 @@ async function openUrl(url: string) {
 }
 
 async function downloadToActiveInstance(item: ResourceItem) {
-  if (busyAction.value) return
+  if (busyAction.value || savingVault.value) return
+  if (item.channel === 'datapack') {
+    store.showNotice(t('audit.data'), 'info')
+    return
+  }
   const expected = revision
   const original = store.activeInstance?.id
   const current = () => expected === revision && original === store.activeInstance?.id
@@ -69,10 +73,10 @@ async function downloadToActiveInstance(item: ResourceItem) {
       await store.reloadInstances()
       if (!current()) return
       await store.setActiveInstance(res.instance.id)
-      store.showNotice(`整合包「${item.chineseTitle || item.title}」已安装为新实例`, 'success')
+      store.showNotice(t('audit.pack', { name: item.chineseTitle || item.title }), 'success')
       selectedItem.value = null
     } catch (e) {
-      if (current()) store.showNotice(errorMessage(e) || '安装整合包失败', 'error')
+      if (current()) store.showNotice(errorMessage(e) || t('audit.installError'), 'error')
     } finally {
       busyAction.value = false
       store.taskProgress = null
@@ -81,7 +85,7 @@ async function downloadToActiveInstance(item: ResourceItem) {
   }
 
   if (!store.activeInstance) {
-    store.showNotice('请先在首页创建或纳管一个目标实例再下载资源', 'error')
+    store.showNotice(t('audit.choose'), 'error')
     return
   }
 
@@ -100,9 +104,9 @@ async function downloadToActiveInstance(item: ResourceItem) {
       offer.value = { instanceId, name: res.primaryFileName, kind: item.channel }
     }
     await store.reloadInstances()
-    if (current()) store.showNotice(res.message || '下载完成', 'success')
+    if (current()) store.showNotice(t('audit.downloaded'), 'success')
   } catch (e) {
-    if (current()) store.showNotice(errorMessage(e) || '下载资源失败', 'error')
+    if (current()) store.showNotice(errorMessage(e) || t('audit.installError'), 'error')
   } finally {
     busyAction.value = false
     store.taskProgress = null
@@ -111,23 +115,23 @@ async function downloadToActiveInstance(item: ResourceItem) {
 
 async function saveToVault(item: ResourceItem) {
   if (savingVault.value || busyAction.value) return
+  const expected = revision
   savingVault.value = true
   try {
+    const pickedLoader = props.loader && props.loader !== 'all' ? props.loader : undefined
     const saved = await vaultApi.downloadResource({
       projectId: item.projectId,
       channel: item.channel,
       title: item.chineseTitle || item.title,
-      mcVersion: props.mcVersion.trim() || store.activeInstance?.mcVersion || undefined,
-      loader: store.activeInstance?.loaderType && store.activeInstance.loaderType !== 'Vanilla'
-        ? store.activeInstance.loaderType.toLowerCase()
-        : undefined
+      mcVersion: props.mcVersion.trim() || undefined,
+      loader: pickedLoader
     })
-    store.showNotice(t('vault.savedToVault', { name: saved.displayName || saved.fileName }), 'success')
+    if (expected === revision) store.showNotice(t('vault.savedToVault', { name: saved.displayName || saved.fileName }), 'success')
   } catch (e) {
-    store.showNotice(errorMessage(e) || '存入个人资源库失败', 'error')
+    if (expected === revision) store.showNotice(errorMessage(e) || t('audit.saveError'), 'error')
   } finally {
     savingVault.value = false
-    store.taskProgress = null
+    if (expected === revision) store.taskProgress = null
   }
 }
 
@@ -144,13 +148,13 @@ defineExpose({ openDetail, close, downloadToActiveInstance, busyAction })
 <template>
   <!-- Resource Detail Drawer -->
   <Teleport to="body">
-    <aside v-if="offer" role="dialog" aria-label="本地离线汉化" class="popover-panel fixed bottom-6 right-6 z-[105] w-96 p-5 text-xs space-y-3" style="color:var(--text-primary)">
-      <h3 class="font-bold text-sm">检测到该资源暂缺简体中文，是否立即本地离线汉化？</h3>
+    <aside v-if="offer" role="dialog" :aria-label="t('audit.local')" class="popover-panel fixed bottom-6 right-6 z-[105] w-96 p-5 text-xs space-y-3" style="color:var(--text-primary)">
+      <h3 class="font-bold text-sm">{{ t('audit.prompt') }}</h3>
       <p class="break-all" style="color:var(--text-muted)">{{ offer.name }}</p>
-      <p>{{ offer.kind === 'shader' ? '译文只在光影调参台显示。' : '译文写入独立资源包，原始 Mod 保持不变。' }}</p>
+      <p>{{ offer.kind === 'shader' ? t('audit.shader') : t('audit.mod') }}</p>
       <div class="flex justify-end gap-2">
-        <button class="btn-secondary px-4 py-2" @click="offer = null">暂不</button>
-        <button class="btn-primary px-4 py-2" :disabled="!!store.localizationProgress" @click="acceptTranslation">立即汉化</button>
+        <button class="btn-secondary px-4 py-2" @click="offer = null">{{ t('audit.later') }}</button>
+        <button class="btn-primary px-4 py-2" :disabled="!!store.localizationProgress" @click="acceptTranslation">{{ t('audit.translate') }}</button>
       </div>
     </aside>
   </Teleport>
@@ -161,7 +165,7 @@ defineExpose({ openDetail, close, downloadToActiveInstance, busyAction })
           <img v-if="selectedItem.iconUrl" :src="selectedItem.iconUrl" class="w-14 h-14 rounded-2xl object-cover shrink-0 border" style="border-color: var(--border-subtle);" />
           <div class="min-w-0">
             <h3 class="font-bold text-base truncate">{{ selectedItem.chineseTitle || selectedItem.title }}</h3>
-            <div class="text-xs truncate mt-0.5" style="color: var(--text-muted);">{{ selectedItem.title }} · 作者 {{ selectedItem.author }}</div>
+            <div class="text-xs truncate mt-0.5" style="color: var(--text-muted);">{{ selectedItem.title }} · {{ t('audit.author') }} {{ selectedItem.author }}</div>
           </div>
         </div>
         <button @click="close" class="btn-ghost p-1.5"><X class="w-4 h-4" /></button>
@@ -170,7 +174,7 @@ defineExpose({ openDetail, close, downloadToActiveInstance, busyAction })
       <p class="text-xs leading-relaxed" style="color: var(--text-secondary);">{{ selectedItem.description }}</p>
 
       <div class="space-y-2">
-        <div class="text-[11px] font-semibold" style="color: var(--text-muted);">全站外链直达（MC百科 / 官网 / 源码 / Wiki）</div>
+        <div class="text-[11px] font-semibold" style="color: var(--text-muted);">{{ t('audit.links') }}</div>
         <div class="flex flex-wrap gap-2">
           <button
             v-for="link in fullLinks"
@@ -189,13 +193,13 @@ defineExpose({ openDetail, close, downloadToActiveInstance, busyAction })
           <CheckCircle2 class="w-4 h-4" /> {{ lastInstallReport.message }}
         </div>
         <div v-if="lastInstallReport.installedDependencies?.length" style="color: var(--text-secondary);">
-          自动补齐前置：{{ lastInstallReport.installedDependencies.join('、') }}
+          {{ t('audit.deps') }}{{ lastInstallReport.installedDependencies.join('、') }}
         </div>
         <div v-if="lastInstallReport.skippedExistingDependencies?.length" style="color: var(--text-muted);">
-          已跳过已有前置：{{ lastInstallReport.skippedExistingDependencies.join('、') }}
+          {{ t('audit.skipped') }}{{ lastInstallReport.skippedExistingDependencies.join('、') }}
         </div>
         <button v-if="selectedItem.channel === 'shader'" class="btn-secondary px-3 py-2"
-          @click="store.shaderTarget = lastInstallReport.primaryFileName; store.nav = 'shaders'">前往光影调参台</button>
+          @click="store.shaderTarget = lastInstallReport.primaryFileName; store.nav = 'shaders'">{{ t('audit.shaders') }}</button>
       </div>
 
       <div class="space-y-2">
@@ -205,7 +209,7 @@ defineExpose({ openDetail, close, downloadToActiveInstance, busyAction })
           class="btn-primary w-full py-3 text-xs flex items-center justify-center gap-1.5"
         >
           <Download class="w-4 h-4" />
-          <span>{{ busyAction ? '正在解析前置并下载...' : (selectedItem.channel === 'modpack' ? '一键安装为独立实例' : '下载到当前实例（自动补全缺失前置）') }}</span>
+          <span>{{ selectedItem.channel === 'datapack' ? t('audit.data') : busyAction ? t('audit.resolving') : (selectedItem.channel === 'modpack' ? t('audit.new') : t('audit.current')) }}</span>
         </button>
         <button
           @click="saveToVault(selectedItem)"
