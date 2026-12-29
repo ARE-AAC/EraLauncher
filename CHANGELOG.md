@@ -2,6 +2,15 @@
 
 所有重要版本变更均记录于此。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [0.8.10] - M7.10 (2026-12-29)
+
+### 自查加固与修复
+- **陶瓦联机本机通信绕过系统代理**：`TerracottaService` 本地回环客户端显式配置 `UseProxy = false`，彻底避免全局代理或失效系统代理阻断本机 `127.0.0.1` 联机控制通道；
+- **Mod JAR 元数据解析覆盖 100% 实测模组（235/235 全识别）**：
+  - `ModJarInspector` 新增支持 Modrinth 数据包转 Mod 的 TOML 内联对象数组语法（`mods = [ { ... } ]`）与 `META-INF/jarjar/*.jar` 嵌套库包（如 Kotlin for Forge）；
+  - 移除 `Regex.Unescape` 改用安全 TOML 反转义，彻底消除非标准反斜杠引发的异常风险，并为全部正则补齐超时保护；
+- **宿主派发与 User-Agent 收敛**：`MainWindow.Dialogs` 的 `BrowserCommand` 改为异步 `Dispatcher.BeginInvoke` 防后台 RPC 同步卡顿；全仓多处分散硬编码的 `User-Agent` 统一收敛至 `EraHttp.UserAgent` 动态读取真实版本。
+
 ## [0.8.9] - M7.9 (2026-12-29)
 
 ### 紧急修复

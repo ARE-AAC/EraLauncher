@@ -46,50 +46,43 @@ public static class ModJarInspector
         try
         {
             using var zip = ZipFile.OpenRead(jarPath);
-            var manifestVersion = ReadManifestVersion(zip);
+            ReadArchiveMetadata(zip,
+                ref loader, ref modId, ref displayName, ref version, ref authors, ref license,
+                ref description, ref homepage, ref issueUrl, ref iconPath, deps);
 
-            if (FindEntry(zip, "META-INF/neoforge.mods.toml") is { } neoToml)
+            iconDataUrl = TryReadIconDataUrl(zip, iconPath);
+
+            // Handle Jar-in-Jar library wrappers (e.g. Kotlin for Forge) whose mods.toml lives inside META-INF/jarjar/*.jar
+            if (loader == "Unknown")
             {
-                loader = "NeoForge";
-                ParseModsToml(ReadText(neoToml), manifestVersion,
-                    ref modId, ref displayName, ref version, ref authors, ref license,
-                    ref description, ref homepage, ref issueUrl, ref iconPath, deps);
-            }
-            else if (FindEntry(zip, "META-INF/mods.toml") is { } forgeToml)
-            {
-                loader = "Forge / NeoForge";
-                ParseModsToml(ReadText(forgeToml), manifestVersion,
-                    ref modId, ref displayName, ref version, ref authors, ref license,
-                    ref description, ref homepage, ref issueUrl, ref iconPath, deps);
-            }
-            else if (FindEntry(zip, "fabric.mod.json") is { } fabricJson)
-            {
-                loader = "Fabric";
-                ParseFabricJson(ReadText(fabricJson),
-                    ref modId, ref displayName, ref version, ref authors, ref license,
-                    ref description, ref homepage, ref issueUrl, ref iconPath, deps);
-            }
-            else if (FindEntry(zip, "quilt.mod.json") is { } quiltJson)
-            {
-                loader = "Quilt";
-                ParseQuiltJson(ReadText(quiltJson),
-                    ref modId, ref displayName, ref version, ref authors, ref license,
-                    ref description, ref homepage, ref issueUrl, ref iconPath, deps);
-            }
-            else if (FindEntry(zip, "mcmod.info") is { } mcmodInfo)
-            {
-                loader = "Forge (Legacy)";
-                ParseLegacyMcmodInfo(ReadText(mcmodInfo),
-                    ref modId, ref displayName, ref version, ref authors,
-                    ref description, ref homepage, ref iconPath);
+                foreach (var nested in zip.Entries
+                    .Where(e => e.FullName.Replace('\\', '/').StartsWith("META-INF/jarjar/", StringComparison.OrdinalIgnoreCase)
+                             && e.FullName.EndsWith(".jar", StringComparison.OrdinalIgnoreCase)
+                             && e.Length is > 64 and <= 8 * 1024 * 1024)
+                    .Take(8))
+                {
+                    try
+                    {
+                        using var ms = new MemoryStream();
+                        using (var ns = nested.Open()) ns.CopyTo(ms);
+                        ms.Position = 0;
+                        using var innerZip = new ZipArchive(ms, ZipArchiveMode.Read, leaveOpen: false);
+                        ReadArchiveMetadata(innerZip,
+                            ref loader, ref modId, ref displayName, ref version, ref authors, ref license,
+                            ref description, ref homepage, ref issueUrl, ref iconPath, deps);
+                        if (loader != "Unknown")
+                        {
+                            iconDataUrl ??= TryReadIconDataUrl(innerZip, iconPath);
+                            break;
+                        }
+                    }
+                    catch { }
+                }
             }
 
-            if (string.IsNullOrWhiteSpace(version) && !string.IsNullOrWhiteSpace(manifestVersion))
-                version = manifestVersion;
             if (string.IsNullOrWhiteSpace(displayName))
                 displayName = !string.IsNullOrWhiteSpace(modId) ? modId : fallbackName;
 
-            iconDataUrl = TryReadIconDataUrl(zip, iconPath);
             (hasZh, zhKeys) = CountZhLangKeys(zip);
         }
         catch (Exception ex) when (ex is InvalidDataException or IOException or JsonException)
@@ -124,6 +117,56 @@ public static class ModJarInspector
             McmodSearchUrl: mcmodUrl);
     }
 
+    private static readonly TimeSpan RegexTimeout = TimeSpan.FromSeconds(1);
+
+    private static void ReadArchiveMetadata(
+        ZipArchive zip,
+        ref string loader, ref string modId, ref string displayName, ref string version, ref string authors,
+        ref string license, ref string description, ref string? homepage, ref string? issueUrl,
+        ref string? iconPath, List<ModDependencyInfo> deps)
+    {
+        var manifestVersion = ReadManifestVersion(zip);
+
+        if (FindEntry(zip, "META-INF/neoforge.mods.toml") is { } neoToml)
+        {
+            loader = "NeoForge";
+            ParseModsToml(ReadText(neoToml), manifestVersion,
+                ref modId, ref displayName, ref version, ref authors, ref license,
+                ref description, ref homepage, ref issueUrl, ref iconPath, deps);
+        }
+        else if (FindEntry(zip, "META-INF/mods.toml") is { } forgeToml)
+        {
+            loader = "Forge / NeoForge";
+            ParseModsToml(ReadText(forgeToml), manifestVersion,
+                ref modId, ref displayName, ref version, ref authors, ref license,
+                ref description, ref homepage, ref issueUrl, ref iconPath, deps);
+        }
+        else if (FindEntry(zip, "fabric.mod.json") is { } fabricJson)
+        {
+            loader = "Fabric";
+            ParseFabricJson(ReadText(fabricJson),
+                ref modId, ref displayName, ref version, ref authors, ref license,
+                ref description, ref homepage, ref issueUrl, ref iconPath, deps);
+        }
+        else if (FindEntry(zip, "quilt.mod.json") is { } quiltJson)
+        {
+            loader = "Quilt";
+            ParseQuiltJson(ReadText(quiltJson),
+                ref modId, ref displayName, ref version, ref authors, ref license,
+                ref description, ref homepage, ref issueUrl, ref iconPath, deps);
+        }
+        else if (FindEntry(zip, "mcmod.info") is { } mcmodInfo)
+        {
+            loader = "Forge (Legacy)";
+            ParseLegacyMcmodInfo(ReadText(mcmodInfo),
+                ref modId, ref displayName, ref version, ref authors,
+                ref description, ref homepage, ref iconPath);
+        }
+
+        if (string.IsNullOrWhiteSpace(version) && !string.IsNullOrWhiteSpace(manifestVersion))
+            version = manifestVersion;
+    }
+
     private static void ParseModsToml(
         string toml, string? manifestVersion,
         ref string modId, ref string displayName, ref string version, ref string authors,
@@ -133,20 +176,26 @@ public static class ModJarInspector
         license = MatchTomlString(toml, "license") ?? license;
         issueUrl = MatchTomlString(toml, "issueTrackerURL") ?? issueUrl;
 
-        var modsBlockMatch = Regex.Match(toml, @"\[\[mods\]\]([\s\S]*?)(?=\r?\n\[\[|\z)", RegexOptions.None, TimeSpan.FromSeconds(1));
-        var modsBlock = modsBlockMatch.Success ? modsBlockMatch.Groups[1].Value : toml;
+        var modsBlockMatch = Regex.Match(toml, @"\[\[mods\]\]([\s\S]*?)(?=\r?\n\[\[|\z)", RegexOptions.None, RegexTimeout);
+        var inlineModsMatch = modsBlockMatch.Success
+            ? Match.Empty
+            : Regex.Match(toml, @"(?m)^\s*mods\s*=\s*\[\s*\{([\s\S]*?)\}", RegexOptions.None, RegexTimeout);
+        var modsBlock = modsBlockMatch.Success
+            ? modsBlockMatch.Groups[1].Value
+            : (inlineModsMatch.Success ? inlineModsMatch.Groups[1].Value : toml);
+        var allowInline = inlineModsMatch.Success;
 
-        modId = MatchTomlString(modsBlock, "modId") ?? modId;
-        displayName = MatchTomlString(modsBlock, "displayName") ?? displayName;
-        version = MatchTomlString(modsBlock, "version") ?? version;
+        modId = MatchTomlString(modsBlock, "modId", allowInline) ?? modId;
+        displayName = MatchTomlString(modsBlock, "displayName", allowInline) ?? displayName;
+        version = MatchTomlString(modsBlock, "version", allowInline) ?? version;
         if (version.Contains("${file.jarVersion}", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(manifestVersion))
             version = manifestVersion;
-        authors = MatchTomlString(modsBlock, "authors") ?? authors;
-        description = MatchTomlMultiline(modsBlock, "description") ?? MatchTomlString(modsBlock, "description") ?? description;
-        homepage = MatchTomlString(modsBlock, "displayURL") ?? homepage;
-        iconPath = MatchTomlString(modsBlock, "logoFile") ?? iconPath;
+        authors = MatchTomlString(modsBlock, "authors", allowInline) ?? authors;
+        description = MatchTomlMultiline(modsBlock, "description") ?? MatchTomlString(modsBlock, "description", allowInline) ?? description;
+        homepage = MatchTomlString(modsBlock, "displayURL", allowInline) ?? homepage;
+        iconPath = MatchTomlString(modsBlock, "logoFile", allowInline) ?? iconPath;
 
-        var depBlocks = Regex.Matches(toml, @"\[\[dependencies\.[^\]]+\]\]([\s\S]*?)(?=\r?\n\[\[|\z)");
+        var depBlocks = Regex.Matches(toml, @"\[\[dependencies\.[^\]]+\]\]([\s\S]*?)(?=\r?\n\[\[|\z)", RegexOptions.None, RegexTimeout);
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (Match m in depBlocks)
         {
@@ -155,7 +204,7 @@ public static class ModJarInspector
             if (string.IsNullOrWhiteSpace(depId) || !seen.Add(depId)) continue;
             var range = MatchTomlString(body, "versionRange") ?? "*";
             var typeStr = MatchTomlString(body, "type");
-            var mandatoryRaw = Regex.Match(body, @"(?m)^\s*mandatory\s*=\s*(true|false)\b", RegexOptions.IgnoreCase);
+            var mandatoryRaw = Regex.Match(body, @"(?m)^\s*mandatory\s*=\s*(true|false)\b", RegexOptions.IgnoreCase, RegexTimeout);
             bool mandatory = typeStr is not null
                 ? typeStr.Equals("required", StringComparison.OrdinalIgnoreCase)
                 : (!mandatoryRaw.Success || mandatoryRaw.Groups[1].Value.Equals("true", StringComparison.OrdinalIgnoreCase));
@@ -307,18 +356,45 @@ public static class ModJarInspector
 
     private static string? MatchTomlMultiline(string block, string key)
     {
-        var m = Regex.Match(block, $@"(?m)^\s*{Regex.Escape(key)}\s*=\s*(?:'''([\s\S]*?)'''|""""""([\s\S]*?)"""""")");
+        var m = Regex.Match(block, $@"(?m)^\s*{Regex.Escape(key)}\s*=\s*(?:'''([\s\S]*?)'''|""""""([\s\S]*?)"""""")", RegexOptions.None, RegexTimeout);
         if (!m.Success) return null;
         var val = m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value;
         return val.Trim();
     }
 
-    private static string? MatchTomlString(string block, string key)
+    private static string? MatchTomlString(string block, string key, bool allowInline = false)
     {
-        var m = Regex.Match(block, $@"(?m)^\s*{Regex.Escape(key)}\s*=\s*(?:""((?:\\.|[^""\r\n])*)""|'([^'\r\n]*)')");
+        var anchor = allowInline ? @"(?:^|[,\{\s])" : @"(?m)^\s*";
+        var m = Regex.Match(block, $@"{anchor}{Regex.Escape(key)}\s*=\s*(?:""((?:\\.|[^""\r\n])*)""|'([^'\r\n]*)')", RegexOptions.None, RegexTimeout);
         if (!m.Success) return null;
         var raw = m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value;
-        return m.Groups[1].Success ? Regex.Unescape(raw).Trim() : raw.Trim();
+        return m.Groups[1].Success ? UnescapeTomlString(raw).Trim() : raw.Trim();
+    }
+
+    private static string UnescapeTomlString(string raw)
+    {
+        if (!raw.Contains('\\')) return raw;
+        var sb = new StringBuilder(raw.Length);
+        for (int i = 0; i < raw.Length; i++)
+        {
+            if (raw[i] != '\\' || i + 1 >= raw.Length) { sb.Append(raw[i]); continue; }
+            switch (raw[++i])
+            {
+                case 'n': sb.Append('\n'); break;
+                case 'r': sb.Append('\r'); break;
+                case 't': sb.Append('\t'); break;
+                case '"': sb.Append('"'); break;
+                case '\\': sb.Append('\\'); break;
+                case 'u' when i + 4 < raw.Length && int.TryParse(raw.AsSpan(i + 1, 4), System.Globalization.NumberStyles.HexNumber, null, out var cp):
+                    sb.Append((char)cp);
+                    i += 4;
+                    break;
+                default:
+                    sb.Append('\\').Append(raw[i]);
+                    break;
+            }
+        }
+        return sb.ToString();
     }
 
     private static string? GetJsonString(JsonElement obj, string prop)

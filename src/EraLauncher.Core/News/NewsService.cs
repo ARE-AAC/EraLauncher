@@ -178,7 +178,7 @@ public sealed class NewsService
             cts.CancelAfter(TimeSpan.FromSeconds(6));
             var url = "https://api.modrinth.com/v2/search?facets=%5B%5B%22project_type:mod%22,%22project_type:modpack%22%5D%5D&index=updated&limit=12";
             using var req = new HttpRequestMessage(HttpMethod.Get, url);
-            req.Headers.UserAgent.ParseAdd("EraLauncher/0.1.0");
+            req.Headers.UserAgent.ParseAdd(Infrastructure.EraHttp.UserAgent);
             using var resp = await _http.SendAsync(req, cts.Token);
             resp.EnsureSuccessStatusCode();
 

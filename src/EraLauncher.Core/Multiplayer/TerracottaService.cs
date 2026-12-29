@@ -51,7 +51,7 @@ public sealed class TerracottaService : IDisposable
     {
         _paths = paths;
         _downloadHttp = downloadHttp;
-        _localHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(4) };
+        _localHttp = new HttpClient(new SocketsHttpHandler { UseProxy = false }) { Timeout = TimeSpan.FromSeconds(4) };
     }
 
     private static string? FindExeIn(string dir)

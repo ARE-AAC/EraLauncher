@@ -87,7 +87,7 @@ public sealed class ModHashLookupClient : IModHashLookup
                 {
                     Content = JsonContent.Create(payload)
                 };
-                req.Headers.UserAgent.ParseAdd("EraLauncher/0.1.0 (https://github.com/era-launcher)");
+                req.Headers.UserAgent.ParseAdd(Infrastructure.EraHttp.UserAgent);
 
                 using var resp = await _http.SendAsync(req, ct);
                 if (!resp.IsSuccessStatusCode) continue;

@@ -170,7 +170,7 @@ public sealed class InstanceMaintenanceService(AppPaths paths, InstanceManager i
             limit.CancelAfter(TimeSpan.FromSeconds(2.5));
             using var req = new HttpRequestMessage(HttpMethod.Get,
                 $"https://api.modrinth.com/v2/version_file/{detail.Sha1}?algorithm=sha1");
-            req.Headers.UserAgent.ParseAdd("StarEraLauncher/0.8.8 (https://github.com/ARE-AAC/EraLauncher)");
+            req.Headers.UserAgent.ParseAdd(Infrastructure.EraHttp.UserAgent);
             using var resp = await http.SendAsync(req, limit.Token).ConfigureAwait(false);
             if (resp.IsSuccessStatusCode)
             {

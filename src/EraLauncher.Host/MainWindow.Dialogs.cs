@@ -34,6 +34,6 @@ public partial class MainWindow
                 Dispatcher.Invoke(() => HandleWindowCommand(action));
             }
         },
-        BrowserCommand = (action, url) => Dispatcher.Invoke(() => _browser?.HandleCommand(action, url))
+        BrowserCommand = (action, url) => _ = Dispatcher.BeginInvoke(() => _browser?.HandleCommand(action, url))
     };
 }

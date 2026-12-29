@@ -26,7 +26,7 @@ internal sealed class SkinRemoteLookup(HttpClient _http, SkinService service)
         try
         {
             using var req = new HttpRequestMessage(HttpMethod.Get, $"https://littleskin.cn/csl/{Uri.EscapeDataString(clean)}.json");
-            req.Headers.UserAgent.ParseAdd("EraLauncher/0.3.5");
+            req.Headers.UserAgent.ParseAdd(Infrastructure.EraHttp.UserAgent);
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             cts.CancelAfter(TimeSpan.FromSeconds(6));
             using var resp = await _http.SendAsync(req, cts.Token);
@@ -60,7 +60,7 @@ internal sealed class SkinRemoteLookup(HttpClient _http, SkinService service)
         try
         {
             using var req = new HttpRequestMessage(HttpMethod.Get, $"https://playerdb.co/api/player/minecraft/{Uri.EscapeDataString(clean)}");
-            req.Headers.UserAgent.ParseAdd("EraLauncher/0.3.5 (https://github.com/era-launcher)");
+            req.Headers.UserAgent.ParseAdd(Infrastructure.EraHttp.UserAgent);
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             cts.CancelAfter(TimeSpan.FromSeconds(7));
             using var resp = await _http.SendAsync(req, cts.Token);
@@ -88,7 +88,7 @@ internal sealed class SkinRemoteLookup(HttpClient _http, SkinService service)
         try
         {
             using var req = new HttpRequestMessage(HttpMethod.Get, $"https://api.mojang.com/users/profiles/minecraft/{Uri.EscapeDataString(clean)}");
-            req.Headers.UserAgent.ParseAdd("EraLauncher/0.3.5");
+            req.Headers.UserAgent.ParseAdd(Infrastructure.EraHttp.UserAgent);
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             cts.CancelAfter(TimeSpan.FromSeconds(6));
             using var resp = await _http.SendAsync(req, cts.Token);

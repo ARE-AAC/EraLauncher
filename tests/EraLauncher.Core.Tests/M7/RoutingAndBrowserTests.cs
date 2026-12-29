@@ -208,6 +208,22 @@ public sealed class RoutingAndBrowserTests : Fixture
         Assert.Equal("Alice, Bob", fab.Authors);
         Assert.False(fab.HasChineseLang);
         Assert.Contains(fab.Dependencies, d => d.ModId == "fabricloader" && d.Mandatory);
+
+        // Modrinth datapack-to-NeoForge inline table TOML + safe handling of unknown backslash escapes
+        var inlineJar = Path.Combine(Paths.DataRoot, "tidal-towns-2.0.jar");
+        Archive(inlineJar, ("META-INF/neoforge.mods.toml", """
+            license = 'All-Rights-Reserved'
+            mods = [
+                { modId = 'mr_tidal_towns', version = '2.0', displayName = "Tidal \xTowns", description = 'Floating villages.', authors = 'joshieman', displayURL = 'https://modrinth.com/datapack/tidal-towns' },
+            ]
+            """));
+        var inline = EraLauncher.Core.Maintenance.ModJarInspector.Inspect(inlineJar, enabled: true);
+        Assert.Equal("NeoForge", inline.Loader);
+        Assert.Equal("mr_tidal_towns", inline.ModId);
+        Assert.Equal("2.0", inline.Version);
+        Assert.Equal(@"Tidal \xTowns", inline.DisplayName);
+        Assert.Equal("joshieman", inline.Authors);
+        Assert.Equal("Floating villages.", inline.Description);
     }
 
     private sealed class ChunkTranslationHandler : HttpMessageHandler

@@ -6,6 +6,8 @@ namespace EraLauncher.Core.Infrastructure;
 /// <summary>Only an automatic, refused loopback proxy is eligible for direct fallback.</summary>
 internal static class EraHttp
 {
+    internal static string UserAgent => $"StarEraLauncher/{Updates.UpdateService.ResolveRunningVersion()} (https://github.com/ARE-AAC/EraLauncher)";
+
     internal static HttpClient Create(TimeSpan timeout, Func<string?>? proxy = null)
         => new(new AutoDirectFallbackHandler(Handler(true), Handler(false), proxy)) { Timeout = timeout };
 
