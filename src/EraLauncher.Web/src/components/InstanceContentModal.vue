@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { X, Package, Sparkles, Image, Globe, Search, Trash2, Power, FolderOpen, RefreshCw } from 'lucide-vue-next'
+import { X, Package, Sparkles, Image, Globe, Search, Trash2, Power, FolderOpen, RefreshCw, Info } from 'lucide-vue-next'
 import { errorMessage } from '../api/bridge'
 import { instancesApi } from '../api/instances'
 import { bytes } from '../api/packs'
-import type { ContentKind, InstanceContentItem } from '../api/contracts'
+import type { ContentKind, InstalledModDetail, InstanceContentItem } from '../api/contracts'
 import type { EraInstance } from '../stores/models'
 import { useAppStore } from '../stores/appStore'
+import ModDetailDrawer from './ModDetailDrawer.vue'
 
 const props = defineProps<{ instance: EraInstance }>()
 const emit = defineEmits<{ close: [] }>()
@@ -26,6 +27,11 @@ const loading = ref(false)
 const busyName = ref('')
 const confirmDeleteName = ref('')
 const error = ref('')
+const selectedModName = ref('')
+const modDetail = ref<InstalledModDetail | null>(null)
+const detailLoading = ref(false)
+const detailError = ref('')
+let detailTicket = 0
 
 const filtered = computed(() => {
   const q = query.value.trim().toLowerCase()
@@ -50,8 +56,47 @@ async function load() {
 
 watch(activeKind, () => {
   query.value = ''
+  closeModDetail()
   void load()
 })
+
+function closeModDetail() {
+  ++detailTicket
+  selectedModName.value = ''
+  modDetail.value = null
+  detailError.value = ''
+  detailLoading.value = false
+}
+
+async function openModDetail(item: InstanceContentItem) {
+  if (item.kind !== 'mod') return
+  const ticket = ++detailTicket
+  selectedModName.value = item.name
+  modDetail.value = null
+  detailError.value = ''
+  detailLoading.value = true
+  try {
+    const res = await instancesApi.inspectMod({ instanceId: props.instance.id, name: item.name })
+    if (ticket !== detailTicket) return
+    modDetail.value = res
+  } catch (e) {
+    if (ticket !== detailTicket) return
+    detailError.value = errorMessage(e) || '读取 Mod 详情失败'
+  } finally {
+    if (ticket === detailTicket) detailLoading.value = false
+  }
+}
+
+async function toggleSelectedMod() {
+  const cur = modDetail.value
+  if (!cur) return
+  const targetItem = items.value.find((i) => i.name === cur.fileName)
+  if (!targetItem) return
+  await toggleMod(targetItem)
+  const nextName = cur.enabled ? `${cur.fileName}.disabled` : cur.fileName.replace(/\.disabled$/i, '')
+  const nextItem = items.value.find((i) => i.name === nextName)
+  if (nextItem) await openModDetail(nextItem)
+}
 
 onMounted(() => {
   void load()
@@ -153,7 +198,18 @@ async function openInstanceFolder() {
 
         <p v-if="error" role="alert" class="text-rose-500">{{ error }}</p>
 
-        <div class="flex-1 overflow-y-auto space-y-2 pr-1">
+        <ModDetailDrawer
+          v-if="selectedModName"
+          :detail="modDetail"
+          :loading="detailLoading"
+          :busy="busyName === (modDetail?.fileName ?? selectedModName)"
+          :error="detailError"
+          @back="closeModDetail"
+          @toggle="toggleSelectedMod"
+          @open-link="emit('close')"
+        />
+
+        <div v-else class="flex-1 overflow-y-auto space-y-2 pr-1">
           <div v-if="loading" class="p-10 text-center" style="color:var(--text-muted)">正在扫描实例目录...</div>
           <div v-else-if="filtered.length === 0" class="p-10 text-center rounded-2xl" style="background:var(--bg-subtle); color:var(--text-muted)">
             {{ query ? '没有匹配的项目' : '该分类下暂无已安装文件' }}
@@ -163,7 +219,8 @@ async function openInstanceFolder() {
             :key="item.name"
             class="flex items-center justify-between gap-3 px-4 py-2.5 rounded-2xl border transition"
             style="background:var(--bg-subtle); border-color:var(--border-subtle)"
-            :class="!item.enabled ? 'opacity-65' : ''"
+            :class="[!item.enabled ? 'opacity-65' : '', item.kind === 'mod' ? 'cursor-pointer hover:border-[var(--accent)]' : '']"
+            @click="item.kind === 'mod' && openModDetail(item)"
           >
             <div class="min-w-0 flex-1">
               <div class="font-medium text-xs truncate font-mono" :title="item.name">{{ item.name }}</div>
@@ -176,7 +233,16 @@ async function openInstanceFolder() {
               </div>
             </div>
 
-            <div class="flex items-center gap-1.5 shrink-0">
+            <div class="flex items-center gap-1.5 shrink-0" @click.stop>
+              <button
+                v-if="item.kind === 'mod'"
+                class="btn-secondary px-2.5 py-1.5 text-[11px] flex items-center gap-1"
+                title="查看 Mod 详情"
+                @click="openModDetail(item)"
+              >
+                <Info class="w-3 h-3" />
+                <span>详情</span>
+              </button>
               <button
                 v-if="item.kind === 'mod'"
                 class="btn-secondary px-2.5 py-1.5 text-[11px] flex items-center gap-1"

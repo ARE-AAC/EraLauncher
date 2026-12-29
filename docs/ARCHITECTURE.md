@@ -1,4 +1,4 @@
-# 浮星启动器（StarEra Launcher）架构 · 0.8.7 / M7.7
+# 浮星启动器（StarEra Launcher）架构 · 0.8.8 / M7.8
 
 ## 依赖方向
 

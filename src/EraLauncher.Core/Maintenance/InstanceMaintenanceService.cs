@@ -149,6 +149,41 @@ public sealed class InstanceMaintenanceService(AppPaths paths, InstanceManager i
         return list.OrderBy(x => x.Name, StringComparer.OrdinalIgnoreCase).ToList();
     }
 
+    public static async Task<InstalledModDetail> InspectModAsync(
+        EraInstance inst, string name, HttpClient? http = null, CancellationToken ct = default)
+    {
+        var (dir, _) = ResolveContentDirectory(inst, "mod");
+        var path = LocalFiles.Child(dir, name);
+        if (!File.Exists(path))
+            throw new FileNotFoundException($"未找到 Mod 文件：{name}");
+        var enabled = name.EndsWith(".jar", StringComparison.OrdinalIgnoreCase);
+        if (!enabled && !name.EndsWith(".jar.disabled", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("仅支持查看 .jar / .jar.disabled 模组详情。");
+
+        var detail = ModJarInspector.Inspect(path, enabled);
+        if (http is null || string.IsNullOrWhiteSpace(detail.Sha1))
+            return detail;
+
+        try
+        {
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            limit.CancelAfter(TimeSpan.FromSeconds(2.5));
+            using var req = new HttpRequestMessage(HttpMethod.Get,
+                $"https://api.modrinth.com/v2/version_file/{detail.Sha1}?algorithm=sha1");
+            req.Headers.UserAgent.ParseAdd("StarEraLauncher/0.8.8 (https://github.com/ARE-AAC/EraLauncher)");
+            using var resp = await http.SendAsync(req, limit.Token).ConfigureAwait(false);
+            if (resp.IsSuccessStatusCode)
+            {
+                using var doc = System.Text.Json.JsonDocument.Parse(await resp.Content.ReadAsStringAsync(limit.Token).ConfigureAwait(false));
+                if (doc.RootElement.TryGetProperty("project_id", out var pid) && pid.GetString() is { Length: > 0 } projectId)
+                    return detail with { ModrinthUrl = $"https://modrinth.com/mod/{Uri.EscapeDataString(projectId)}" };
+            }
+        }
+        catch { }
+
+        return detail;
+    }
+
     public static InstanceContentItem ToggleContent(EraInstance inst, string kind, string name, bool enabled)
     {
         var (dir, normalized) = ResolveContentDirectory(inst, kind);

@@ -186,7 +186,7 @@ public sealed class WebPageTranslator(AppPaths paths, ConfigStore config, ModelM
             {
                 if (group.Count == 1)
                 {
-                    var tr = await TranslateSingleOnlineAsync(target, group[0], ct);
+                    var tr = await TranslateSingleOrChunkedOnlineAsync(target, group[0], ct);
                     if (!string.IsNullOrWhiteSpace(tr)) lock (map) map[group[0]] = tr;
                     return;
                 }
@@ -205,7 +205,7 @@ public sealed class WebPageTranslator(AppPaths paths, ConfigStore config, ModelM
                 // Fallback only for this small batch if the API merged/split lines
                 foreach (var src in group)
                 {
-                    var tr = await TranslateSingleOnlineAsync(target, src, ct);
+                    var tr = await TranslateSingleOrChunkedOnlineAsync(target, src, ct);
                     if (!string.IsNullOrWhiteSpace(tr)) lock (map) map[src] = tr;
                 }
             }
@@ -236,6 +236,47 @@ public sealed class WebPageTranslator(AppPaths paths, ConfigStore config, ModelM
         }
         if (current.Count > 0) batches.Add(current);
         return batches;
+    }
+
+    private async Task<string?> TranslateSingleOrChunkedOnlineAsync(string target, string text, CancellationToken ct)
+    {
+        if (System.Text.Encoding.UTF8.GetByteCount(text) <= 480)
+            return await TranslateSingleOnlineAsync(target, text, ct);
+
+        // Losslessly split multi-sentence long paragraphs into <= 440-byte chunks (never truncate unbreakable tokens)
+        var sentences = Regex.Split(text, @"(?<=[.!?。！？;；])\s+")
+            .Where(s => !string.IsNullOrWhiteSpace(s))
+            .ToArray();
+        if (sentences.Length < 2) return null;
+
+        var chunks = new List<string>();
+        var current = "";
+        foreach (var s in sentences)
+        {
+            if (System.Text.Encoding.UTF8.GetByteCount(s) > 460) return null;
+            var candidate = current.Length == 0 ? s : current + " " + s;
+            if (System.Text.Encoding.UTF8.GetByteCount(candidate) > 440)
+            {
+                if (current.Length > 0) chunks.Add(current);
+                current = s;
+            }
+            else
+            {
+                current = candidate;
+            }
+        }
+        if (current.Length > 0) chunks.Add(current);
+        if (chunks.Count is < 2 or > 6) return null;
+
+        var translatedChunks = new List<string>(chunks.Count);
+        foreach (var chunk in chunks)
+        {
+            var tr = await TranslateSingleOnlineAsync(target, chunk, ct);
+            if (string.IsNullOrWhiteSpace(tr)) return null;
+            translatedChunks.Add(tr);
+        }
+        var sep = target == "en-US" ? " " : "";
+        return string.Join(sep, translatedChunks);
     }
 
     private async Task<string?> TranslateSingleOnlineAsync(string target, string text, CancellationToken ct)

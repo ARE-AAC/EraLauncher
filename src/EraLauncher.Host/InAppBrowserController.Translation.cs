@@ -84,7 +84,7 @@ internal sealed partial class InAppBrowserController
             var batch = root.GetProperty("texts");
             if (id <= _batchId || batch.GetArrayLength() is < 1 or > 24) return;
             var texts = batch.EnumerateArray().Select(e => e.GetString() ?? "").ToArray();
-            if (texts.Any(t => t.Length > 900)) return;
+            if (texts.Any(t => t.Length > 1600)) return;
             _batchId = id;
             _handling = true;
             try

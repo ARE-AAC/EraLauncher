@@ -21,7 +21,7 @@ export const useAppStore = defineStore('app', () => {
   const downloadChannel = ref<DownloadChannel>('mod')
 
   const config = ref(defaultConfig())
-  const appInfo = ref({ name: 'StarEra Launcher', displayName: '浮星启动器', version: '0.8.7', isPortable: false, dataRoot: '' })
+  const appInfo = ref({ name: 'StarEra Launcher', displayName: '浮星启动器', version: '0.8.8', isPortable: false, dataRoot: '' })
   const updateInfo = ref<UpdateInfo | null>(null)
   const checkingUpdate = ref(false)
   const applyingUpdate = ref(false)

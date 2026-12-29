@@ -8,10 +8,14 @@ internal static class BrowserTranslateScript
           window.__eraWebTrInstalled = true;
 
           const SKIP_TAGS = new Set(['SCRIPT','STYLE','NOSCRIPT','CODE','PRE','KBD','SAMP','SVG','MATH','CANVAS','TEXTAREA','INPUT','SELECT','OPTION','IFRAME']);
-          const TARGET_SELECTOR = 'h1,h2,h3,h4,h5,h6,p,li,td,th,blockquote,figcaption,summary,dt,dd,a,button,label';
+          const BLOCK_SELECTOR = 'h1,h2,h3,h4,h5,h6,p,li,td,th,blockquote,figcaption,summary,dt,dd';
+          const INLINE_SELECTOR = 'a,button,label';
+          const TARGET_SELECTOR = BLOCK_SELECTOR + ',' + INLINE_SELECTOR;
+          const NESTED_BLOCK = 'h1,h2,h3,h4,h5,h6,p,li,td,th,blockquote,ul,ol,table,pre,figcaption,summary,dt,dd';
           const COMPACT_ANCESTOR = 'header,nav,footer,[role="navigation"],[role="menu"],[role="menubar"],[role="tablist"],[role="tab"],[role="menuitem"],button,th,summary,label';
           const COMPACT_CLASS_RE = /\b(nav|navbar|header|menu|dropdown|popover|tab|tabs|tablist|breadcrumb|badge|pill|chip|btn|button|toolbar|topbar|sidebar)\b/i;
           const PROTECTED_CONTENT = 'code,pre,kbd,samp,input,textarea,select,option,script,style,svg,math,[contenteditable],[translate=no],[aria-hidden=true]';
+          const HARD_FORM_OR_EDIT = 'input,textarea,select,option,form,[contenteditable]';
           const pending = new Map();
           const savedTextNodes = new Map();
           let seq = 0;
@@ -106,8 +110,29 @@ internal static class BrowserTranslateScript
               if (p2 && typeof p2.className === 'string' && /\b(dropdown|menu|tablist|navbar)\b/i.test(p2.className)) return false;
             }
             if (typeof el.className === 'string' && COMPACT_CLASS_RE.test(el.className) && !isHeading) return false;
-            if (text.length < 28 && !(inMain && isHeading)) return false;
+            if (text.length < 12 && !(inMain && isHeading)) return false;
             return /^(P|LI|BLOCKQUOTE|FIGCAPTION|DD|TD|H[1-4])$/.test(el.tagName);
+          }
+
+          function isArticleBlockTag(tag) {
+            return /^(H[1-6]|P|LI|TD|TH|BLOCKQUOTE|FIGCAPTION|SUMMARY|DT|DD)$/.test(tag);
+          }
+
+          function hasBlockingChild(el, isBlock, allowRichBlock) {
+            if (isBlock) {
+              if (el.querySelector(NESTED_BLOCK + ',' + HARD_FORM_OR_EDIT)) return true;
+              if (!allowRichBlock && el.querySelector(PROTECTED_CONTENT)) return true;
+              return false;
+            }
+            return !!el.querySelector(TARGET_SELECTOR + ',' + PROTECTED_CONTENT);
+          }
+
+          function isInlineInsideArticleBlock(el) {
+            const parentBlock = el.closest('p,li,td,blockquote,figcaption,dd,h1,h2,h3,h4,h5,h6');
+            if (!parentBlock || parentBlock === el) return false;
+            if (isSkipped(parentBlock) || parentBlock.closest(COMPACT_ANCESTOR)) return false;
+            if (parentBlock.querySelector(NESTED_BLOCK + ',' + HARD_FORM_OR_EDIT)) return false;
+            return canUseBilingualBlock(parentBlock, (parentBlock.innerText || '').trim().replace(/\s+/g, ' '));
           }
 
           function replaceTextInPlace(el, origText, translatedText) {
@@ -160,18 +185,21 @@ internal static class BrowserTranslateScript
             for (const el of nodes) {
               if (el.getAttribute('data-era-tr-done') === stamp) continue;
               if (isSkipped(el) || !isVisible(el)) continue;
-              if (el.querySelector(TARGET_SELECTOR + ',' + PROTECTED_CONTENT)) continue;
               if (el.hasAttribute('data-era-tr-orig')) continue;
+              const isBlock = isArticleBlockTag(el.tagName);
               const raw = (el.getAttribute('data-era-tr-orig') || el.innerText || '').trim().replace(/\s+/g, ' ');
-              if (raw.length < 2 || raw.length > 900) continue;
+              if (raw.length < 2 || raw.length > 1600) continue;
+              const allowRichBlock = isBlock && activeMode === 'bilingual' && canUseBilingualBlock(el, raw);
+              if (hasBlockingChild(el, isBlock, allowRichBlock)) continue;
+              if (!isBlock && activeMode === 'bilingual' && isInlineInsideArticleBlock(el)) continue;
               if (/^[\d\s.,:/%+\-–—()[\]#@!?*=_|~]+$/.test(raw)) continue;
               if (/^(?:(?:v|mc|minecraft|version|forge|neoforge|fabric|quilt)\s*)?\d[\d.]*([+_-][\w.-]+)*$/i.test(raw)) continue;
               if (seen.has(el)) continue;
               seen.add(el);
-              list.push({ el, text: raw, score: priorityScore(el) });
+              list.push({ el, text: raw, isBlock, allowRichBlock, score: priorityScore(el) });
             }
             list.sort((a, b) => b.score - a.score);
-            return list.slice(0, 140);
+            return list.slice(0, 220);
           }
 
           function requestBatch(texts, targetLang) {
@@ -216,7 +244,7 @@ internal static class BrowserTranslateScript
                   for (let j = 0; j < slice.length; j++) {
                     const item = slice[j];
                     const el = item.el;
-                    if (!el.isConnected || isSkipped(el) || el.querySelector(TARGET_SELECTOR + ',' + PROTECTED_CONTENT) ||
+                    if (!el.isConnected || isSkipped(el) || hasBlockingChild(el, item.isBlock, item.allowRichBlock) ||
                         (el.innerText || '').trim().replace(/\s+/g, ' ') !== item.text) continue;
                     const tr = (translated[j] || '').trim();
                     item.el.setAttribute('data-era-tr-done', stamp);

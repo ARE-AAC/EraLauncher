@@ -41,3 +41,31 @@ public sealed record StorageCleanupResult(
     string Target,
     long FreedBytes,
     int RemovedItems);
+
+public sealed record ModDependencyInfo(
+    string ModId,
+    string VersionRange,
+    bool Mandatory);
+
+public sealed record InstalledModDetail(
+    string FileName,
+    string FilePath,
+    long SizeBytes,
+    bool Enabled,
+    DateTimeOffset LastModifiedUtc,
+    string Sha1,
+    string Loader,
+    string ModId,
+    string DisplayName,
+    string Version,
+    string Authors,
+    string License,
+    string Description,
+    string? HomepageUrl,
+    string? IssueUrl,
+    string? IconDataUrl,
+    bool HasChineseLang,
+    int LangKeyCount,
+    IReadOnlyList<ModDependencyInfo> Dependencies,
+    string? ModrinthUrl,
+    string? McmodSearchUrl);

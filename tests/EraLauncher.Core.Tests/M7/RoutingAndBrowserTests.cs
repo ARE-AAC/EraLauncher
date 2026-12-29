@@ -109,6 +109,118 @@ public sealed class RoutingAndBrowserTests : Fixture
         Assert.Equal(3, fake.Calls);
     }
 
+    [Fact]
+    public async Task LongMultiSentenceParagraphTranslatesViaSentenceChunksWithoutTruncation()
+    {
+        using var cfg = new ConfigStore(Paths);
+        using var fake = new ChunkTranslationHandler();
+        using var http = new HttpClient(fake);
+        using var tr = new WebPageTranslator(Paths, cfg, new ModelManager(Paths, http), http);
+        var s1 = "AuthCore provides full server-side authentication for Fabric, Forge, NeoForge, and Velocity proxies with Redis single sign-on support and zero client installation needed. ";
+        var s2 = "Every join path passes through a seven-layer detection stack with risk-score captchas, brute-force lockouts, honeypots, CIDR rules, and bounded memory caches. ";
+        var s3 = "Administrators can also dry-run configuration integrity checks with /authcore validate and monitor activity from an optional local web dashboard. ";
+        var s4 = "Each released jar works as both a server mod and a proxy plugin while keeping memory flat under join storms.";
+        var longParagraph = s1 + s2 + s3 + s4;
+        Assert.True(Encoding.UTF8.GetByteCount(longParagraph) > 480);
+
+        var translated = await tr.TranslateBatchAsync("zh-CN", [longParagraph]);
+        Assert.Single(translated);
+        Assert.StartsWith("中文段1", translated[0], StringComparison.Ordinal);
+        Assert.Contains("中文段2", translated[0], StringComparison.Ordinal);
+        Assert.True(fake.Calls >= 2);
+    }
+
+    [Fact]
+    public void ModJarInspector_ReadsNeoForgeAndFabricMetadataIconDepsAndZhLang()
+    {
+        var neoJar = Path.Combine(Paths.DataRoot, "bohemia-sample-1.2.3.jar");
+        Archive(neoJar,
+            ("META-INF/MANIFEST.MF", "Manifest-Version: 1.0\r\nImplementation-Version: 1.2.3\r\n"),
+            ("META-INF/neoforge.mods.toml", """
+                license="MIT"
+                issueTrackerURL="https://github.com/ARE-AAC/EraLauncher/issues"
+                [[mods]]
+                modId="bohemia_core"
+                version="${file.jarVersion}"
+                displayName="Bohemia Chronicles Core"
+                displayURL="https://modrinth.com/mod/bohemia"
+                logoFile="icon.png"
+                authors="ARE-AAC"
+                description='''
+                Medieval Bohemia realism mod.
+                Supports NPC workshops.
+                '''
+                [[dependencies.bohemia_core]]
+                modId="neoforge"
+                type="required"
+                versionRange="[21.1,)"
+                [[dependencies.bohemia_core]]
+                modId="jei"
+                type="optional"
+                versionRange="*"
+                """),
+            ("assets/bohemia_core/lang/zh_cn.json", """{"item.bohemia.sword":"波西米亚长剑","item.bohemia.shield":"盾牌"}"""));
+
+        // Inject valid PNG icon into the NeoForge JAR
+        using (var zip = System.IO.Compression.ZipFile.Open(neoJar, System.IO.Compression.ZipArchiveMode.Update))
+        {
+            var iconEntry = zip.CreateEntry("icon.png");
+            using var s = iconEntry.Open();
+            var png = new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 1, 0, 0, 0, 1 };
+            s.Write(png, 0, png.Length);
+        }
+
+        var neo = EraLauncher.Core.Maintenance.ModJarInspector.Inspect(neoJar, enabled: true);
+        Assert.Equal("NeoForge", neo.Loader);
+        Assert.Equal("bohemia_core", neo.ModId);
+        Assert.Equal("Bohemia Chronicles Core", neo.DisplayName);
+        Assert.Equal("1.2.3", neo.Version);
+        Assert.Equal("ARE-AAC", neo.Authors);
+        Assert.Equal("MIT", neo.License);
+        Assert.Contains("Medieval Bohemia realism mod.", neo.Description);
+        Assert.Equal("https://modrinth.com/mod/bohemia", neo.HomepageUrl);
+        Assert.StartsWith("data:image/png;base64,", neo.IconDataUrl, StringComparison.Ordinal);
+        Assert.True(neo.HasChineseLang);
+        Assert.Equal(2, neo.LangKeyCount);
+        Assert.Contains(neo.Dependencies, d => d.ModId == "neoforge" && d.Mandatory);
+        Assert.Contains(neo.Dependencies, d => d.ModId == "jei" && !d.Mandatory);
+
+        var fabJar = Path.Combine(Paths.DataRoot, "fabric-demo.jar.disabled");
+        Archive(fabJar, ("fabric.mod.json", """
+            {
+              "id": "demo_fab",
+              "name": "Demo Fabric Mod",
+              "version": "2.0.0",
+              "description": "Fabric test description",
+              "license": "Apache-2.0",
+              "authors": ["Alice", {"name": "Bob"}],
+              "contact": {"homepage": "https://example.org/demo"},
+              "depends": {"fabricloader": ">=0.15.0"}
+            }
+            """));
+
+        var fab = EraLauncher.Core.Maintenance.ModJarInspector.Inspect(fabJar, enabled: false);
+        Assert.Equal("Fabric", fab.Loader);
+        Assert.False(fab.Enabled);
+        Assert.Equal("demo_fab", fab.ModId);
+        Assert.Equal("Demo Fabric Mod", fab.DisplayName);
+        Assert.Equal("2.0.0", fab.Version);
+        Assert.Equal("Alice, Bob", fab.Authors);
+        Assert.False(fab.HasChineseLang);
+        Assert.Contains(fab.Dependencies, d => d.ModId == "fabricloader" && d.Mandatory);
+    }
+
+    private sealed class ChunkTranslationHandler : HttpMessageHandler
+    {
+        public int Calls { get; private set; }
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var n = ++Calls;
+            var json = JsonSerializer.Serialize(new { responseData = new { translatedText = $"中文段{n}。" } });
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json) });
+        }
+    }
+
     private sealed class TranslationHandler : HttpMessageHandler
     {
         public int Calls { get; private set; }

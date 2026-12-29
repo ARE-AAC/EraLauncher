@@ -60,6 +60,12 @@ internal sealed class InstancesAndLaunchRpcModule : RpcModule
                 ?? throw new KeyNotFoundException("实例不存在。");
             return InstanceMaintenanceService.ListContent(inst, GetStr(p, "kind") ?? "mod");
         });
+        Register("instances.inspectMod", async (p, ct) =>
+        {
+            var inst = await Services.Instances.GetAsync(GetStr(p, "instanceId") ?? "", ct)
+                ?? throw new KeyNotFoundException("实例不存在。");
+            return await InstanceMaintenanceService.InspectModAsync(inst, GetStr(p, "name") ?? "", Services.DownloadHttp, ct);
+        });
         Register("instances.contentToggle", async (p, ct) =>
         {
             var id = GetStr(p, "instanceId") ?? "";

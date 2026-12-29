@@ -41,6 +41,14 @@ function browser(nodes) {
   }
   const document = {
     body: {},
+    createElement(tagName) {
+      const attrs = new Map()
+      return {
+        tagName: tagName.toUpperCase(), style: {}, textContent: '',
+        setAttribute: (k, v) => attrs.set(k, v), getAttribute: k => attrs.get(k) ?? null,
+        hasAttribute: k => attrs.has(k), remove() {}
+      }
+    },
     querySelectorAll(selector) {
       if (!selector.startsWith('[')) return nodes
       return nodes.filter(el => el.hasAttribute(selector.slice(1, -1)))
@@ -60,7 +68,7 @@ function browser(nodes) {
   vm.runInContext(injection, env)
   return {
     queries, handlers, observerCount: () => observers,
-    start: stamp => window.__eraSetWebTranslate('zh-CN', 'replace', stamp),
+    start: (stamp, mode = 'replace') => window.__eraSetWebTranslate('zh-CN', mode, stamp),
     stop: () => window.__eraSetWebTranslate('off', 'replace', ''),
     reply: async (request, text) => {
       window.__eraReceiveTranslation(request.session, request.reqId, [text])
@@ -68,6 +76,20 @@ function browser(nodes) {
     }
   }
 }
+
+test('WebView injection: bilingual mode translates paragraphs with inline code without mutating original text', async t => {
+  const appended = []
+  const li = element('LI', 'Authenticates players with /register and /login commands.', true)
+  li.appendChild = node => { appended.push(node) }
+  const ctx = browser([li])
+  t.after(ctx.stop)
+  ctx.start('bi-1', 'bilingual')
+  assert.deepEqual(ctx.queries.map(q => q.texts), [['Authenticates players with /register and /login commands.']])
+  await ctx.reply(ctx.queries[0], '使用 /register 和 /login 命令验证玩家。')
+  assert.equal(li.innerText, 'Authenticates players with /register and /login commands.')
+  assert.equal(appended.length, 1)
+  assert.equal(appended[0].textContent, '使用 /register 和 /login 命令验证玩家。')
+})
 
 test('WebView injection: delayed batch, protected nodes, repeated install and shutdown', async t => {
   const button = element('BUTTON', '  Read more  ')

@@ -77,6 +77,14 @@ export interface InstanceStorageSummary {
 export interface InstanceContentItem {
   kind: ContentKind; name: string; sizeBytes: number; enabled: boolean; isDirectory: boolean; lastModifiedUtc: string
 }
+export interface ModDependencyInfo { modId: string; versionRange: string; mandatory: boolean }
+export interface InstalledModDetail {
+  fileName: string; filePath: string; sizeBytes: number; enabled: boolean; lastModifiedUtc: string; sha1: string
+  loader: string; modId: string; displayName: string; version: string; authors: string; license: string; description: string
+  homepageUrl?: string | null; issueUrl?: string | null; iconDataUrl?: string | null
+  hasChineseLang: boolean; langKeyCount: number; dependencies: ModDependencyInfo[]
+  modrinthUrl?: string | null; mcmodSearchUrl?: string | null
+}
 export interface UninstallInstanceResult {
   deleted: boolean; removedFromDisk: boolean; freedBytes: number; savesBackupPath?: string | null
 }
@@ -157,6 +165,7 @@ export interface RpcContractMap {
   'instances.inspectStorage': Rpc<{id:string}, InstanceStorageSummary>
   'instances.uninstall': Rpc<{id:string; deleteDiskFiles:boolean; backupSavesPath?:string|null}, UninstallInstanceResult>
   'instances.contentList': Rpc<Instance & {kind:ContentKind}, InstanceContentItem[]>
+  'instances.inspectMod': Rpc<Instance & {name:string}, InstalledModDetail>
   'instances.contentToggle': Rpc<Instance & {kind:ContentKind; name:string; enabled:boolean}, InstanceContentItem>
   'instances.contentDelete': Rpc<Instance & {kind:ContentKind; name:string}, {deleted:boolean; freedBytes:number}>
   'instances.openFolder': Rpc<{id:string; folder?:'saves'}, {opened:string}>
