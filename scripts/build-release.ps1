@@ -1,13 +1,13 @@
-$ErrorActionPreference = "Stop"
+﻿$ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 $webDir = Join-Path $root "src\EraLauncher.Web"
 $hostProj = Join-Path $root "src\EraLauncher.Host\EraLauncher.Host.csproj"
 $outRoot = Join-Path $root "publish"
 
-$version = "0.8.3"
+$version = "0.8.4"
 $tag = "v$version"
 $repo = "ARE-AAC/EraLauncher"
-$label = "M7.3"
+$label = "M7.4"
 
 Write-Host "[1/5] Building Vue 3 frontend..."
 Push-Location $webDir

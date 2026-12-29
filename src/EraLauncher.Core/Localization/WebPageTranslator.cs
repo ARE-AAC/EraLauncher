@@ -13,6 +13,57 @@ public sealed class WebPageTranslator(AppPaths paths, ConfigStore config, ModelM
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
     };
 
+    private static readonly Dictionary<string, (string ZhCn, string ZhTw)> McWebGlossary = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Mods"] = ("模组", "模組"),
+        ["Mod"] = ("模组", "模組"),
+        ["Modpacks"] = ("整合包", "整合包"),
+        ["Modpack"] = ("整合包", "整合包"),
+        ["Shaders"] = ("光影", "光影"),
+        ["Shader"] = ("光影", "光影"),
+        ["Resource Packs"] = ("资源包", "資源包"),
+        ["Data Packs"] = ("数据包", "資料包"),
+        ["Plugins"] = ("插件", "外掛"),
+        ["Worlds"] = ("地图存档", "地圖存檔"),
+        ["Description"] = ("简介", "簡介"),
+        ["Files"] = ("文件", "檔案"),
+        ["Gallery"] = ("图库", "圖庫"),
+        ["Relations"] = ("依赖关系", "相依關係"),
+        ["Dependencies"] = ("前置依赖", "前置相依"),
+        ["Issues"] = ("问题反馈", "問題回報"),
+        ["Source"] = ("源码", "原始碼"),
+        ["Changelog"] = ("更新日志", "更新日誌"),
+        ["Versions"] = ("版本", "版本"),
+        ["Version"] = ("版本", "版本"),
+        ["Download"] = ("下载", "下載"),
+        ["Downloads"] = ("下载量", "下載量"),
+        ["Details"] = ("详情", "詳情"),
+        ["Created"] = ("创建时间", "建立時間"),
+        ["Updated"] = ("更新时间", "更新時間"),
+        ["License"] = ("协议", "授權協議"),
+        ["Browse"] = ("浏览", "瀏覽"),
+        ["Browse All"] = ("浏览全部", "瀏覽全部"),
+        ["Discover"] = ("发现", "探索"),
+        ["Create"] = ("创作", "創作"),
+        ["Search"] = ("搜索", "搜尋"),
+        ["Sign In"] = ("登录", "登入"),
+        ["Sign Up"] = ("注册", "註冊"),
+        ["Go Premium"] = ("升级会员", "升級會員"),
+        ["Get CurseForge App"] = ("获取 CurseForge 客户端", "取得 CurseForge 用戶端"),
+        ["Platforms"] = ("平台", "平台"),
+        ["Loaders"] = ("加载器", "載入器"),
+        ["Game Versions"] = ("游戏版本", "遊戲版本"),
+        ["Categories"] = ("分类", "分類"),
+        ["Supported environments"] = ("支持的环境", "支援的環境"),
+        ["Client"] = ("客户端", "用戶端"),
+        ["Server"] = ("服务端", "伺服器"),
+        ["Client and server"] = ("客户端与服务端", "用戶端與伺服器"),
+        ["Required"] = ("必需", "必需"),
+        ["Optional"] = ("可选", "可選"),
+        ["Minecraft"] = ("我的世界", "當個創世神"),
+        ["Minecraft: Java Edition"] = ("我的世界：Java 版", "當個創世神：Java 版")
+    };
+
     private readonly SemaphoreSlim _sidecarLock = new(1, 1);
     private LlamaSidecar? _sidecar;
 
@@ -43,6 +94,11 @@ public sealed class WebPageTranslator(AppPaths paths, ConfigStore config, ModelM
                 results[i] = "";
                 continue;
             }
+            if (TryGlossary(src, target, out var glossaryHit))
+            {
+                results[i] = glossaryHit;
+                continue;
+            }
             if (cached.TryGetValue(src, out var hit))
             {
                 results[i] = hit;
@@ -60,12 +116,14 @@ public sealed class WebPageTranslator(AppPaths paths, ConfigStore config, ModelM
 
         var fresh = new Dictionary<string, string>(StringComparer.Ordinal);
         var distinctPending = pending.Select(p => p.Text).Distinct().ToArray();
-        var translated = await TryLocalAiBatchAsync(target, distinctPending, ct);
+
+        // Online batched translation first (~0.8-1.2s per screen); fall back to local offline AI only when offline/missed.
+        var translated = await TryOnlineBatchedAsync(target, distinctPending, ct);
         var missed = distinctPending.Where(s => !translated.ContainsKey(s)).ToArray();
         if (missed.Length > 0)
         {
-            var online = await TryOnlineBatchAsync(target, missed, ct);
-            foreach (var (k, v) in online) translated.TryAdd(k, v);
+            var local = await TryLocalAiBatchAsync(target, missed, ct);
+            foreach (var (k, v) in local) translated.TryAdd(k, v);
         }
 
         foreach (var (idx, src) in pending)
@@ -85,6 +143,17 @@ public sealed class WebPageTranslator(AppPaths paths, ConfigStore config, ModelM
         return results;
     }
 
+    internal static bool TryGlossary(string text, string target, out string translated)
+    {
+        if (target is "zh-CN" or "zh-TW" && McWebGlossary.TryGetValue(text, out var entry))
+        {
+            translated = target == "zh-TW" ? entry.ZhTw : entry.ZhCn;
+            return true;
+        }
+        translated = "";
+        return false;
+    }
+
     internal static bool AlreadyInTargetLanguage(string text, string target)
     {
         int cjk = Regex.Count(text, @"[\u3400-\u9fff]");
@@ -95,6 +164,94 @@ public sealed class WebPageTranslator(AppPaths paths, ConfigStore config, ModelM
             "zh-CN" => cjk >= 2 && (latin == 0 || cjk * 3 >= latin),
             _ => false
         };
+    }
+
+    private async Task<Dictionary<string, string>> TryOnlineBatchedAsync(string target, string[] items, CancellationToken ct)
+    {
+        var map = new Dictionary<string, string>(StringComparer.Ordinal);
+        var groups = PackOnlineBatches(items);
+        using var sem = new SemaphoreSlim(6);
+        var tasks = groups.Select(async group =>
+        {
+            await sem.WaitAsync(ct);
+            try
+            {
+                if (group.Count == 1)
+                {
+                    var tr = await TranslateSingleOnlineAsync(target, group[0], ct);
+                    if (!string.IsNullOrWhiteSpace(tr)) lock (map) map[group[0]] = tr;
+                    return;
+                }
+
+                var combined = string.Join('\n', group.Select(s => s.Replace('\r', ' ').Replace('\n', ' ')));
+                var raw = await TranslateSingleOnlineAsync(target, combined, ct);
+                var lines = (raw ?? "").Split('\n', StringSplitOptions.TrimEntries);
+                if (lines.Length == group.Count && lines.All(l => !string.IsNullOrWhiteSpace(l)))
+                {
+                    lock (map)
+                    {
+                        for (int i = 0; i < group.Count; i++) map[group[i]] = lines[i];
+                    }
+                    return;
+                }
+
+                // Fallback only for this small batch if the API merged/split lines
+                foreach (var src in group)
+                {
+                    var tr = await TranslateSingleOnlineAsync(target, src, ct);
+                    if (!string.IsNullOrWhiteSpace(tr)) lock (map) map[src] = tr;
+                }
+            }
+            catch { }
+            finally { sem.Release(); }
+        });
+        await Task.WhenAll(tasks);
+        return map;
+    }
+
+    private static List<List<string>> PackOnlineBatches(string[] items)
+    {
+        var batches = new List<List<string>>();
+        var current = new List<string>();
+        int chars = 0;
+        foreach (var raw in items)
+        {
+            var s = raw.Length > 450 ? raw[..450] : raw;
+            if (current.Count > 0 && (current.Count >= 8 || chars + s.Length + 1 > 430))
+            {
+                batches.Add(current);
+                current = [];
+                chars = 0;
+            }
+            current.Add(raw);
+            chars += s.Length + 1;
+        }
+        if (current.Count > 0) batches.Add(current);
+        return batches;
+    }
+
+    private async Task<string?> TranslateSingleOnlineAsync(string target, string text, CancellationToken ct)
+    {
+        if (text.Length > 480) text = text[..480];
+        bool hasCjk = Regex.IsMatch(text, @"[\u3400-\u9fff]");
+        var srcLang = hasCjk ? "zh-CN" : "en";
+        var dstLang = target switch { "en-US" => "en", "zh-TW" => "zh-TW", _ => "zh-CN" };
+        if (srcLang.Equals(dstLang, StringComparison.OrdinalIgnoreCase)) return text;
+
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        cts.CancelAfter(TimeSpan.FromSeconds(5));
+        var url = $"https://api.mymemory.translated.net/get?q={Uri.EscapeDataString(text)}&langpair={srcLang}|{dstLang}";
+        using var resp = await http.GetAsync(url, cts.Token);
+        if (!resp.IsSuccessStatusCode) return null;
+        using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync(cts.Token));
+        if (doc.RootElement.TryGetProperty("responseData", out var rd) &&
+            rd.TryGetProperty("translatedText", out var tt) && tt.ValueKind == JsonValueKind.String)
+        {
+            var val = tt.GetString()?.Trim();
+            if (!string.IsNullOrWhiteSpace(val) && !val.Contains("MYMEMORY WARNING", StringComparison.OrdinalIgnoreCase))
+                return val;
+        }
+        return null;
     }
 
     private async Task<Dictionary<string, string>> TryLocalAiBatchAsync(string target, string[] items, CancellationToken ct)
@@ -153,50 +310,6 @@ public sealed class WebPageTranslator(AppPaths paths, ConfigStore config, ModelM
             }
         }
         return map;
-    }
-
-    private async Task<Dictionary<string, string>> TryOnlineBatchAsync(string target, string[] items, CancellationToken ct)
-    {
-        var map = new Dictionary<string, string>(StringComparer.Ordinal);
-        using var sem = new SemaphoreSlim(4);
-        var tasks = items.Select(async src =>
-        {
-            await sem.WaitAsync(ct);
-            try
-            {
-                var tr = await TranslateSingleOnlineAsync(target, src, ct);
-                if (!string.IsNullOrWhiteSpace(tr))
-                    lock (map) map[src] = tr;
-            }
-            catch { }
-            finally { sem.Release(); }
-        });
-        await Task.WhenAll(tasks);
-        return map;
-    }
-
-    private async Task<string?> TranslateSingleOnlineAsync(string target, string text, CancellationToken ct)
-    {
-        if (text.Length > 480) text = text[..480];
-        bool hasCjk = Regex.IsMatch(text, @"[\u3400-\u9fff]");
-        var srcLang = hasCjk ? "zh-CN" : "en";
-        var dstLang = target switch { "en-US" => "en", "zh-TW" => "zh-TW", _ => "zh-CN" };
-        if (srcLang.Equals(dstLang, StringComparison.OrdinalIgnoreCase)) return text;
-
-        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        cts.CancelAfter(TimeSpan.FromSeconds(6));
-        var url = $"https://api.mymemory.translated.net/get?q={Uri.EscapeDataString(text)}&langpair={srcLang}|{dstLang}";
-        using var resp = await http.GetAsync(url, cts.Token);
-        if (!resp.IsSuccessStatusCode) return null;
-        using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync(cts.Token));
-        if (doc.RootElement.TryGetProperty("responseData", out var rd) &&
-            rd.TryGetProperty("translatedText", out var tt) && tt.ValueKind == JsonValueKind.String)
-        {
-            var val = tt.GetString()?.Trim();
-            if (!string.IsNullOrWhiteSpace(val) && !val.Contains("MYMEMORY WARNING", StringComparison.OrdinalIgnoreCase))
-                return val;
-        }
-        return null;
     }
 
     public void Dispose()

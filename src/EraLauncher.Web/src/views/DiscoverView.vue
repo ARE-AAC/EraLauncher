@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onActivated, onDeactivated, ref } from 'vue'
 import { Map, Package, Sparkles, Image, Database, Shirt, Box, Cpu } from 'lucide-vue-next'
 import { useAppStore, type DownloadChannel } from '../stores/appStore'
 import { t } from '../i18n'
@@ -7,15 +7,27 @@ import VanillaVersionsChannel from '../components/discover/VanillaVersionsChanne
 import SkinGalleryChannel from '../components/discover/SkinGalleryChannel.vue'
 import ResourceSearchChannel from '../components/discover/ResourceSearchChannel.vue'
 import MapsChannel from '../components/discover/MapsChannel.vue'
+
+defineOptions({ name: 'DiscoverView' })
+
 const emit = defineEmits<{ (e: 'open-import'): void }>()
 const store = useAppStore()
+const scroller = ref<HTMLElement | null>(null)
+let savedScrollTop = 0
+
+onDeactivated(() => {
+  if (scroller.value) savedScrollTop = scroller.value.scrollTop
+})
+onActivated(() => {
+  if (scroller.value && savedScrollTop > 0) scroller.value.scrollTop = savedScrollTop
+})
 
 const channel = computed({
   get: () => store.downloadChannel,
   set: (v: DownloadChannel) => { store.downloadChannel = v }
 })
 
-const channelTabs = computed<{ id: DownloadChannel; label: string; icon: import("vue").Component }[]>(() => [
+const channelTabs = computed<{ id: DownloadChannel; label: string; icon: import('vue').Component }[]>(() => [
   { id: 'vanilla', label: t('discover.vanilla'), icon: Cpu },
   { id: 'mod', label: t('discover.mod'), icon: Box },
   { id: 'modpack', label: t('discover.modpack'), icon: Package },
@@ -28,7 +40,7 @@ const channelTabs = computed<{ id: DownloadChannel; label: string; icon: import(
 </script>
 
 <template>
-  <div class="h-full overflow-y-auto px-6 pb-6 pt-1">
+  <div ref="scroller" class="h-full overflow-y-auto px-6 pb-6 pt-1">
     <div class="max-w-[1480px] mx-auto space-y-4">
       <!-- TOP HORIZONTAL FLOATING CHANNEL RIBBON (Zero Cramped Left Sidebar!) -->
       <div class="flex items-center justify-between gap-4 flex-wrap">
@@ -56,10 +68,12 @@ const channelTabs = computed<{ id: DownloadChannel; label: string; icon: import(
         </div>
       </div>
 
-      <VanillaVersionsChannel v-if="channel === 'vanilla'" />
-      <SkinGalleryChannel v-else-if="channel === 'skin'" />
-      <MapsChannel v-else-if="channel === 'map'" />
-      <ResourceSearchChannel v-else @open-import="emit('open-import')" />
+      <KeepAlive>
+        <VanillaVersionsChannel v-if="channel === 'vanilla'" key="vanilla" />
+        <SkinGalleryChannel v-else-if="channel === 'skin'" key="skin" />
+        <MapsChannel v-else-if="channel === 'map'" key="map" />
+        <ResourceSearchChannel v-else key="resource" @open-import="emit('open-import')" />
+      </KeepAlive>
     </div>
   </div>
 </template>

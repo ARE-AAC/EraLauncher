@@ -24,7 +24,15 @@ public sealed class MultiLangAndBrowserTests : Fixture
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
             Calls++;
-            const string body = """{"responseData":{"translatedText":"Hello Bohemia"}}""";
+            var query = request.RequestUri?.Query ?? "";
+            var qStart = query.IndexOf("q=", StringComparison.Ordinal);
+            var qEnd = query.IndexOf("&langpair=", StringComparison.Ordinal);
+            var rawQ = qStart >= 0 && qEnd > qStart ? Uri.UnescapeDataString(query[(qStart + 2)..qEnd]) : "";
+            var lines = rawQ.Split('\n');
+            var outText = lines.Length > 1
+                ? string.Join('\n', lines.Select((l, i) => $"译文{i}:{l}"))
+                : "Hello Bohemia";
+            var body = JsonSerializer.Serialize(new { responseData = new { translatedText = outText } });
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = new StringContent(body, Encoding.UTF8, "application/json")
@@ -109,6 +117,31 @@ public sealed class MultiLangAndBrowserTests : Fixture
         var second = await translator.TranslateBatchAsync("en-US", ["你好波西米亚"]);
         Assert.Equal("Hello Bohemia", second[0]);
         Assert.Equal(1, handler.Calls);
+    }
+
+    [Fact]
+    public async Task WebPageTranslatorUsesInstantGlossaryAndPacksMultiLineOnlineBatches()
+    {
+        var cfgStore = new ConfigStore(Paths);
+        var handler = new OnlineTranslateStub();
+        using var http = new HttpClient(handler);
+        var models = new ModelManager(Paths, http);
+        using var translator = new WebPageTranslator(Paths, cfgStore, models, http);
+
+        // MC glossary resolves instantly with zero network calls and avoids bad machine translations ("Mods" != "版主")
+        var glossary = await translator.TranslateBatchAsync("zh-CN", ["Mods", "Description", "Relations"]);
+        Assert.Equal(["模组", "简介", "依赖关系"], glossary);
+        Assert.Equal(0, handler.Calls);
+
+        // Multiple unseen lines are packed into ONE multi-line HTTP request instead of N serial calls
+        var batch = await translator.TranslateBatchAsync("zh-CN", [
+            "A fast, client-side 3D world map.",
+            "Zoom out to see the whole region.",
+            "Explore caves with slice view."
+        ]);
+        Assert.Equal(1, handler.Calls);
+        Assert.StartsWith("译文0:", batch[0], StringComparison.Ordinal);
+        Assert.StartsWith("译文2:", batch[2], StringComparison.Ordinal);
     }
 
     [Fact]

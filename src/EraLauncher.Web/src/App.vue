@@ -46,7 +46,7 @@ onMounted(() => {
     <TitleBar />
 
     <main class="flex-1 overflow-hidden relative">
-      <Transition name="page-glide" mode="out-in">
+      <KeepAlive :include="['DiscoverView', 'NewsView']">
         <PlayHubView
           v-if="store.nav === 'play'"
           key="play"
@@ -99,7 +99,7 @@ onMounted(() => {
         </div>
 
         <SettingsView v-else key="settings" />
-      </Transition>
+      </KeepAlive>
 
       <!-- Global Task Progress Floating Capsule -->
       <div

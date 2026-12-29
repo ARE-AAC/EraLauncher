@@ -109,7 +109,12 @@ function formatRelativeTime(iso?: string) {
   return `${Math.floor(months / 12)} 年前`
 }
 
-watch(channel, () => {
+const RESOURCE_CHANNELS = new Set<DownloadChannel>(['mod', 'modpack', 'datapack', 'resourcepack', 'shader'])
+let lastResourceChannel: DownloadChannel = channel.value
+
+watch(channel, (next) => {
+  if (!RESOURCE_CHANNELS.has(next) || next === lastResourceChannel) return
+  lastResourceChannel = next
   category.value = 'all'
   loader.value = 'all'
   detail.value?.close()
