@@ -43,8 +43,14 @@ public partial class App : Application
         _singleInstanceMutex = mutex;
         _listener = ThreadPool.RegisterWaitForSingleObject(_wake, (_, _) =>
         {
-            if (!Dispatcher.HasShutdownStarted)
-                Dispatcher.InvokeAsync(() => (MainWindow as EraLauncher.Host.MainWindow)?.RestoreFromTray());
+            if (Dispatcher.HasShutdownStarted) return;
+            _ = Dispatcher.BeginInvoke(() =>
+            {
+                if (MainWindow is EraLauncher.Host.MainWindow main && !main.IsClosed)
+                    main.RestoreFromTray();
+                else if (MainWindow is null || (MainWindow is EraLauncher.Host.MainWindow closedMain && closedMain.IsClosed))
+                    Shutdown(0);
+            });
         }, null, Timeout.Infinite, false);
 
         DispatcherUnhandledException += (_, args) =>
@@ -58,10 +64,13 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
-        _listener?.Unregister(null);
-        _wake?.Dispose();
-        _singleInstanceMutex?.ReleaseMutex();
-        _singleInstanceMutex?.Dispose();
+        try { _listener?.Unregister(null); } catch { }
+        try { _wake?.Dispose(); } catch { }
+        try { _singleInstanceMutex?.ReleaseMutex(); } catch { }
+        try { _singleInstanceMutex?.Dispose(); } catch { }
+        _singleInstanceMutex = null;
         base.OnExit(e);
+        // Guarantee no stray WebView2/COM helper window or thread can keep a zombie process holding the mutex.
+        Environment.Exit(e.ApplicationExitCode);
     }
 }

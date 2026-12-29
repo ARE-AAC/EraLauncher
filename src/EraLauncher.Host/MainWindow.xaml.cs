@@ -15,6 +15,7 @@ public partial class MainWindow : Window
     private readonly AppPaths _paths;
     private readonly EraServices _services;
     private bool _closed;
+    internal bool IsClosed => _closed;
     private readonly RpcDispatcher _dispatcher;
     private readonly InAppBrowserController _browser;
     private string _allowedOriginPrefix = "https://app.era.local/";

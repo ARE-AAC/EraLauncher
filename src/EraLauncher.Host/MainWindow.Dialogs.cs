@@ -22,7 +22,18 @@ public partial class MainWindow
             var dlg = new SaveFileDialog { Title = title, FileName = defaultName, Filter = filter };
             return dlg.ShowDialog(this) == true ? dlg.FileName : null;
         }).Task,
-        WindowCommand = action => Dispatcher.Invoke(() => HandleWindowCommand(action)),
+        WindowCommand = action =>
+        {
+            if (action.Equals("close", StringComparison.OrdinalIgnoreCase) ||
+                action.Equals("force-close", StringComparison.OrdinalIgnoreCase))
+            {
+                _ = Dispatcher.BeginInvoke(() => HandleWindowCommand(action));
+            }
+            else
+            {
+                Dispatcher.Invoke(() => HandleWindowCommand(action));
+            }
+        },
         BrowserCommand = (action, url) => Dispatcher.Invoke(() => _browser?.HandleCommand(action, url))
     };
 }

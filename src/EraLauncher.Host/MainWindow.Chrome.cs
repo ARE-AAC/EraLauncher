@@ -37,7 +37,12 @@ public partial class MainWindow : Window, IDisposable
 
     private void OnSessionEnding(object sender, SessionEndingCancelEventArgs args) => _forceClosing = true;
 
-    private void OnHostClosed(object? sender, EventArgs args) => Dispose();
+    private void OnHostClosed(object? sender, EventArgs args)
+    {
+        Dispose();
+        if (Application.Current is { } app && !app.Dispatcher.HasShutdownStarted)
+            app.Shutdown(0);
+    }
 
     public void Dispose()
     {
@@ -49,12 +54,12 @@ public partial class MainWindow : Window, IDisposable
     {
         if (!disposing || _closed) return;
         _closed = true;
-        Application.Current.SessionEnding -= OnSessionEnding;
+        if (Application.Current is { } app) app.SessionEnding -= OnSessionEnding;
         _services.SettingsChanged -= OnSettingsChanged;
-        _tray?.Dispose();
-        _browser.Dispose();
-        WebView.Dispose();
-        _services.Dispose();
+        try { _tray?.Dispose(); } catch { }
+        try { _browser.Dispose(); } catch { }
+        try { WebView.Dispose(); } catch { }
+        try { _services.Dispose(); } catch { }
     }
 
     private void OnSettingsChanged() => Dispatcher.InvokeAsync(() =>

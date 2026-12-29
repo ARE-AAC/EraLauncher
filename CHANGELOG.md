@@ -2,6 +2,13 @@
 
 所有重要版本变更均记录于此。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [0.8.9] - M7.9 (2026-12-29)
+
+### 紧急修复
+- **彻底根治「关闭启动器后进程残留僵尸态导致再次双击打不开」的严重 Bug**：
+  - 根因：使用过内置网页浏览器（第二个 `WebView2`）后，WPF `WebView2` 会留下一个不可见的内部辅助窗口（`136×39`），默认 `ShutdownMode="OnLastWindowClose"` 导致主窗口关闭后 `Application.OnExit` 永不触发，单实例互斥量持续锁死且无托盘图标，再次双击只会向已关闭的僵尸进程发空唤醒信号；
+  - 修复：`App.xaml` 显式锁定 `ShutdownMode="OnMainWindowClose"`（并纳入架构守卫测试）；`MainWindow.Dialogs` 将 `close`/`force-close` 改为异步 `Dispatcher.BeginInvoke` 避免在 RPC 回调中重入释放 WebView2；`MainWindow.OnHostClosed` 显式隔离释放各资源并调用 `Application.Current.Shutdown(0)`；`App.OnExit` 释放单实例互斥量后执行 `Environment.Exit` 兜底，彻底杜绝僵尸残留。
+
 ## [0.8.8] - M7.8 (2026-12-29)
 
 ### 新增与修复

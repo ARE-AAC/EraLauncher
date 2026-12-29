@@ -69,6 +69,8 @@ public sealed class ArchitectureGuardTests
     public void WindowInitializesWebViewOnlyOnce()
     {
         var window = File.ReadAllText(Path.Combine(Root, "src", "EraLauncher.Host", "MainWindow.xaml.cs"));
+        var appXaml = File.ReadAllText(Path.Combine(Root, "src", "EraLauncher.Host", "App.xaml"));
+        Assert.Contains("ShutdownMode=\"OnMainWindowClose\"", appXaml, StringComparison.Ordinal);
         Assert.Single(Regex.Matches(window, @"\bLoaded\s*\+=\s*OnLoaded\b"));
         Assert.Single(Regex.Matches(window, @"\bEraServices\.Create\("));
         Assert.DoesNotContain("new RpcDispatcher(", window);
