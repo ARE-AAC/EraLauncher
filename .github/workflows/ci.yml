@@ -47,3 +47,6 @@ jobs:
 
       - name: Run full test suite & architecture guards
         run: dotnet test EraLauncher.sln -c Release --no-build --verbosity normal
+
+      - name: Run browser injection & frontend state tests
+        run: node --test tests/BrowserAndState.test.cjs

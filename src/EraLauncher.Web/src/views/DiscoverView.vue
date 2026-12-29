@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onActivated, onDeactivated, ref } from 'vue'
+import { computed, watch, onActivated, onDeactivated, ref } from 'vue'
 import { Map, Package, Sparkles, Image, Database, Shirt, Box, Cpu } from 'lucide-vue-next'
 import { useAppStore, type DownloadChannel } from '../stores/appStore'
 import { t } from '../i18n'
@@ -14,6 +14,10 @@ const emit = defineEmits<{ (e: 'open-import'): void }>()
 const store = useAppStore()
 const scroller = ref<HTMLElement | null>(null)
 let savedScrollTop = 0
+watch(() => store.activeInstance?.id, () => {
+  savedScrollTop = 0
+  if (scroller.value) scroller.value.scrollTop = 0
+})
 
 onDeactivated(() => {
   if (scroller.value) savedScrollTop = scroller.value.scrollTop

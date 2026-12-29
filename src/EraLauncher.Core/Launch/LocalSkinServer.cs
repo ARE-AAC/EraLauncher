@@ -76,8 +76,8 @@ internal sealed class LocalSkinServer : IDisposable
             return null;
         }
 
-        var bytes = File.ReadAllBytes(account.SkinPath);
-        if (bytes.Length == 0 || bytes.Length > 2 * 1024 * 1024)
+        var bytes = Skins.SkinService.ReadValidatedSkin(account.SkinPath);
+        if (bytes == null)
         {
             return null;
         }

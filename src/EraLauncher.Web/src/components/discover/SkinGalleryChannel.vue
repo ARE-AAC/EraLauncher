@@ -69,22 +69,24 @@ async function openUrl(url: string) {
 }
 
 async function applyGallerySkin(skin: SkinItem) {
-  if (!store.activeAccount) {
+  const accountId = store.activeAccount?.id
+  if (!accountId) {
     store.showNotice('请先选择玩家账号', 'error')
     return
   }
   try {
     const res = await skinsApi.applyRemote({
-      accountId: store.activeAccount.id,
+      accountId,
       textureUrl: skin.textureUrl,
       model: skin.model
     })
+    if (store.activeAccount?.id !== accountId) return
     if (!res.isSuccess) {
       store.showNotice(res.errorMessage || '应用皮肤失败', 'error')
       return
     }
-    store.activeSkinDataUrl = res.dataUrl
     await store.reloadAccounts()
+    if (store.activeAccount?.id !== accountId) return
     store.showNotice(`已穿戴皮肤「${skin.name}」，返回「启动」页可 3D 旋转查看`, 'success')
   } catch (e) {
     store.showNotice(errorMessage(e) || '应用皮肤失败', 'error')

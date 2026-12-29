@@ -57,6 +57,22 @@ public sealed class AccountStore : IDisposable
         }
     }
 
+    // Do not resurrect an account removed while a remote skin was downloading.
+    internal async Task<AccountRecord?> UpdateSkinAsync(string id, Func<AccountRecord, AccountRecord> update, CancellationToken ct)
+    {
+        await _ioLock.WaitAsync(ct);
+        try
+        {
+            var list = (await LoadAllUnlockedAsync(ct)).ToList();
+            int i = list.FindIndex(a => a.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
+            if (i < 0) return null;
+            list[i] = update(list[i]) with { UpdatedUtc = DateTimeOffset.UtcNow };
+            await SaveAllUnlockedAsync(list, ct);
+            return list[i];
+        }
+        finally { _ioLock.Release(); }
+    }
+
     public async Task RemoveAsync(string accountId, CancellationToken ct = default)
     {
         await _ioLock.WaitAsync(ct);

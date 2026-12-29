@@ -8,6 +8,8 @@ namespace EraLauncher.Host;
 public partial class App : Application
 {
     private Mutex? _singleInstanceMutex;
+    private EventWaitHandle? _wake;
+    private RegisteredWaitHandle? _listener;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -28,13 +30,22 @@ public partial class App : Application
             }
             mutexName = @"Local\EraLauncher_ReleaseSmoke_v1";
         }
-        _singleInstanceMutex = new Mutex(true, mutexName, out var createdNew);
+        // Create the mailbox first, so a double click during XAML loading cannot lose the signal.
+        _wake = new EventWaitHandle(false, EventResetMode.AutoReset, mutexName + "_Wake");
+        var mutex = new Mutex(true, mutexName, out var createdNew);
         if (!createdNew)
         {
-            MessageBox.Show("浮星启动器（StarEra Launcher）已在运行中。", "浮星启动器", MessageBoxButton.OK, MessageBoxImage.Information);
+            mutex.Dispose();
+            _wake.Set();
             Shutdown(0);
             return;
         }
+        _singleInstanceMutex = mutex;
+        _listener = ThreadPool.RegisterWaitForSingleObject(_wake, (_, _) =>
+        {
+            if (!Dispatcher.HasShutdownStarted)
+                Dispatcher.InvokeAsync(() => (MainWindow as EraLauncher.Host.MainWindow)?.RestoreFromTray());
+        }, null, Timeout.Infinite, false);
 
         DispatcherUnhandledException += (_, args) =>
         {
@@ -47,12 +58,10 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
-        try
-        {
-            _singleInstanceMutex?.ReleaseMutex();
-            _singleInstanceMutex?.Dispose();
-        }
-        catch { }
+        _listener?.Unregister(null);
+        _wake?.Dispose();
+        _singleInstanceMutex?.ReleaseMutex();
+        _singleInstanceMutex?.Dispose();
         base.OnExit(e);
     }
 }

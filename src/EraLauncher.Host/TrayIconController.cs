@@ -52,22 +52,33 @@ internal sealed class TrayIconController : IDisposable
         _hIcon = LoadAppIcon();
     }
 
-    public void Show(bool showHintOnce = true)
+    private TrayLabels _labels = TrayLabels.For("zh-CN");
+
+    public void SetLanguage(string language)
     {
-        if (_disposed || _hwnd == IntPtr.Zero) return;
+        var next = TrayLabels.For(language);
+        if (next == _labels) return;
+        _labels = next;
+        if (_visible && !Show(false)) _onRestore();
+    }
+
+    public bool Show(bool showHintOnce = true)
+    {
+        if (_disposed || _hwnd == IntPtr.Zero || _hIcon == IntPtr.Zero) return false;
         var data = BuildBaseData();
         var cmd = _visible ? NIM_MODIFY : NIM_ADD;
         if (showHintOnce && !_balloonShown)
         {
             data.uFlags |= NIF_INFO;
-            data.szInfoTitle = "浮星启动器 · 后台运行中";
-            data.szInfo = "点击托盘图标可随时恢复窗口，右键菜单可彻底退出。";
+            data.szInfoTitle = _labels.Title;
+            data.szInfo = _labels.Hint;
             data.dwInfoFlags = NIIF_INFO;
             data.uTimeoutOrVersion = 3000;
-            _balloonShown = true;
         }
-        if (Shell_NotifyIconW(cmd, ref data))
-            _visible = true;
+        if (!Shell_NotifyIconW(cmd, ref data)) return false;
+        _balloonShown |= showHintOnce;
+        _visible = true;
+        return true;
     }
 
     public void Hide()
@@ -90,11 +101,11 @@ internal sealed class TrayIconController : IDisposable
         if (_taskbarCreatedMsg != 0 && (uint)msg == _taskbarCreatedMsg && _visible)
         {
             _visible = false;
-            Show(showHintOnce: false);
+            if (!Show(showHintOnce: false)) _onRestore();
             return false;
         }
 
-        if (msg != WM_APP_TRAY) return false;
+        if (!_visible || msg != WM_APP_TRAY) return false;
 
         var mouseMsg = (int)(lParam.ToInt64() & 0xFFFF);
         switch (mouseMsg)
@@ -118,9 +129,9 @@ internal sealed class TrayIconController : IDisposable
         if (menu == IntPtr.Zero) return;
         try
         {
-            _ = AppendMenuW(menu, MF_STRING, new UIntPtr(CMD_RESTORE), "显示浮星启动器");
+            _ = AppendMenuW(menu, MF_STRING, new UIntPtr(CMD_RESTORE), _labels.Restore);
             _ = AppendMenuW(menu, MF_SEPARATOR, UIntPtr.Zero, null);
-            _ = AppendMenuW(menu, MF_STRING, new UIntPtr(CMD_EXIT), "彻底退出");
+            _ = AppendMenuW(menu, MF_STRING, new UIntPtr(CMD_EXIT), _labels.Exit);
 
             _ = SetForegroundWindow(_hwnd);
             if (!GetCursorPos(out var pt)) return;
@@ -147,7 +158,7 @@ internal sealed class TrayIconController : IDisposable
         uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP,
         uCallbackMessage = WM_APP_TRAY,
         hIcon = _hIcon,
-        szTip = "浮星启动器 · StarEra Launcher"
+        szTip = _labels.Tip
     };
 
     private static IntPtr LoadAppIcon()

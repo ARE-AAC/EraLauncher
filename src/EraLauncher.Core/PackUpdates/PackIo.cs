@@ -71,8 +71,6 @@ internal static class PackIo
         var parts = path.Split('/');
         return parts.Any(p => p.StartsWith('.') || p.Equals("saves", StringComparison.OrdinalIgnoreCase)
                 || p.Equals("backups", StringComparison.OrdinalIgnoreCase) || p.StartsWith("dlc_", StringComparison.OrdinalIgnoreCase))
-            || Names.Equals(path, "resourcepacks/EraAutoChinese.zip")
-            || Names.Equals(path, "resourcepacks/EraOfflineSkin.zip")
             || Names.Equals(path, "era.instance.json")
             || Regex.IsMatch(parts[^1], @"(?:accounts?|credentials?|authlib|access[_-]?token|secrets?|passwords?|session\.lock|optionsof\.txt|optionsshaders\.txt|user_added_mods\.json)", RegexOptions.IgnoreCase)
             || (!Personal(path) && ModpackExporter.ShouldExclude(path, false));

@@ -1,4 +1,4 @@
-# 浮星启动器（StarEra Launcher）架构 · M5
+# 浮星启动器（StarEra Launcher）架构 · 0.8.7 / M7.7
 
 ## 依赖方向
 
@@ -21,6 +21,17 @@ CLI:  EraLauncher.Pack → PackPublisherService
 - 取消信号留在任务模块，翻译进程按任务创建和释放。Bridge 不保存游戏数据，不在请求中重复组装服务。
 - `DiscoverService` 是给旧调用方的门面。版本缓存、Modrinth 搜索和依赖安装分别由独立组件完成。整合包识别、外部实例探测、皮肤来源、导出元数据也各自独立。
 - `api/contracts.ts` 是请求、返回和事件的类型表。仅传输层有通用调用，页面不传任意方法名。纯 DTO 不依赖运行时 Store。
+
+## 0.8 系列：十分钟读懂五条主线
+
+1. **启动和退出**。`App.xaml.cs` 先创建会话内的唤醒事件，再竞争互斥量。后来的进程发信号后直接退出，不抢 WebView2 的数据目录。`--smoke-test` 只接受临时目录下全新的 EraSmoke-GUID 解压树，用独立的互斥量和事件。更新模块发 `force-close`，更新脚本等旧 PID 消失后才重启。
+   `MainWindow` 管启动和本地来源校验；Dialogs 管原生对话框；Chrome 管窗口、系统注销和托盘。托盘注册成功才隐藏，Explorer 重启后重建；设置成功落盘后更新三语标签。系统结束会话、托盘退出和热更新不再拦截关闭。隐藏保留服务，退出才删除图标、释放句柄、WebView 和服务图；仅在配置允许时有限等待陶瓦关闭，不主动终止游戏。
+2. **换肤和挂载**。`GameLaunchService` 用实例 ID 和规范化目录避免并发启动。`LoaderInstallation` 准备加载器，`GameArguments` 组装参数。离线账号由 `SkinService` 限制大小、PNG 签名、分块和尺寸；`LocalSkinServer` 提供临时回环服务，`OfflineSkinPackWriter` 写带所有权标记的 `EraOfflineSkin.zip`。账号切换或清除后在下次启动同步。无效或不属于启动器的同名包不覆盖；挂载失败可从启动日志排查。
+   语言包和皮肤包共用 `ResourcePackOptions` 的锁和解析器。保留 BOM、其他行及无关条目的相对次序；新空列表先放 vanilla。拒绝重复行、坏 JSON 和读取后发生的变化。先写临时 ZIP，再挂载并替换；改名失败时仅在设置仍匹配本次结果时补偿。它不是跨进程或断电事务。`TranslationTarget.IsGeneratedPack` 统一列出三语及皮肤包；`PackIo` 复用导出策略保护个人输出。
+3. **两个 WebView**。主界面用本地虚拟主机，只有核准来源的消息进入 RpcDispatcher。外部 HTTPS 文档使用独立 `webview2-browser`，禁 Host 对象，零业务 RPC；只处理受限翻译消息。导航、隐藏、关闭、切目标/模式会取消旧请求；会话号、递增批次和来源校验保护回写。脚本在停止时拆掉观察器和滚动监听；只还原仍为原译文的文本节点，跳过表单、代码、数字与版本号。关闭导航到空白页，最终释放在宿主退出。
+   `WebPageTranslator` 先用术语表和缓存，之后尝试 MyMemory；带行号的批次必须逐行对齐，否则分开请求。过长文本不截断外发；未命中再尝试已就绪的本地模型或保留原文。网页翻译与 Mod/光影本地翻译是两条路径：后者按 `TranslationTarget` 选择 zh_cn / zh_tw / en_us、词典、缓存域和独立输出文件。
+4. **网络路由**。`EraServices` 把配置接到共享 API、下载和更新的 `EraHttp`。显式代理优先，无效配置拒绝保存；自动模式下，指定国内域名的无正文 GET/HEAD 优先直连，失败再走系统。其他请求仅对确认拒绝连接的回环系统代理回退；有正文或非幂等请求在交给传输层前决定路线，回退层不重发。可重试请求创建新消息；取消不触发重试。镜像地址选择仍归 MirrorPolicy。此策略不控制系统浏览器或第三方独立网络栈。
+5. **保活和数据归属**。`App.vue` 保活 Discover / News，Discover 再保活频道。搜索以实例 ID、MC 版本和加载器判定是否失效，隐藏期间只标记，重新激活再查。`ResourceDetailModal` 固定下载目标，迟到结果不写到下一实例。`appStore` 负责组合与串行保存；默认值归 `defaultConfig.ts`。主页拆出 `PlayNews` 和 `usePackPreview`。设置卡片通过 `t` 读三个同构字典。见 [参与指南](../CONTRIBUTING.md) 的守卫、四处版本同步和本地打包清单。
 
 ## 一次请求：导入 ZIP
 

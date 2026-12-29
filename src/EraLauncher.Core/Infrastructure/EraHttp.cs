@@ -3,95 +3,130 @@ using System.Net.Sockets;
 
 namespace EraLauncher.Core.Infrastructure;
 
-/// <summary>
-/// Shared HttpClient factory with automatic direct fallback when a stale local VPN/system proxy
-/// (e.g. 127.0.0.1:7892 after closing Clash/v2ray) actively refuses connections.
-/// </summary>
+/// <summary>Only an automatic, refused loopback proxy is eligible for direct fallback.</summary>
 internal static class EraHttp
 {
-    internal static HttpClient Create(TimeSpan timeout)
-        => new(new AutoDirectFallbackHandler(), disposeHandler: true) { Timeout = timeout };
+    internal static HttpClient Create(TimeSpan timeout, Func<string?>? proxy = null)
+        => new(new AutoDirectFallbackHandler(Handler(true), Handler(false), proxy)) { Timeout = timeout };
+
+    private static SocketsHttpHandler Handler(bool useProxy) => new()
+    {
+        UseProxy = useProxy,
+        PooledConnectionLifetime = TimeSpan.FromMinutes(2),
+        ConnectTimeout = TimeSpan.FromSeconds(10)
+    };
 
     internal static bool IsDomesticDirectHost(Uri? uri) => MirrorPolicy.IsDomesticDirectHost(uri);
 
+    internal static Uri? ExplicitProxy(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return null;
+        if (!Uri.TryCreate(raw.Trim(), UriKind.Absolute, out var uri) || uri.Host.Length == 0 ||
+            uri.Scheme is not ("http" or "https" or "socks4" or "socks4a" or "socks5") ||
+            uri.Query.Length != 0 || uri.Fragment.Length != 0 || uri.AbsolutePath is not ("" or "/") ||
+            uri.Port == 0 || uri.UserInfo.Length > 0)
+            throw new ArgumentException("代理地址须为不含账号、路径的 HTTP、HTTPS 或 SOCKS 地址。");
+        return uri;
+    }
+
     internal sealed class AutoDirectFallbackHandler : HttpMessageHandler
     {
-        private readonly SocketsHttpHandler _systemProxy;
-        private readonly SocketsHttpHandler _direct;
-        private readonly HttpMessageInvoker _proxyInvoker;
-        private readonly HttpMessageInvoker _directInvoker;
+        private readonly HttpMessageInvoker _system;
+        private readonly HttpMessageInvoker _direct;
+        private readonly IWebProxy? _proxy;
+        private readonly Func<string?>? _configured;
+        private readonly object _gate = new();
+        private Uri? _address;
+        private HttpMessageInvoker? _explicit;
+        private bool _disposed;
 
-        internal AutoDirectFallbackHandler() : this(
-            new SocketsHttpHandler
-            {
-                UseProxy = true,
-                PooledConnectionLifetime = TimeSpan.FromMinutes(2),
-                ConnectTimeout = TimeSpan.FromSeconds(10)
-            },
-            new SocketsHttpHandler
-            {
-                UseProxy = false,
-                PooledConnectionLifetime = TimeSpan.FromMinutes(2),
-                ConnectTimeout = TimeSpan.FromSeconds(10)
-            })
-        { }
-
-        internal AutoDirectFallbackHandler(SocketsHttpHandler proxyHandler, SocketsHttpHandler directHandler)
+        internal AutoDirectFallbackHandler(SocketsHttpHandler proxyHandler, SocketsHttpHandler directHandler,
+            Func<string?>? configured = null)
         {
-            _systemProxy = proxyHandler;
-            _direct = directHandler;
-            _proxyInvoker = new HttpMessageInvoker(_systemProxy, disposeHandler: false);
-            _directInvoker = new HttpMessageInvoker(_direct, disposeHandler: false);
+            _proxy = proxyHandler.UseProxy ? proxyHandler.Proxy ?? HttpClient.DefaultProxy : null;
+            _system = new HttpMessageInvoker(proxyHandler);
+            _direct = new HttpMessageInvoker(directHandler);
+            _configured = configured;
         }
 
-        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
-            var canClone = request.Content is null;
+            ct.ThrowIfCancellationRequested();
+            if (ExplicitProxy(_configured?.Invoke()) is { } proxy)
+                return await ViaExplicitAsync(request, proxy, ct).ConfigureAwait(false);
 
-            // Domestic mirrors and China-friendly CDNs work faster and avoid dead VPN proxies via direct connect first.
-            if (canClone && IsDomesticDirectHost(request.RequestUri))
+            if (CanReplay(request) && IsDomesticDirectHost(request.RequestUri))
             {
-                try
-                {
-                    return await _directInvoker.SendAsync(request, cancellationToken);
-                }
-                catch (Exception ex) when (!cancellationToken.IsCancellationRequested && ex is HttpRequestException or TaskCanceledException)
+                try { return await _direct.SendAsync(request, ct).ConfigureAwait(false); }
+                catch (Exception ex) when (!ct.IsCancellationRequested && ex is HttpRequestException or TaskCanceledException)
                 {
                     using var retry = CloneRequest(request);
-                    return await _proxyInvoker.SendAsync(retry, cancellationToken);
+                    return await _system.SendAsync(retry, ct).ConfigureAwait(false);
                 }
             }
 
-            try
+            // Decide the route before handing ownership of a body to the transport.
+            // Never buffer or resend credentials, hash POSTs or non-seekable streams.
+            var local = LoopbackProxy(request.RequestUri!);
+            if (!CanReplay(request) && local != null && await RefusedAsync(local, ct).ConfigureAwait(false))
+                return await _direct.SendAsync(request, ct).ConfigureAwait(false);
+            try { return await _system.SendAsync(request, ct).ConfigureAwait(false); }
+            // Windows can surface a connect timeout before the loopback refusal arrives.
+            // A timeout alone is not permission to bypass a proxy: require the separate refusal below.
+            catch (Exception ex) when (local != null && CanReplay(request) && !ct.IsCancellationRequested &&
+                ex is HttpRequestException { InnerException: SocketException { SocketErrorCode: SocketError.ConnectionRefused } }
+                    or TaskCanceledException { InnerException: TimeoutException })
             {
-                return await _proxyInvoker.SendAsync(request, cancellationToken);
-            }
-            catch (Exception ex) when (canClone && !cancellationToken.IsCancellationRequested &&
-                (ex is TaskCanceledException || (ex is HttpRequestException hre && IsDeadProxyFailure(hre))))
-            {
+                if (!await RefusedAsync(local, ct).ConfigureAwait(false)) throw;
                 using var retry = CloneRequest(request);
-                return await _directInvoker.SendAsync(retry, cancellationToken);
+                return await _direct.SendAsync(retry, ct).ConfigureAwait(false);
             }
         }
 
-        private static bool IsDeadProxyFailure(HttpRequestException ex)
+        private Task<HttpResponseMessage> ViaExplicitAsync(HttpRequestMessage message, Uri uri, CancellationToken ct)
         {
-            for (Exception? cur = ex; cur != null; cur = cur.InnerException)
+            lock (_gate)
             {
-                if (cur is SocketException se && se.SocketErrorCode is SocketError.ConnectionRefused
-                    or SocketError.HostUnreachable or SocketError.NetworkUnreachable or SocketError.TimedOut)
-                    return true;
-                if (cur.Message.Contains("127.0.0.1", StringComparison.Ordinal) ||
-                    cur.Message.Contains("localhost", StringComparison.OrdinalIgnoreCase))
-                    return true;
+                ObjectDisposedException.ThrowIf(_disposed, this);
+                if (_explicit == null || _address != uri)
+                {
+                    var handler = Handler(true);
+                    handler.Proxy = new WebProxy(uri);
+                    _explicit?.Dispose();
+                    _explicit = new HttpMessageInvoker(handler);
+                    _address = uri;
+                }
+                return _explicit.SendAsync(message, ct);
             }
+        }
+
+        private Uri? LoopbackProxy(Uri destination)
+        {
+            if (_proxy == null || _proxy.IsBypassed(destination)) return null;
+            var endpoint = _proxy.GetProxy(destination);
+            return endpoint is { IsLoopback: true, Port: > 0 } && endpoint != destination ? endpoint : null;
+        }
+
+        private static async Task<bool> RefusedAsync(Uri proxy, CancellationToken ct)
+        {
+            using var socket = new TcpClient();
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            limit.CancelAfter(TimeSpan.FromSeconds(4));
+            try { await socket.ConnectAsync(proxy.IdnHost, proxy.Port, limit.Token).ConfigureAwait(false); }
+            catch (SocketException e) { return e.SocketErrorCode == SocketError.ConnectionRefused; }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return false; }
             return false;
         }
 
+        private static bool CanReplay(HttpRequestMessage r) =>
+            r.Content == null && (r.Method == HttpMethod.Get || r.Method == HttpMethod.Head);
+
         private static HttpRequestMessage CloneRequest(HttpRequestMessage src)
         {
-            var clone = new HttpRequestMessage(src.Method, src.RequestUri) { Version = src.Version };
+            var clone = new HttpRequestMessage(src.Method, src.RequestUri)
+                { Version = src.Version, VersionPolicy = src.VersionPolicy };
             foreach (var h in src.Headers) clone.Headers.TryAddWithoutValidation(h.Key, h.Value);
+            foreach (var o in src.Options) clone.Options.Set(new HttpRequestOptionsKey<object?>(o.Key), o.Value);
             return clone;
         }
 
@@ -99,9 +134,12 @@ internal static class EraHttp
         {
             if (disposing)
             {
-                _proxyInvoker.Dispose();
-                _directInvoker.Dispose();
-                _systemProxy.Dispose();
+                lock (_gate)
+                {
+                    _disposed = true;
+                    _explicit?.Dispose();
+                }
+                _system.Dispose();
                 _direct.Dispose();
             }
             base.Dispose(disposing);

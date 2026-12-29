@@ -7,14 +7,14 @@ using EraLauncher.Core.Composition;
 using EraLauncher.Core.Config;
 using EraLauncher.Core.Infrastructure;
 using Microsoft.Web.WebView2.Core;
-using Microsoft.Win32;
 
 namespace EraLauncher.Host;
 
 public partial class MainWindow : Window
 {
     private readonly AppPaths _paths;
-    private readonly Func<bool> _isCloseToTrayEnabled;
+    private readonly EraServices _services;
+    private bool _closed;
     private readonly RpcDispatcher _dispatcher;
     private readonly InAppBrowserController _browser;
     private string _allowedOriginPrefix = "https://app.era.local/";
@@ -26,29 +26,8 @@ public partial class MainWindow : Window
         _paths = AppPaths.Resolve();
         _paths.EnsureDirectories();
 
-        var dialogHooks = new NativeDialogHooks
-        {
-            PickFileAsync = (title, filter) => Dispatcher.InvokeAsync(() =>
-            {
-                var dlg = new OpenFileDialog { Title = title, Filter = filter };
-                return dlg.ShowDialog(this) == true ? dlg.FileName : null;
-            }).Task,
-            PickFolderAsync = title => Dispatcher.InvokeAsync(() =>
-            {
-                var dlg = new OpenFolderDialog { Title = title };
-                return dlg.ShowDialog(this) == true ? dlg.FolderName : null;
-            }).Task,
-            SaveFileAsync = (title, defaultName, filter) => Dispatcher.InvokeAsync(() =>
-            {
-                var dlg = new SaveFileDialog { Title = title, FileName = defaultName, Filter = filter };
-                return dlg.ShowDialog(this) == true ? dlg.FileName : null;
-            }).Task,
-            WindowCommand = action => Dispatcher.Invoke(() => HandleWindowCommand(action)),
-            BrowserCommand = (action, url) => Dispatcher.Invoke(() => _browser?.HandleCommand(action, url))
-        };
-
-        var services = EraServices.Create(_paths, dialogHooks);
-        _isCloseToTrayEnabled = () => services.CloseToTrayEnabled;
+        var services = EraServices.Create(_paths, CreateDialogs());
+        _services = services;
         _dispatcher = services.Dispatcher;
         _browser = new InAppBrowserController(
             UiRow, BrowserRow,
@@ -61,7 +40,9 @@ public partial class MainWindow : Window
         SourceInitialized += OnSourceInitialized;
         Loaded += OnLoaded;
         Closing += OnWindowClosing;
-        Closed += (_, _) => services.Dispose();
+        Application.Current.SessionEnding += OnSessionEnding;
+        services.SettingsChanged += OnSettingsChanged;
+        Closed += OnHostClosed;
     }
 
     private void EmitToUi(string eventName, object? payload)
@@ -69,17 +50,22 @@ public partial class MainWindow : Window
         var msg = JsonSerializer.Serialize(new { @event = eventName, data = payload }, EraJson.Web);
         _ = Dispatcher.BeginInvoke(() =>
         {
-            try { WebView.CoreWebView2?.PostWebMessageAsString(msg); } catch { }
+            if (!_closed) WebView.CoreWebView2?.PostWebMessageAsString(msg);
         });
     }
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
+        Loaded -= OnLoaded;
         try
         {
+            await _services.LoadSettingsAsync();
+            if (_closed) return;
             var userDataDir = Path.Combine(_paths.CacheDir, "webview2");
             var env = await CoreWebView2Environment.CreateAsync(userDataFolder: userDataDir);
+            if (_closed) return;
             await WebView.EnsureCoreWebView2Async(env);
+            if (_closed) return;
 
             if (Environment.GetCommandLineArgs() is [_, "--smoke-test"])
                 WebView.CoreWebView2.NavigationCompleted += CheckSmokeUi;
@@ -123,7 +109,7 @@ public partial class MainWindow : Window
                 var reply = await Task.Run(() => _dispatcher.DispatchAsync(raw));
                 _ = Dispatcher.BeginInvoke(() =>
                 {
-                    try { WebView.CoreWebView2?.PostWebMessageAsString(reply); } catch { }
+                    if (!_closed) WebView.CoreWebView2?.PostWebMessageAsString(reply);
                 });
             };
 
@@ -161,6 +147,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
+            if (_closed) return;
             MessageBox.Show($"初始化 WebView2 失败（请确认系统已安装 Microsoft Edge WebView2 Runtime）：\n{ex.Message}",
                 "浮星启动器", MessageBoxButton.OK, MessageBoxImage.Error);
         }

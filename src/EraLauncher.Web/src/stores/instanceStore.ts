@@ -20,7 +20,10 @@ export function useInstanceState(config: Ref<LauncherConfig>, saveConfig: () => 
     return accounts.value.find((a) => a.id === config.value.activeAccountId) ?? accounts.value[0]
   })
 
+  let skinTicket = 0
+  let accountTicket = 0
   async function refreshSkin() {
+    const ticket = ++skinTicket
     const acc = activeAccount.value
     if (!acc || !bridge.isHostAvailable) {
       activeSkinDataUrl.value = null
@@ -28,9 +31,9 @@ export function useInstanceState(config: Ref<LauncherConfig>, saveConfig: () => 
     }
     try {
       const res = await skinsApi.getDataUrl({ accountId: acc.id })
-      activeSkinDataUrl.value = res.dataUrl
+      if (ticket === skinTicket && activeAccount.value?.id === acc.id) activeSkinDataUrl.value = res.dataUrl
     } catch {
-      activeSkinDataUrl.value = acc.skinUrl ?? null
+      if (ticket === skinTicket && activeAccount.value?.id === acc.id) activeSkinDataUrl.value = acc.skinUrl ?? null
     }
   }
 
@@ -52,7 +55,10 @@ export function useInstanceState(config: Ref<LauncherConfig>, saveConfig: () => 
 
   async function reloadAccounts() {
     if (!bridge.isHostAvailable) return
-    accounts.value = await accountsApi.list()
+    const ticket = ++accountTicket
+    const rows = await accountsApi.list()
+    if (ticket !== accountTicket) return
+    accounts.value = rows
     await refreshSkin()
   }
 
@@ -62,6 +68,8 @@ export function useInstanceState(config: Ref<LauncherConfig>, saveConfig: () => 
   }
 
   async function setActiveAccount(id: string) {
+    ++skinTicket
+    activeSkinDataUrl.value = null
     config.value.activeAccountId = id
     await saveConfig()
     await refreshSkin()

@@ -1,0 +1,28 @@
+using EraLauncher.Core.Bridge;
+using Microsoft.Win32;
+
+namespace EraLauncher.Host;
+
+public partial class MainWindow
+{
+    private NativeDialogHooks CreateDialogs() => new()
+    {
+        PickFileAsync = (title, filter) => Dispatcher.InvokeAsync(() =>
+        {
+            var dlg = new OpenFileDialog { Title = title, Filter = filter };
+            return dlg.ShowDialog(this) == true ? dlg.FileName : null;
+        }).Task,
+        PickFolderAsync = title => Dispatcher.InvokeAsync(() =>
+        {
+            var dlg = new OpenFolderDialog { Title = title };
+            return dlg.ShowDialog(this) == true ? dlg.FolderName : null;
+        }).Task,
+        SaveFileAsync = (title, defaultName, filter) => Dispatcher.InvokeAsync(() =>
+        {
+            var dlg = new SaveFileDialog { Title = title, FileName = defaultName, Filter = filter };
+            return dlg.ShowDialog(this) == true ? dlg.FileName : null;
+        }).Task,
+        WindowCommand = action => Dispatcher.Invoke(() => HandleWindowCommand(action)),
+        BrowserCommand = (action, url) => Dispatcher.Invoke(() => _browser?.HandleCommand(action, url))
+    };
+}

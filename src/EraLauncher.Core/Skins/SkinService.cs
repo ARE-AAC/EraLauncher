@@ -85,11 +85,9 @@ public sealed class SkinService
     public async Task<SkinApplyResult> SetAccountSkinModelAsync(string accountId, SkinArmModel model, CancellationToken ct = default)
     {
         var modelStr = model == SkinArmModel.Slim ? "slim" : "classic";
-        var accounts = await _accounts.LoadAllAsync(ct);
-        var target = accounts.FirstOrDefault(a => a.Id.Equals(accountId, StringComparison.OrdinalIgnoreCase));
+        var target = await _accounts.UpdateSkinAsync(accountId, a => a with { SkinModel = modelStr }, ct);
         if (target is null)
             return new SkinApplyResult { IsSuccess = false, ErrorMessage = "未找到账号。" };
-        await _accounts.UpsertAsync(target with { SkinModel = modelStr }, ct);
         return new SkinApplyResult { IsSuccess = true, Model = modelStr };
     }
 
@@ -139,7 +137,8 @@ public sealed class SkinService
         if (acc is null) return null;
         if (!string.IsNullOrWhiteSpace(acc.SkinPath) && File.Exists(acc.SkinPath))
         {
-            var bytes = await File.ReadAllBytesAsync(acc.SkinPath, ct);
+            var bytes = ReadValidatedSkin(acc.SkinPath);
+            if (bytes == null) return null;
             return "data:image/png;base64," + Convert.ToBase64String(bytes);
         }
         return acc.SkinUrl;
@@ -160,27 +159,34 @@ public sealed class SkinService
             return new SkinApplyResult { IsSuccess = false, ErrorMessage = reason };
         }
 
-        _paths.EnsureDirectories();
-        var safeId = string.Concat(accountId.Where(c => char.IsLetterOrDigit(c) || c == '-' || c == '_'));
-        if (string.IsNullOrWhiteSpace(safeId)) safeId = "default";
-        var destPath = Path.Combine(_paths.SkinsDir, $"{safeId}.png");
-        await File.WriteAllBytesAsync(destPath, bytes, ct);
-
         var modelStr = model == SkinArmModel.Slim ? "slim" : "classic";
-        var accounts = await _accounts.LoadAllAsync(ct);
-        var target = accounts.FirstOrDefault(a => a.Id.Equals(accountId, StringComparison.OrdinalIgnoreCase));
-        if (target is not null)
+        var saved = await _accounts.UpdateSkinAsync(accountId, account =>
         {
-            await _accounts.UpsertAsync(target with { SkinPath = destPath, SkinModel = modelStr }, ct);
-        }
+            _paths.EnsureDirectories();
+            var name = LocalFiles.Hash(account.Id) + ".png";
+            var dest = LocalFiles.Child(_paths.SkinsDir, name);
+            LocalFiles.Replace(dest, output => output.Write(bytes));
+            return account with { SkinPath = dest, SkinModel = modelStr };
+        }, ct);
+        if (saved == null)
+            return new SkinApplyResult { IsSuccess = false, ErrorMessage = "账号已移除，未保存皮肤。" };
 
         return new SkinApplyResult
         {
             IsSuccess = true,
-            SavedPath = destPath,
+            SavedPath = saved.SkinPath,
             DataUrl = "data:image/png;base64," + Convert.ToBase64String(bytes),
             Model = modelStr
         };
+    }
+
+    internal static byte[]? ReadValidatedSkin(string path)
+    {
+        using var file = File.OpenRead(path);
+        if (file.Length is < 45 or > MaxSkinBytes) return null;
+        var bytes = new byte[(int)file.Length];
+        file.ReadExactly(bytes);
+        return TryValidateMinecraftSkinPng(bytes, out _, out _, out _) ? bytes : null;
     }
 
     public static bool TryValidateMinecraftSkinPng(byte[] bytes, out int width, out int height, out string? error)
@@ -214,7 +220,7 @@ public sealed class SkinService
 
             if (chunkType == "IHDR")
             {
-                if (chunkLen != 13)
+                if (chunkLen != 13 || hasIhdr || pos != 8)
                 {
                     error = "皮肤 PNG 的 IHDR 区块长度异常。";
                     return false;
@@ -225,11 +231,11 @@ public sealed class SkinService
             }
             else if (chunkType == "IDAT")
             {
-                hasIdat = true;
+                hasIdat |= hasIhdr && chunkLen > 0;
             }
             else if (chunkType == "IEND")
             {
-                hasIend = true;
+                hasIend = chunkLen == 0;
                 break;
             }
 

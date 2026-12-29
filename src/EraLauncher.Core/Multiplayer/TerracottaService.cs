@@ -296,9 +296,13 @@ public sealed class TerracottaService : IDisposable
         if (_port <= 0) return;
         try
         {
-            await _localHttp.GetAsync($"http://127.0.0.1:{_port}/panic?peaceful=true", ct);
+            using var response = await _localHttp.GetAsync(
+                $"http://127.0.0.1:{_port}/panic?peaceful=true", ct).ConfigureAwait(false);
         }
-        catch { }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException)
+        {
+            System.Diagnostics.Debug.WriteLine(ex.Message);
+        }
         _port = 0;
         _lastIndex = -1;
         _lastValidStatus = null;

@@ -204,7 +204,7 @@ public sealed class MultiLangAndBrowserTests : Fixture
     public void OfflineSkinPackWriter_WritesPermanentPack_MountsInOptions_AndCleansUpWhenCleared()
     {
         var skinFile = Path.Combine(Paths.DataRoot, "custom-skin.png");
-        var pngBytes = new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 11, 22, 33, 44 };
+        var pngBytes = ValidSkin.Png;
         File.WriteAllBytes(skinFile, pngBytes);
 
         var account = new EraLauncher.Core.Auth.AccountRecord

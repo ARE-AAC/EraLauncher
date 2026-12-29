@@ -1,0 +1,43 @@
+import type { LauncherConfig } from './models'
+
+export function defaultConfig(): LauncherConfig {
+  return {
+    uiLanguage: 'zh-CN',
+    themeMode: 'light',
+    themePreset: 'starlight',
+    customHeroBackgroundPath: null,
+    heroDimStrength: 55,
+    showMascotGuide: true,
+    enableAnimations: true,
+    mirrorSource: 'bmclapi',
+    downloadConcurrency: 16,
+    downloadTimeoutSec: 30,
+    autoInstallModDependencies: true,
+    skipExistingDependencies: true,
+    proxyUrl: null,
+    autoSelectJava: true,
+    memoryAllocationMode: 'auto',
+    defaultMemoryMb: 5120,
+    minMemoryMb: 1024,
+    gameWindowWidth: 1280,
+    gameWindowHeight: 720,
+    startFullscreen: false,
+    versionIsolationMode: 'all',
+    launcherActionAfterLaunch: 'keep',
+    gameProcessPriority: 'Normal',
+    gcPreset: 'g1gc',
+    globalJvmArgs: null,
+    skipAssetVerification: false,
+    autoOpenCrashAnalyzer: true,
+    redactCrashReports: true,
+    shutdownTerracottaOnExit: true,
+    closeToTray: false,
+    autoCheckUpdates: true,
+    updateRepository: 'ARE-AAC/EraLauncher',
+    featuredMapsUrl: 'https://raw.githubusercontent.com/ARE-AAC/EraLauncher/main/catalog/featured-maps.json',
+    featuredPacksUrl: 'https://raw.githubusercontent.com/ARE-AAC/EraLauncher/main/catalog/featured-packs.json',
+    autoTranslateShaders: true,
+    translationEngine: 'hy-mt1.5-1.8b',
+    customNewsRssUrls: []
+  }
+}

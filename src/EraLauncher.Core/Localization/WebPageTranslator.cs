@@ -66,6 +66,7 @@ public sealed class WebPageTranslator(AppPaths paths, ConfigStore config, ModelM
 
     private readonly SemaphoreSlim _sidecarLock = new(1, 1);
     private LlamaSidecar? _sidecar;
+    private volatile bool _disposed;
 
     public static string NormalizeTarget(string? raw)
     {
@@ -78,10 +79,11 @@ public sealed class WebPageTranslator(AppPaths paths, ConfigStore config, ModelM
 
     public async Task<string[]> TranslateBatchAsync(string targetLang, IReadOnlyList<string> texts, CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
         if (texts.Count == 0) return [];
         var target = NormalizeTarget(targetLang);
         var results = new string[texts.Count];
-        var cacheDomain = "web:" + target;
+        var cacheDomain = "web:v2:" + target; // Old positional batches could contain shifted rows.
         var cache = new TranslationCacheStore(paths);
         var cached = cache.Lookup(cacheDomain, texts);
 
@@ -89,6 +91,11 @@ public sealed class WebPageTranslator(AppPaths paths, ConfigStore config, ModelM
         for (int i = 0; i < texts.Count; i++)
         {
             var src = (texts[i] ?? "").Trim();
+            if (Regex.IsMatch(src, @"(?i)^(?:v|mc|version|minecraft|neoforge|forge|fabric|quilt)?\s*\d[\d.]*(?:[+_-][\w.-]+)*$"))
+            {
+                results[i] = src;
+                continue;
+            }
             if (src.Length == 0)
             {
                 results[i] = "";
@@ -139,6 +146,7 @@ public sealed class WebPageTranslator(AppPaths paths, ConfigStore config, ModelM
             }
         }
 
+        ct.ThrowIfCancellationRequested();
         if (fresh.Count > 0) cache.Save(cacheDomain, fresh);
         return results;
     }
@@ -183,10 +191,9 @@ public sealed class WebPageTranslator(AppPaths paths, ConfigStore config, ModelM
                     return;
                 }
 
-                var combined = string.Join('\n', group.Select(s => s.Replace('\r', ' ').Replace('\n', ' ')));
+                var combined = WebTranslationLines.Join(group);
                 var raw = await TranslateSingleOnlineAsync(target, combined, ct);
-                var lines = (raw ?? "").Split('\n', StringSplitOptions.TrimEntries);
-                if (lines.Length == group.Count && lines.All(l => !string.IsNullOrWhiteSpace(l)))
+                if (WebTranslationLines.TryAlign(raw, group.Count, out var lines))
                 {
                     lock (map)
                     {
@@ -202,7 +209,12 @@ public sealed class WebPageTranslator(AppPaths paths, ConfigStore config, ModelM
                     if (!string.IsNullOrWhiteSpace(tr)) lock (map) map[src] = tr;
                 }
             }
-            catch { }
+            catch (Exception ex) when (!ct.IsCancellationRequested &&
+                ex is HttpRequestException or OperationCanceledException or JsonException or IOException)
+            {
+                // Unresolved rows are eligible for local translation, not a partial positional merge.
+                System.Diagnostics.Debug.WriteLine(ex.GetType().Name);
+            }
             finally { sem.Release(); }
         });
         await Task.WhenAll(tasks);
@@ -213,18 +225,14 @@ public sealed class WebPageTranslator(AppPaths paths, ConfigStore config, ModelM
     {
         var batches = new List<List<string>>();
         var current = new List<string>();
-        int chars = 0;
         foreach (var raw in items)
         {
-            var s = raw.Length > 450 ? raw[..450] : raw;
-            if (current.Count > 0 && (current.Count >= 8 || chars + s.Length + 1 > 430))
+            if (current.Count > 0 && !WebTranslationLines.CanAppend(current, raw))
             {
                 batches.Add(current);
                 current = [];
-                chars = 0;
             }
             current.Add(raw);
-            chars += s.Length + 1;
         }
         if (current.Count > 0) batches.Add(current);
         return batches;
@@ -232,7 +240,7 @@ public sealed class WebPageTranslator(AppPaths paths, ConfigStore config, ModelM
 
     private async Task<string?> TranslateSingleOnlineAsync(string target, string text, CancellationToken ct)
     {
-        if (text.Length > 480) text = text[..480];
+        if (System.Text.Encoding.UTF8.GetByteCount(text) > 480) return null;
         bool hasCjk = Regex.IsMatch(text, @"[\u3400-\u9fff]");
         var srcLang = hasCjk ? "zh-CN" : "en";
         var dstLang = target switch { "en-US" => "en", "zh-TW" => "zh-TW", _ => "zh-CN" };
@@ -244,10 +252,11 @@ public sealed class WebPageTranslator(AppPaths paths, ConfigStore config, ModelM
         using var resp = await http.GetAsync(url, cts.Token);
         if (!resp.IsSuccessStatusCode) return null;
         using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync(cts.Token));
-        if (doc.RootElement.TryGetProperty("responseData", out var rd) &&
+        if (doc.RootElement.ValueKind == JsonValueKind.Object &&
+            doc.RootElement.TryGetProperty("responseData", out var rd) && rd.ValueKind == JsonValueKind.Object &&
             rd.TryGetProperty("translatedText", out var tt) && tt.ValueKind == JsonValueKind.String)
         {
-            var val = tt.GetString()?.Trim();
+            var val = tt.GetString();
             if (!string.IsNullOrWhiteSpace(val) && !val.Contains("MYMEMORY WARNING", StringComparison.OrdinalIgnoreCase))
                 return val;
         }
@@ -264,6 +273,7 @@ public sealed class WebPageTranslator(AppPaths paths, ConfigStore config, ModelM
         await _sidecarLock.WaitAsync(ct);
         try
         {
+            if (_disposed) return [];
             _sidecar ??= new LlamaSidecar(status);
             var fields = items.Select((s, i) => (Key: $"k{i}", Value: s)).ToDictionary(x => x.Key, x => x.Value);
             var langName = target switch
@@ -277,12 +287,13 @@ public sealed class WebPageTranslator(AppPaths paths, ConfigStore config, ModelM
             var raw = await _sidecar.CompleteAsync(prompt, ct);
             return ParseBatchJson(raw, items);
         }
-        catch
+        catch (Exception) when (!ct.IsCancellationRequested)
         {
             return [];
         }
         finally
         {
+            if (_disposed) _sidecar?.Dispose();
             _sidecarLock.Release();
         }
     }
@@ -314,8 +325,10 @@ public sealed class WebPageTranslator(AppPaths paths, ConfigStore config, ModelM
 
     public void Dispose()
     {
-        _sidecar?.Dispose();
-        _sidecar = null;
-        _sidecarLock.Dispose();
+        _disposed = true;
+        // An outstanding request owns the sidecar until its finally block.
+        if (!_sidecarLock.Wait(0)) return;
+        try { _sidecar?.Dispose(); _sidecar = null; }
+        finally { _sidecarLock.Release(); }
     }
 }

@@ -29,7 +29,7 @@ public sealed record UpdateCheckResult
 public sealed class UpdateService
 {
     public const string DefaultRepository = "ARE-AAC/EraLauncher";
-    public const string CurrentVersion = "0.8.6";
+    public const string CurrentVersion = "0.8.7";
 
     /// <summary>
     /// Reads the live host executable's assembly version so an updated binary can never misreport an older hardcoded version.
@@ -331,6 +331,7 @@ public sealed class UpdateService
                 if (-not (Get-Process -Id $targetPid -ErrorAction SilentlyContinue)) { break }
                 Start-Sleep -Milliseconds 350
             }
+            if (Get-Process -Id $targetPid -ErrorAction SilentlyContinue) { exit 1 }
             Get-ChildItem -Path $stageDir -Force | ForEach-Object {
                 if ($_.Name -ieq 'data' -or $_.Name -ieq 'runtime' -or $_.Name -ieq 'portable.flag') { return }
                 $dest = Join-Path $installDir $_.Name

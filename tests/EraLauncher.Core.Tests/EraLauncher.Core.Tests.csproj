@@ -18,6 +18,7 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
+    <Compile Include="../../src/EraLauncher.Host/TrayLabels.cs" Link="Host/TrayLabels.cs" />
   </ItemGroup>
 
   <ItemGroup>

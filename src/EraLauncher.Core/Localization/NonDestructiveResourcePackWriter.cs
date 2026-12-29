@@ -11,7 +11,6 @@ internal record LanguageSource(ModLanguage Status, Dictionary<string, string> Mi
 public static class NonDestructiveResourcePackWriter
 {
     public const string Name = "EraAutoChinese.zip";
-    private static readonly object Gate = new();
     private static readonly Regex Lang = new(@"^assets/([a-z0-9_.-]+)/lang/([a-z0-9_]+)\.json$",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
 
@@ -195,30 +194,12 @@ public static class NonDestructiveResourcePackWriter
         };
     }
 
-    private static string Mount(string raw, string item)
-    {
-        const string prefix = "resourcePacks:";
-        var nl = raw.Contains("\r\n") ? "\r\n" : "\n";
-        var lines = raw.Replace("\r\n", "\n").Split('\n').ToList();
-        int row = lines.FindIndex(l => l.StartsWith(prefix, StringComparison.Ordinal));
-        if (lines.Count(l => l.StartsWith(prefix, StringComparison.Ordinal)) > 1)
-            throw new InvalidDataException("options.txt 含多个资源包列表，未修改。");
-        var packs = row < 0 ? [] : JsonSerializer.Deserialize<List<string>>(lines[row][prefix.Length..])
-            ?? throw new InvalidDataException("现有资源包列表无效。");
-        packs.RemoveAll(p => p == item);
-        packs.Add(item);
-        var setting = prefix + JsonSerializer.Serialize(packs);
-        if (row >= 0) lines[row] = setting;
-        else lines.Insert(lines[^1] == "" ? lines.Count - 1 : lines.Count, setting);
-        return string.Join(nl, lines);
-    }
-
     public static string? Write(EraInstance instance, Dictionary<string, Dictionary<string, string>> translations,
         Dictionary<string, HashSet<string>>? native = null, string? targetLang = null)
     {
         var target = TranslationTarget.Resolve(targetLang);
         var item = "file/" + target.PackName;
-        lock (Gate)
+        lock (ResourcePackOptions.Gate)
         {
             var folder = LocalFiles.Child(instance.GameDir, "resourcepacks");
             var output = LocalFiles.Child(folder, target.PackName);
@@ -242,13 +223,12 @@ public static class NonDestructiveResourcePackWriter
                 if (all.TryGetValue(domain, out var current))
                     foreach (var key in keys) current.Remove(key);
             if (all.Values.All(x => x.Count == 0) && !File.Exists(output)) return null;
-            var before = LocalFiles.Read(options);
-            var mounted = Mount(before, item);
+            var mount = new ResourcePackOptions(options, item, true);
             var format = Format(instance.McVersion);
             var description = target.Description;
             object meta = format >= 65 ? new { min_format = format, max_format = format, description }
                 : new { pack_format = format, description };
-            LocalFiles.Replace(output, stream =>
+            mount.Publish(output, stream =>
             {
                 using var zip = new ZipArchive(stream, ZipArchiveMode.Create, true);
                 void Put(string key, object value)
@@ -270,11 +250,6 @@ public static class NonDestructiveResourcePackWriter
                 foreach (var kv in all.OrderBy(x => x.Key))
                     Put($"assets/{kv.Key}/lang/{target.Code}.json", kv.Value);
             });
-            if (before != mounted)
-            {
-                if (LocalFiles.Read(options) != before) throw new IOException("游戏设置已变动，请重新挂载。");
-                LocalFiles.Write(options, mounted);
-            }
             return output;
         }
     }

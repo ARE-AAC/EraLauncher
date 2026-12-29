@@ -18,7 +18,7 @@ const offer = ref<{ instanceId: string; name: string; kind: 'shader' | 'mod' } |
 
 async function acceptTranslation() {
   const item = offer.value
-  if (!item) return
+  if (!item || store.activeInstance?.id !== item.instanceId) return
   offer.value = null
   selectedItem.value = null
   const result = await translate(item.instanceId, item.kind, item.name)
@@ -28,7 +28,10 @@ async function acceptTranslation() {
   }
 }
 
+let revision = 0
 async function openDetail(item: ResourceItem) {
+  const expected = ++revision
+  offer.value = null
   selectedItem.value = item
   lastInstallReport.value = null
   fullLinks.value = item.externalLinks || []
@@ -39,7 +42,7 @@ async function openDetail(item: ResourceItem) {
       title: item.title,
       channel: item.channel
     })
-    if (selectedItem.value?.projectId === item.projectId) fullLinks.value = links
+    if (expected === revision && selectedItem.value?.projectId === item.projectId) fullLinks.value = links
   } catch {}
 }
 
@@ -48,6 +51,10 @@ async function openUrl(url: string) {
 }
 
 async function downloadToActiveInstance(item: ResourceItem) {
+  if (busyAction.value) return
+  const expected = revision
+  const original = store.activeInstance?.id
+  const current = () => expected === revision && original === store.activeInstance?.id
   if (item.channel === 'modpack') {
     busyAction.value = true
     try {
@@ -57,11 +64,12 @@ async function downloadToActiveInstance(item: ResourceItem) {
         customName: item.chineseTitle || item.title
       })
       await store.reloadInstances()
+      if (!current()) return
       await store.setActiveInstance(res.instance.id)
       store.showNotice(`整合包「${item.chineseTitle || item.title}」已安装为新实例`, 'success')
       selectedItem.value = null
     } catch (e) {
-      store.showNotice(errorMessage(e) || '安装整合包失败', 'error')
+      if (current()) store.showNotice(errorMessage(e) || '安装整合包失败', 'error')
     } finally {
       busyAction.value = false
       store.taskProgress = null
@@ -83,21 +91,28 @@ async function downloadToActiveInstance(item: ResourceItem) {
       projectId: item.projectId,
       channel: item.channel
     })
+    if (!current()) return
     lastInstallReport.value = res
     if (res.hasChineseLang === false && (item.channel === 'mod' || item.channel === 'shader')) {
       offer.value = { instanceId, name: res.primaryFileName, kind: item.channel }
     }
     await store.reloadInstances()
-    store.showNotice(res.message || '下载完成', 'success')
+    if (current()) store.showNotice(res.message || '下载完成', 'success')
   } catch (e) {
-    store.showNotice(errorMessage(e) || '下载资源失败', 'error')
+    if (current()) store.showNotice(errorMessage(e) || '下载资源失败', 'error')
   } finally {
     busyAction.value = false
     store.taskProgress = null
   }
 }
 
-function close() { selectedItem.value = null }
+function close() {
+  ++revision
+  selectedItem.value = null
+  offer.value = null
+  fullLinks.value = []
+  lastInstallReport.value = null
+}
 defineExpose({ openDetail, close, downloadToActiveInstance, busyAction })
 </script>
 
@@ -114,7 +129,7 @@ defineExpose({ openDetail, close, downloadToActiveInstance, busyAction })
       </div>
     </aside>
   </Teleport>
-  <div v-if="selectedItem" class="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex justify-end p-3" @click="selectedItem = null">
+  <div v-if="selectedItem" class="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex justify-end p-3" @click="close">
     <div class="w-[450px] h-full popover-panel p-6 overflow-y-auto space-y-5" @click.stop>
       <div class="flex items-start justify-between gap-3">
         <div class="flex items-center gap-3.5 min-w-0">
@@ -124,7 +139,7 @@ defineExpose({ openDetail, close, downloadToActiveInstance, busyAction })
             <div class="text-xs truncate mt-0.5" style="color: var(--text-muted);">{{ selectedItem.title }} · 作者 {{ selectedItem.author }}</div>
           </div>
         </div>
-        <button @click="selectedItem = null" class="btn-ghost p-1.5"><X class="w-4 h-4" /></button>
+        <button @click="close" class="btn-ghost p-1.5"><X class="w-4 h-4" /></button>
       </div>
 
       <p class="text-xs leading-relaxed" style="color: var(--text-secondary);">{{ selectedItem.description }}</p>

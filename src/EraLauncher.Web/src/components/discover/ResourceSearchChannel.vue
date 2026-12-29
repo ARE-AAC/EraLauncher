@@ -3,7 +3,7 @@ import { formatZhDownloads } from './display'
 import { errorMessage } from '../../api/bridge'
 import { appApi } from '../../api/app'
 import { discoverApi } from '../../api/discover'
-import { ref, onMounted, watch, computed } from 'vue'
+import { ref, onActivated, onDeactivated, onBeforeUnmount, watch, computed } from 'vue'
 import { Search, ExternalLink, Download, RotateCcw, FolderInput, Clock, Globe } from 'lucide-vue-next'
 import { useAppStore, type DownloadChannel } from '../../stores/appStore'
 import EraSelect, { type SelectOptionGroup } from '../EraSelect.vue'
@@ -55,7 +55,12 @@ const totalPages = computed(() => Math.max(1, Math.min(500, Math.ceil(totalHits.
 const loading = ref(false)
 const items = ref<ResourceItem[]>([])
 const detail = ref<InstanceType<typeof ResourceDetailModal>>()
-function openDetail(item: ResourceItem) { detail.value?.openDetail(item) }
+function openDetail(item: ResourceItem) {
+  if (visible && items.value.includes(item)) void detail.value?.openDetail(item)
+}
+function download(item: ResourceItem) {
+  if (visible && items.value.includes(item)) void detail.value?.downloadToActiveInstance(item)
+}
 function goToPage(nextPage: number) { page.value = nextPage; runSearch(false) }
 
 let ticket = 0
@@ -78,6 +83,7 @@ async function runSearch(resetPage = true) {
     items.value = res.items || []
     totalHits.value = res.totalHits || 0
   } catch (e) {
+    if (requested !== ticket) return
     store.showNotice(errorMessage(e) || '加载资源失败', 'error')
   } finally {
     if (requested === ticket) loading.value = false
@@ -110,18 +116,47 @@ function formatRelativeTime(iso?: string) {
 }
 
 const RESOURCE_CHANNELS = new Set<DownloadChannel>(['mod', 'modpack', 'datapack', 'resourcepack', 'shader'])
-let lastResourceChannel: DownloadChannel = channel.value
-
-watch(channel, (next) => {
-  if (!RESOURCE_CHANNELS.has(next) || next === lastResourceChannel) return
-  lastResourceChannel = next
-  category.value = 'all'
-  loader.value = 'all'
-  detail.value?.close()
-  runSearch(true)
+const target = computed(() => {
+  const i = store.activeInstance
+  return JSON.stringify([i?.id, i?.mcVersion, i?.loaderType])
 })
+let visible = false
+let stale = true
+let lastChannel = channel.value
 
-onMounted(() => runSearch(true))
+function invalidate() {
+  ++ticket
+  detail.value?.close()
+  items.value = []
+  totalHits.value = 0
+  loading.value = false
+  stale = true
+}
+
+function refreshTarget() {
+  if (!visible || !stale || !RESOURCE_CHANNELS.has(channel.value)) return
+  stale = false
+  const instance = store.activeInstance
+  mcVersion.value = instance?.mcVersion ?? ''
+  const type = instance?.loaderType.toLowerCase()
+  loader.value = channel.value === 'mod' && type && type !== 'vanilla' ? type : 'all'
+  void runSearch(true)
+}
+
+watch(target, () => {
+  invalidate()
+  refreshTarget()
+}, { flush: 'sync' })
+watch(channel, next => {
+  if (!RESOURCE_CHANNELS.has(next) || next === lastChannel) return
+  lastChannel = next
+  category.value = 'all'
+  invalidate()
+  refreshTarget()
+})
+onActivated(() => { visible = true; refreshTarget() })
+onDeactivated(() => { visible = false })
+onBeforeUnmount(() => { visible = false; ++ticket })
 </script>
 
 <template>
@@ -236,7 +271,7 @@ onMounted(() => runSearch(true))
       </div>
 
       <button
-        @click.stop="detail?.downloadToActiveInstance(item)"
+        @click.stop="download(item)"
         :disabled="detail?.busyAction"
         class="btn-primary px-4 py-2 text-xs shrink-0 flex items-center gap-1.5"
       >

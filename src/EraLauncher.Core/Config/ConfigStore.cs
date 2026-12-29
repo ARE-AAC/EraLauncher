@@ -66,7 +66,19 @@ public sealed class ConfigStore : IDisposable
     private readonly AppPaths _paths;
     private readonly SemaphoreSlim _ioLock = new(1, 1);
 
-    public LauncherConfig Current { get; private set; } = new();
+    private volatile LauncherConfig _current = new();
+    internal event Action? Changed;
+    public LauncherConfig Current
+    {
+        get => _current;
+        private set
+        {
+            var previous = _current;
+            _current = value;
+            if (previous.UiLanguage != value.UiLanguage || previous.CloseToTray != value.CloseToTray)
+                Changed?.Invoke();
+        }
+    }
 
     public ConfigStore(AppPaths paths)
     {
@@ -119,10 +131,9 @@ public sealed class ConfigStore : IDisposable
         try
         {
             _paths.EnsureDirectories();
-            var tmpFile = _paths.ConfigFile + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp";
-            var json = JsonSerializer.Serialize(config, JsonOptions);
-            await File.WriteAllTextAsync(tmpFile, json, System.Text.Encoding.UTF8, ct);
-            File.Move(tmpFile, _paths.ConfigFile, overwrite: true);
+            _ = Infrastructure.EraHttp.ExplicitProxy(config.ProxyUrl);
+            ct.ThrowIfCancellationRequested();
+            LocalFiles.Write(_paths.ConfigFile, JsonSerializer.Serialize(config, JsonOptions));
             Current = config;
         }
         finally

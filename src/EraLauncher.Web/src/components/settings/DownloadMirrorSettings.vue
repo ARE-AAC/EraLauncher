@@ -88,8 +88,8 @@ const activeMirrorLabel = computed(() =>
     </div>
 
     <div class="space-y-1.5">
-      <label class="text-xs font-medium" style="color: var(--text-muted);">自定义网络代理（可选，留空自动跟随系统代理）</label>
-      <input v-model="store.config.proxyUrl" placeholder="例如：http://127.0.0.1:7890 或 socks5://127.0.0.1:7891" class="field-control w-full px-3.5 text-xs font-mono" />
+      <label class="text-xs font-medium" style="color: var(--text-muted);">{{ t('settings.proxyMode') }}</label>
+      <input v-model="store.config.proxyUrl" :placeholder="t('settings.proxyExample')" class="field-control w-full px-3.5 text-xs font-mono" />
     </div>
 
     <div class="space-y-1.5">

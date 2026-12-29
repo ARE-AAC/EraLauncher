@@ -45,7 +45,9 @@ jobs:
           npm --prefix src/EraLauncher.Web run lint
 
       - name: Run full test suite & architecture guards
-        run: dotnet test EraLauncher.sln -c Release --verbosity minimal
+        run: |
+          dotnet test EraLauncher.sln -c Release --verbosity minimal
+          node --test tests/BrowserAndState.test.cjs
 
       - name: Build Lite, Portable & latest.json
         run: pwsh -NoProfile -File scripts\build-release.ps1

@@ -12,11 +12,13 @@
 
 前往 **[GitHub Releases 最新版](https://github.com/ARE-AAC/EraLauncher/releases/latest)** 获取发行文件：
 
+下表按源码 0.8.6（M7.6）举例；实际可下载资产以发布页为准。PortablePatch 仅供兼容运行时的增量更新，不是独立安装包。
+
 | 版本 | 推荐人群 | 说明 |
 |---|---|---|
-| **`EraLauncher-v0.6.7-Setup-win-x64.exe`** | 新手与日常玩家（推荐） | 中文图形化安装向导，内置 `.NET 8` 运行环境，免管理员权限，自动建桌面图标与开始菜单，支持启动器内一键热更新 |
-| **`EraLauncher-M5.7-Portable-win-x64.zip`** | 绿色免安装 / U 盘便携 | 解压即用，自带完整 `.NET 8` 运行环境 |
-| **`EraLauncher-M5.7-Lite-win-x64.zip`** | 已有 `.NET 8 Desktop Runtime` 的进阶用户 | 约 3.8 MB 极简体积 |
+| **`EraLauncher-v0.8.6-Setup-win-x64.exe`** | 新手与日常玩家（推荐） | 中文图形化安装向导，内置 `.NET 8` 运行环境，免管理员权限，自动建桌面图标与开始菜单，支持启动器内一键热更新 |
+| **`EraLauncher-M7.6-Portable-win-x64.zip`** | 绿色免安装 / U 盘便携 | 解压即用，自带完整 `.NET 8` 运行环境 |
+| **`EraLauncher-M7.6-Lite-win-x64.zip`** | 已有 `.NET 8 Desktop Runtime` 的进阶用户 | 不含 .NET 运行时 |
 
 ---
 
@@ -35,6 +37,14 @@
 - **整合包增量更新、免费 DLC 与 `era-pack` 发包工具**：支持 `owner/repo` 订阅、SHA-256 校验、CAS 去重、自动备份回滚、NTFS 硬链接挂载与 Tier 1/2/3 存档保险库，配套图形界面与 `scripts/era-pack.ps1` CLI。
 - **光影调参台 & 本地离线自动汉化**：Mod 汉化输出独立 `EraAutoChinese.zip`；光影汉化使用包内语言文件，生成独立 `*.EraZH.zip`。两者都不修改原始压缩包。支持内置词库与本地 `HY-MT1.5-1.8B GGUF` 推理，Mod 还可使用 CFPAOrg 社区词库。
 - **全格式整合包互通、陶瓦 P2P 联机与崩溃诊断**：支持 Modrinth / CurseForge / MCBBS / HMCL / Prism / PCL2 导入与单包跨启动器通用导出；集成未修改官方 [Terracotta](https://github.com/burningtnt/Terracotta) P2P 联机；自动解析崩溃日志并支持一键导出脱敏报告。
+
+### 0.8 系列：先了解哪些内容会写到本地
+
+- **换肤**：离线账号启动时可同时使用本机临时皮肤服务和持久资源包。后者替换该实例的默认人物纹理，也可能影响使用默认外观的其他角色；不会修改正版账号。切换到无本地皮肤的账号后，下次启动才卸载本启动器生成的皮肤包。
+- **关窗口**：开启“关闭到托盘”后，双击启动器可重新唤醒原窗口。要结束后台进程，请右键托盘图标选择“彻底退出”。是否同时关闭陶瓦由单独的开关决定。
+- **三语与隐私**：界面支持简中、繁中和英文。Mod/光影可用本地词典和已备好的本地模型生成独立译包；下载模型或同步社区词库要联网。内置浏览器是独立 WebView2，无启动器 RPC 权限。网页翻译默认关闭，开启后可能向 MyMemory 发送可见文本，敏感页面请保持关闭。
+- **代理**：下载设置里的显式代理适用于启动器共享 HTTP 客户端，不是系统全局开关，也不接管 WebView2 和游戏流量。留空走自动路由；填写后不再自动绕过该代理。
+- **从哪读代码**：从 `src/EraLauncher.Web/src/views/` 找界面，沿 `api/` 的类型契约进入 Core 的 `Bridge/Modules/` 和业务切片。窗口、托盘、浏览器在 Host。[架构导览](docs/ARCHITECTURE.md) 列出生命周期与数据边界。
 
 完整版本历史见 [CHANGELOG.md](./CHANGELOG.md)。
 
@@ -56,6 +66,7 @@
 npm --prefix src/EraLauncher.Web ci
 npm --prefix src/EraLauncher.Web run lint
 npm --prefix src/EraLauncher.Web run build
+node --test tests/BrowserAndState.test.cjs
 
 # 2. 编译 .NET 解决方案（零警告）并运行全部单元测试与架构守卫
 dotnet build EraLauncher.sln -c Release -warnaserror
@@ -65,14 +76,14 @@ dotnet test EraLauncher.sln -c Release --no-build
 ### 打包发行与隔离冒烟
 
 ```powershell
-# 生成 Lite / Portable ZIP 与 latest.json（输出至 publish/）
+# 生成 Lite / Portable / PortablePatch ZIP 与 latest.json（输出至 publish/）
 powershell -ExecutionPolicy Bypass -File scripts\build-release.ps1
 
 # 在临时隔离目录启动 Lite 版并校验窗口与 Vue 挂载
 powershell -ExecutionPolicy Bypass -File scripts\smoke-release.ps1
 
 # 编译 Windows 中文安装程序（需本机安装 Inno Setup 6）
-powershell -ExecutionPolicy Bypass -File scripts\build-installer.ps1 -Version 0.6.7 -Label M5.7
+powershell -ExecutionPolicy Bypass -File scripts\build-installer.ps1 -Version 0.8.6 -Label M7.6
 ```
 
 ### 架构与贡献文档

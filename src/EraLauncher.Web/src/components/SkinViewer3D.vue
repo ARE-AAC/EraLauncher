@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { errorMessage } from '../api/bridge'
+import { t } from '../i18n'
 import { dialogApi } from '../api/app'
 import { skinsApi } from '../api/accounts'
 import { onMounted, onBeforeUnmount, ref, watch } from 'vue'
@@ -72,24 +73,27 @@ function toggleAnimation() {
 }
 
 async function importLocalPng() {
-  if (!store.activeAccount) return
+  const accountId = store.activeAccount?.id
+  if (!accountId || busy.value) return
   try {
     const picked = await dialogApi.pickFile({
       title: '选择 Minecraft 皮肤图片 (PNG)',
       filter: 'PNG 皮肤图片|*.png'
     })
-    if (!picked.path) return
+    if (!picked.path || accountId !== store.activeAccount?.id) return
     busy.value = true
     const res = await skinsApi.importLocal({
-      accountId: store.activeAccount.id,
+      accountId,
       pngPath: picked.path,
       model: armModel.value
     })
+    if (store.activeAccount?.id !== accountId) return
     if (!res.isSuccess) {
       store.showNotice(res.errorMessage || '导入皮肤失败', 'error')
       return
     }
-    store.activeSkinDataUrl = res.dataUrl
+    await store.reloadAccounts()
+    if (store.activeAccount?.id !== accountId) return
     store.showNotice('已应用本地皮肤', 'success')
   } catch (e) {
     store.showNotice(errorMessage(e) || '换肤失败', 'error')
@@ -99,19 +103,22 @@ async function importLocalPng() {
 }
 
 async function fetchOnlineSkin() {
-  if (!store.activeAccount || !lookupName.value.trim()) return
+  const accountId = store.activeAccount?.id
+  if (!accountId || !lookupName.value.trim() || busy.value) return
   busy.value = true
   try {
     const res = await skinsApi.fetchByName({
-      accountId: store.activeAccount.id,
+      accountId,
       username: lookupName.value.trim()
     })
+    if (store.activeAccount?.id !== accountId) return
     if (!res.isSuccess) {
       store.showNotice(res.errorMessage || '未找到该正版玩家皮肤', 'error')
       return
     }
     armModel.value = res.model === 'slim' ? 'slim' : 'classic'
-    store.activeSkinDataUrl = res.dataUrl
+    await store.reloadAccounts()
+    if (store.activeAccount?.id !== accountId) return
     showQuickSearch.value = false
     store.showNotice(`已套用「${lookupName.value.trim()}」的皮肤`, 'success')
   } catch (e) {
@@ -144,7 +151,7 @@ onBeforeUnmount(() => {
 
 watch(() => [store.activeSkinDataUrl, armModel.value], () => applyTexture())
 watch(() => store.activeAccount?.skinModel, (m) => {
-  if (m) armModel.value = m
+  armModel.value = m === 'slim' ? 'slim' : 'classic'
 })
 </script>
 
@@ -156,7 +163,7 @@ watch(() => store.activeAccount?.skinModel, (m) => {
       : 'surface-card'"
   >
     <div class="relative w-full flex justify-center cursor-grab active:cursor-grabbing rounded-2xl overflow-hidden">
-      <canvas ref="canvasRef" />
+      <canvas ref="canvasRef" :title="store.activeAccount?.type === 'Offline' ? t('skin.offlineHint') : undefined" />
       <div class="absolute top-1 right-1 flex flex-col gap-1.5">
         <button
           @click="toggleAnimation"

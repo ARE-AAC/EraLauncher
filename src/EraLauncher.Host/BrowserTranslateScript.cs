@@ -11,9 +11,11 @@ internal static class BrowserTranslateScript
           const TARGET_SELECTOR = 'h1,h2,h3,h4,h5,h6,p,li,td,th,blockquote,figcaption,summary,dt,dd,a,button,label';
           const COMPACT_ANCESTOR = 'header,nav,footer,[role="navigation"],[role="menu"],[role="menubar"],[role="tablist"],[role="tab"],[role="menuitem"],button,th,summary,label';
           const COMPACT_CLASS_RE = /\b(nav|navbar|header|menu|dropdown|popover|tab|tabs|tablist|breadcrumb|badge|pill|chip|btn|button|toolbar|topbar|sidebar)\b/i;
+          const PROTECTED_CONTENT = 'code,pre,kbd,samp,input,textarea,select,option,script,style,svg,math,[contenteditable],[translate=no],[aria-hidden=true]';
           const pending = new Map();
           const savedTextNodes = new Map();
           let seq = 0;
+          let session = '';
           let activeTarget = 'off';
           let activeMode = 'bilingual';
           let running = false;
@@ -22,7 +24,7 @@ internal static class BrowserTranslateScript
 
           function notifyBusy(isBusy) {
             try {
-              window.chrome.webview.postMessage(JSON.stringify({ type: 'era-web-translate-status', busy: isBusy }));
+              window.chrome.webview.postMessage(JSON.stringify({ type: 'era-web-translate-status', session, busy: isBusy }));
             } catch {}
           }
 
@@ -30,14 +32,12 @@ internal static class BrowserTranslateScript
             const saved = savedTextNodes.get(el);
             if (saved) {
               for (const entry of saved) {
-                if (entry.node) entry.node.nodeValue = entry.orig;
+                if (el.contains(entry.node) && entry.node.nodeValue === entry.applied) entry.node.nodeValue = entry.orig;
               }
               savedTextNodes.delete(el);
-            } else if (el.hasAttribute('data-era-tr-orig')) {
-              el.textContent = el.getAttribute('data-era-tr-orig') || '';
             }
             if (el.hasAttribute('data-era-tr-title-added')) {
-              el.removeAttribute('title');
+              if (el.getAttribute('title') === el.getAttribute('data-era-tr-orig')) el.removeAttribute('title');
               el.removeAttribute('data-era-tr-title-added');
             }
             el.removeAttribute('data-era-tr-orig');
@@ -47,13 +47,15 @@ internal static class BrowserTranslateScript
           function clearTranslations() {
             document.querySelectorAll('[data-era-tr-node="1"]').forEach(el => el.remove());
             document.querySelectorAll('[data-era-tr-orig]').forEach(el => restoreElementText(el));
+            savedTextNodes.clear();
             document.querySelectorAll('[data-era-tr-done]').forEach(el => el.removeAttribute('data-era-tr-done'));
           }
 
           function isSkipped(el) {
             let cur = el;
             while (cur && cur.nodeType === 1) {
-              if (SKIP_TAGS.has(cur.tagName)) return true;
+              if (cur.isContentEditable || cur.translate === false ||
+                  SKIP_TAGS.has(cur.tagName.toUpperCase())) return true;
               if (cur.hasAttribute('data-era-tr-node')) return true;
               if (cur.getAttribute('aria-hidden') === 'true') return true;
               cur = cur.parentElement;
@@ -124,15 +126,16 @@ internal static class BrowserTranslateScript
                 textNodes.push(n);
               }
             }
-            if (textNodes.length === 0) {
-              el.textContent = translatedText;
+            if (textNodes.length !== 1) {
+              restoreElementText(el);
+              el.setAttribute('data-era-tr-done', activeTarget + ':' + activeMode);
               return;
             }
-            if (!savedTextNodes.has(el)) {
-              savedTextNodes.set(el, textNodes.map(node => ({ node, orig: node.nodeValue || '' })));
-            }
-            textNodes[0].nodeValue = translatedText;
-            for (let k = 1; k < textNodes.length; k++) textNodes[k].nodeValue = '';
+            const node = textNodes[0];
+            const orig = node.nodeValue;
+            const applied = orig.replace(/\S(?:[\s\S]*\S)?/, () => translatedText);
+            savedTextNodes.set(el, [{node, orig, applied}]);
+            node.nodeValue = applied;
           }
 
           function priorityScore(el) {
@@ -157,10 +160,12 @@ internal static class BrowserTranslateScript
             for (const el of nodes) {
               if (el.getAttribute('data-era-tr-done') === stamp) continue;
               if (isSkipped(el) || !isVisible(el)) continue;
-              if (el.querySelector('p,h1,h2,h3,h4,h5,h6,li,td,th,button,a')) continue;
+              if (el.querySelector(TARGET_SELECTOR + ',' + PROTECTED_CONTENT)) continue;
+              if (el.hasAttribute('data-era-tr-orig')) continue;
               const raw = (el.getAttribute('data-era-tr-orig') || el.innerText || '').trim().replace(/\s+/g, ' ');
               if (raw.length < 2 || raw.length > 900) continue;
               if (/^[\d\s.,:/%+\-–—()[\]#@!?*=_|~]+$/.test(raw)) continue;
+              if (/^(?:(?:v|mc|minecraft|version|forge|neoforge|fabric|quilt)\s*)?\d[\d.]*([+_-][\w.-]+)*$/i.test(raw)) continue;
               if (seen.has(el)) continue;
               seen.add(el);
               list.push({ el, text: raw, score: priorityScore(el) });
@@ -172,20 +177,21 @@ internal static class BrowserTranslateScript
           function requestBatch(texts, targetLang) {
             return new Promise((resolve) => {
               const id = ++seq;
-              pending.set(id, resolve);
+              const timer = setTimeout(() => {
+                if (pending.delete(id)) resolve([]);
+              }, 30000);
+              pending.set(id, items => { clearTimeout(timer); resolve(items); });
               window.chrome.webview.postMessage(JSON.stringify({
                 type: 'era-web-translate',
-                reqId: id,
+                session, reqId: id,
                 targetLang,
                 texts
               }));
-              setTimeout(() => {
-                if (pending.has(id)) { pending.delete(id); resolve([]); }
-              }, 30000);
             });
           }
 
-          window.__eraReceiveTranslation = (reqId, items) => {
+          window.__eraReceiveTranslation = (stamp, reqId, items) => {
+            if (stamp !== session) return;
             const cb = pending.get(reqId);
             if (cb) { pending.delete(reqId); cb(Array.isArray(items) ? items : []); }
           };
@@ -193,6 +199,7 @@ internal static class BrowserTranslateScript
           async function runPass() {
             if (activeTarget === 'off') return;
             if (running) { rerunRequested = true; return; }
+            const epoch = session;
             running = true;
             notifyBusy(true);
             try {
@@ -204,9 +211,13 @@ internal static class BrowserTranslateScript
                   if (activeTarget === 'off') break;
                   const slice = items.slice(i, i + 24);
                   const translated = await requestBatch(slice.map(x => x.text), activeTarget);
+                  if (epoch !== session || translated.length !== slice.length) return;
                   if (activeTarget === 'off') break;
                   for (let j = 0; j < slice.length; j++) {
                     const item = slice[j];
+                    const el = item.el;
+                    if (!el.isConnected || isSkipped(el) || el.querySelector(TARGET_SELECTOR + ',' + PROTECTED_CONTENT) ||
+                        (el.innerText || '').trim().replace(/\s+/g, ' ') !== item.text) continue;
                     const tr = (translated[j] || '').trim();
                     item.el.setAttribute('data-era-tr-done', stamp);
                     if (!tr || tr.toLowerCase() === item.text.toLowerCase()) continue;
@@ -228,8 +239,7 @@ internal static class BrowserTranslateScript
                 }
               } while (rerunRequested && activeTarget !== 'off');
             } finally {
-              running = false;
-              notifyBusy(false);
+              if (epoch === session) { running = false; notifyBusy(false); }
             }
           }
 
@@ -239,22 +249,34 @@ internal static class BrowserTranslateScript
             debounceTimer = setTimeout(() => { void runPass(); }, delay);
           }
 
-          window.addEventListener('scroll', () => schedulePass(220), { passive: true });
-          const observer = new MutationObserver((mutations) => {
-            if (activeTarget === 'off') return;
-            const hasExternalAdd = mutations.some(m =>
-              Array.from(m.addedNodes).some(n => n.nodeType === 1 && !n.hasAttribute('data-era-tr-node')));
-            if (hasExternalAdd) schedulePass(320);
+          const onScroll = () => schedulePass(220);
+          const observer = new MutationObserver(mutations => {
+            for (const el of savedTextNodes.keys()) if (!el.isConnected) savedTextNodes.delete(el);
+            if (mutations.some(m => Array.from(m.addedNodes).some(n =>
+                n.nodeType === 1 && !n.hasAttribute('data-era-tr-node')))) schedulePass(320);
           });
-          if (document.body) observer.observe(document.body, { childList: true, subtree: true });
 
-          window.__eraSetWebTranslate = (targetLang, mode) => {
-            const changed = targetLang !== activeTarget || mode !== activeMode;
-            activeTarget = targetLang || 'off';
+          function stop() {
+            observer.disconnect();
+            window.removeEventListener('scroll', onScroll);
+            clearTimeout(debounceTimer);
+            session = '';
+            activeTarget = 'off';
+            for (const finish of pending.values()) finish([]);
+            pending.clear();
+            running = rerunRequested = false;
+            clearTranslations();
+          }
+          window.addEventListener('pagehide', stop);
+          window.__eraSetWebTranslate = (targetLang, mode, stamp) => {
+            stop();
+            if (!targetLang || targetLang === 'off') return;
+            session = stamp;
+            activeTarget = targetLang;
             activeMode = mode || 'bilingual';
-            if (changed) clearTranslations();
-            if (activeTarget !== 'off') void runPass();
-            else notifyBusy(false);
+            window.addEventListener('scroll', onScroll, { passive: true });
+            if (document.body) observer.observe(document.body, { childList: true, subtree: true });
+            void runPass();
           };
         })();
         """;

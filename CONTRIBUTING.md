@@ -8,21 +8,31 @@ Windows 10/11 x64，.NET SDK 8、WebView2 Runtime、Node.js 22.13+（建议 24 L
 
 ```powershell
 npm --prefix src/EraLauncher.Web ci
-dotnet test EraLauncher.sln -c Release
-dotnet build EraLauncher.sln -c Release --no-restore
 npm --prefix src/EraLauncher.Web run lint
 npm --prefix src/EraLauncher.Web run build
+node --test tests/BrowserAndState.test.cjs
+dotnet build EraLauncher.sln -c Release -warnaserror
+dotnet test EraLauncher.sln -c Release --no-build --verbosity minimal
 ```
+
+离线复核可给 build 追加 `-p:NuGetAudit=false`，仅限已有可信还原缓存的本地验证，不改变项目或 CI 策略。Node 用例取生产注入脚本、Vue 响应式对象和模拟 DOM/RPC 测竞态；这不等同 WebView2 实机交互。
+
+## 守卫和发版约定（0.8.6 / M7.6）
+
+- `ArchitectureGuardTests`：Core 不依赖 WPF，业务切片不依赖 Bridge；组合根、镜像策略、资源包列表解析器各一处；核对后端路由、TS 类型表、领域封装、三语键与插值参数。新增 UI 选项请同时检查简中、繁中、英文及宿主托盘。
+- 常规文件以 350 行为目标。Core / Host 的 C# 与 Web 的 Vue / TS 不超过 450 行；`MainWindow.xaml.cs` ≤ 200，`stores/*.ts` ≤ 220。串行保存设置，异步搜索、换肤和翻译必须拒绝过期结果；不要直接给远程网页注册 Bridge。
+- 版本同步只有四处：`src/EraLauncher.Core/Updates/UpdateService.cs` 的 CurrentVersion、`src/EraLauncher.Host/EraLauncher.Host.csproj` 的 Version、`scripts/build-release.ps1` 的 version、`installer/EraLauncher.iss` 的 AppVersion。另核对打包标签、`CHANGELOG.md` 和下载示例。修复候选无需提前升版。
+- 手验用独立数据根：隐藏到托盘再运行第二次、切三语、恢复、完全退出；切换实例后验证下载目标；快速跳页/切原文后确认无旧译文回填。关机与更新重启请在可丢弃的 Windows 测试机上验收。
 
 ## 本地打包
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\build-release.ps1
 powershell -ExecutionPolicy Bypass -File scripts\smoke-release.ps1
-powershell -ExecutionPolicy Bypass -File scripts\build-installer.ps1 -Version 0.6.7 -Label M5.7
+powershell -ExecutionPolicy Bypass -File scripts\build-installer.ps1 -Version 0.8.6 -Label M7.6
 ```
 
-`publish` 是输出目录，不要把自己的游戏实例放在这里。冒烟检查 Lite 的哈希、隔离窗口及临时目录清理，不等同于安装程序、网络或游戏实测。发版前复核版本、变更说明、两个 ZIP 的 SHA-256、安装程序和 latest.json；打包不代表已发布。
+`publish` 是输出目录，不要把自己的游戏实例放在这里。冒烟检查 Lite 的哈希、隔离窗口及临时目录清理，不等同于安装程序、网络或游戏实测。发版前复核版本、变更说明、三个 ZIP（Lite、Portable、PortablePatch） 的 SHA-256、安装程序和 latest.json；打包不代表已发布。
 
 ## PR 自查
 

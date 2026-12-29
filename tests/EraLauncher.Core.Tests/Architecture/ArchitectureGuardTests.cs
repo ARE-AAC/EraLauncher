@@ -58,6 +58,9 @@ public sealed class ArchitectureGuardTests
     [Fact]
     public void NoOversizedBusinessServices()
     {
+        Assert.All(Files(Path.Combine(Root, "src", "EraLauncher.Host"), "*.cs")
+            .Concat(Files(Web, "*.vue")).Concat(Files(Web, "*.ts")),
+            f => Assert.True(File.ReadLines(f).Count() <= 450, f));
         Assert.All(Files(Core, "*.cs"), f => Assert.True(File.ReadLines(f).Count() <= 450, f));
         Assert.InRange(File.ReadLines(Path.Combine(Root, "src", "EraLauncher.Host", "MainWindow.xaml.cs")).Count(), 1, 200);
     }
@@ -137,6 +140,11 @@ public sealed class ArchitectureGuardTests
         }
 
         var baseline = dicts["zh-CN.json"];
+        var about = File.ReadAllText(Path.Combine(Web, "components", "settings", "SystemAboutSettings.vue"));
+        Assert.DoesNotMatch(@"[\u3400-\u9fff]", about);
+        var keys = Regex.Matches(about, @"\bt\('([^']+)'");
+        Assert.NotEmpty(keys);
+        Assert.All(keys, m => Assert.True(baseline.ContainsKey(m.Groups[1].Value), m.Value));
         var baselineKeys = baseline.Keys.Order(StringComparer.Ordinal).ToArray();
         foreach (var (name, dict) in dicts)
         {
@@ -148,6 +156,13 @@ public sealed class ArchitectureGuardTests
                 Assert.Equal(expectedParams, actualParams);
             }
         }
+    }
+
+    [Fact]
+    public void GeneratedPacksShareTheOnlyOptionsParser()
+    {
+        var owners = Files(Core, "*.cs").Where(f => File.ReadAllText(f).Contains("resourcePacks:", StringComparison.Ordinal));
+        Assert.Equal(Path.Combine(Core, "ResourcePackOptions.cs"), Assert.Single(owners));
     }
 
     [Fact]

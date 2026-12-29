@@ -35,10 +35,10 @@ async function runCleanup(target: 'cache' | 'cas' | 'packBackups' | 'translation
   try {
     const res = await appApi.storageCleanup({ target })
     confirmModel.value = false
-    store.showNotice(`${label}完成，释放 ${bytes(res.freedBytes)}（清理 ${res.removedItems} 项）`, 'success')
+    store.showNotice(t('settings.cleanupDone', { label, size: bytes(res.freedBytes), count: res.removedItems }), 'success')
     await refreshStorage()
   } catch (e) {
-    store.showNotice(errorMessage(e) || `${label}失败`, 'error')
+    store.showNotice(errorMessage(e) || t('settings.cleanupFailed', { label }), 'error')
   } finally {
     busyTarget.value = ''
   }
@@ -116,16 +116,16 @@ async function removeRss(url: string) {
 
       <label class="flex items-center justify-between p-3 rounded-2xl border cursor-pointer" style="background: var(--bg-subtle); border-color: var(--border-subtle);">
         <div>
-          <div class="text-xs font-semibold">游戏异常崩溃后自动弹出诊断窗口</div>
-          <div class="text-[11px]" style="color: var(--text-muted);">自动分析 crash-report 与 latest.log</div>
+          <div class="text-xs font-semibold">{{ t('settings.diagAuto') }}</div>
+          <div class="text-[11px]" style="color: var(--text-muted);">{{ t('settings.diagLogs') }}</div>
         </div>
         <input type="checkbox" v-model="store.config.autoOpenCrashAnalyzer" class="w-4 h-4 accent-[var(--accent)]" />
       </label>
 
       <label class="flex items-center justify-between p-3 rounded-2xl border cursor-pointer" style="background: var(--bg-subtle); border-color: var(--border-subtle);">
         <div>
-          <div class="text-xs font-semibold">导出错误报告自动脱敏敏感信息</div>
-          <div class="text-[11px]" style="color: var(--text-muted);">隐藏 Token、UUID 与邮箱便于发群求助</div>
+          <div class="text-xs font-semibold">{{ t('settings.diagRedact') }}</div>
+          <div class="text-[11px]" style="color: var(--text-muted);">{{ t('settings.diagPrivacy') }}</div>
         </div>
         <input type="checkbox" v-model="store.config.redactCrashReports" class="w-4 h-4 accent-[var(--accent)]" />
       </label>
@@ -140,8 +140,8 @@ async function removeRss(url: string) {
 
       <label class="flex items-center justify-between p-3 rounded-2xl border cursor-pointer" style="background: var(--bg-subtle); border-color: var(--border-subtle);">
         <div>
-          <div class="text-xs font-semibold">关闭启动器时自动停止陶瓦联机后台</div>
-          <div class="text-[11px]" style="color: var(--text-muted);">避免关闭窗口后残留后台 P2P 进程</div>
+          <div class="text-xs font-semibold">{{ t('settings.terraStop') }}</div>
+          <div class="text-[11px]" style="color: var(--text-muted);">{{ t('settings.terraHint') }}</div>
         </div>
         <input type="checkbox" v-model="store.config.shutdownTerracottaOnExit" class="w-4 h-4 accent-[var(--accent)]" />
       </label>
@@ -153,7 +153,7 @@ async function removeRss(url: string) {
           <HardDrive class="w-4 h-4" style="color: var(--accent);" />
           <span>{{ t('settings.storageTitle') }}</span>
         </div>
-        <button @click="refreshStorage" class="btn-ghost p-1.5" title="刷新空间统计">
+        <button @click="refreshStorage" class="btn-ghost p-1.5" :title="t('settings.refreshSpace')">
           <RefreshCw class="w-3.5 h-3.5" />
         </button>
       </div>
@@ -162,20 +162,20 @@ async function removeRss(url: string) {
       </div>
       <div v-if="storage" class="grid grid-cols-2 gap-2 text-[11px]">
         <div class="p-2.5 rounded-xl" style="background: var(--bg-subtle);">
-          <span style="color: var(--text-muted);">下载缓存：</span><b>{{ bytes(storage.cacheBytes) }}</b>
+          <span style="color: var(--text-muted);">{{ t('settings.cacheSize') }}</span><b>{{ bytes(storage.cacheBytes) }}</b>
         </div>
         <div class="p-2.5 rounded-xl" style="background: var(--bg-subtle);">
-          <span style="color: var(--text-muted);">CAS 对象库：</span><b>{{ bytes(storage.storeBytes) }}</b>
+          <span style="color: var(--text-muted);">{{ t('settings.casSize') }}</span><b>{{ bytes(storage.storeBytes) }}</b>
         </div>
         <div class="p-2.5 rounded-xl" style="background: var(--bg-subtle);">
-          <span style="color: var(--text-muted);">离线汉化模型：</span><b>{{ bytes(storage.modelBytes) }}</b>
+          <span style="color: var(--text-muted);">{{ t('settings.modelSize') }}</span><b>{{ bytes(storage.modelBytes) }}</b>
         </div>
         <div class="p-2.5 rounded-xl" style="background: var(--bg-subtle);">
-          <span style="color: var(--text-muted);">托管实例（{{ storage.managedInstanceCount }}）：</span><b>{{ bytes(storage.instancesBytes) }}</b>
+          <span style="color: var(--text-muted);">{{ t('settings.instanceSize', { count: storage.managedInstanceCount }) }}</span><b>{{ bytes(storage.instancesBytes) }}</b>
         </div>
       </div>
       <div class="text-xs" style="color: var(--text-muted);">
-        当前运行模式：<b>{{ store.appInfo.isPortable ? '绿色便携模式 (portable.flag)' : '标准 UAC 安全模式' }}</b> · 版本 {{ store.appInfo.version }}
+        {{ t('settings.runtimeMode') }}<b>{{ store.appInfo.isPortable ? t('settings.portable') : t('settings.standard') }}</b> · {{ t('settings.versionLabel', { version: store.appInfo.version }) }}
       </div>
       <div class="grid grid-cols-2 gap-2 pt-1">
         <button @click="openDataDir" class="btn-secondary py-2 text-xs flex items-center justify-center gap-1.5">
@@ -192,30 +192,30 @@ async function removeRss(url: string) {
         </button>
       </div>
       <div v-if="storage?.hasTranslationModel" class="flex items-center justify-between gap-2 pt-2 border-t text-xs" style="border-color: var(--border-subtle);">
-        <span style="color: var(--text-muted);">卸载本地 GGUF 与 llama.cpp（释放 {{ bytes(storage.modelBytes) }}）</span>
+        <span style="color: var(--text-muted);">{{ t('settings.removeTools', { size: bytes(storage.modelBytes) }) }}</span>
         <div class="flex items-center gap-1.5 shrink-0">
           <template v-if="confirmModel">
-            <button @click="runCleanup('translationModel', '卸载离线汉化模型')" :disabled="!!busyTarget" class="px-3 py-1 rounded-full bg-rose-500 text-white text-[11px] font-semibold">
-              确认卸载
+            <button @click="runCleanup('translationModel', t('settings.removeOffline'))" :disabled="!!busyTarget" class="px-3 py-1 rounded-full bg-rose-500 text-white text-[11px] font-semibold">
+              {{ t('settings.confirmRemove') }}
             </button>
-            <button @click="confirmModel = false" class="btn-ghost px-2 py-1 text-[11px]">取消</button>
+            <button @click="confirmModel = false" class="btn-ghost px-2 py-1 text-[11px]">{{ t('settings.cancelRemoval') }}</button>
           </template>
-          <button v-else @click="confirmModel = true" class="btn-ghost px-2.5 py-1 text-rose-500 text-[11px]">卸载模型</button>
+          <button v-else @click="confirmModel = true" class="btn-ghost px-2.5 py-1 text-rose-500 text-[11px]">{{ t('settings.removeModel') }}</button>
         </div>
       </div>
     </div>
   </div>
 
   <div class="surface-card p-5 space-y-3">
-    <div class="font-bold text-sm">微软正版登录 Azure Client ID（可选）</div>
+    <div class="font-bold text-sm">{{ t('settings.clientTitle') }}</div>
     <p class="text-xs leading-relaxed" style="color: var(--text-muted);">
-      微软正版登录需填入经 Mojang 审批通过的 Microsoft Entra Application Client ID；审批前可随时使用 LittleSkin 等外置皮肤站或离线账号。
+      {{ t('settings.clientInfo') }}
     </p>
-    <input v-model="store.config.microsoftClientId" placeholder="填入已获批的 Azure Application (client) ID..." class="field-control w-full px-3.5 text-xs font-mono" />
+    <input v-model="store.config.microsoftClientId" :placeholder="t('settings.clientPlaceholder')" class="field-control w-full px-3.5 text-xs font-mono" />
   </div>
 
   <div v-if="store.config.customNewsRssUrls?.length" class="surface-card p-5 space-y-2.5">
-    <div class="font-bold text-sm">已订阅的自定义新闻 RSS</div>
+    <div class="font-bold text-sm">{{ t('settings.rssTitle') }}</div>
     <div v-for="u in store.config.customNewsRssUrls" :key="u" class="flex items-center justify-between px-3.5 py-2 rounded-xl border text-xs font-mono" style="background: var(--bg-subtle); border-color: var(--border-subtle);">
       <span class="truncate">{{ u }}</span>
       <button @click="removeRss(u)" class="btn-ghost p-1 text-rose-500 shrink-0"><Trash2 class="w-3.5 h-3.5" /></button>
@@ -224,14 +224,14 @@ async function removeRss(url: string) {
 
   <div class="grid grid-cols-2 gap-4">
     <div class="surface-card p-5 space-y-1.5">
-      <span class="tag-badge font-mono" style="color: var(--accent); background: var(--bg-active);">Milestone 3</span>
-      <div class="font-bold text-xs pt-1">光影启动前中文调参台 &amp; 纯本地离线自动汉化</div>
-      <p class="text-[11px] leading-relaxed" style="color: var(--text-muted);"><button @click="emit('language')" class="btn-secondary px-3 py-1">管理离线模型与社区词库</button></p>
+      <span class="tag-badge font-mono" style="color: var(--accent); background: var(--bg-active);">{{ t('settings.stageThree') }}</span>
+      <div class="font-bold text-xs pt-1">{{ t('settings.shaderIntro') }}</div>
+      <p class="text-[11px] leading-relaxed" style="color: var(--text-muted);"><button @click="emit('language')" class="btn-secondary px-3 py-1">{{ t('settings.dictionaries') }}</button></p>
     </div>
     <div class="surface-card p-5 space-y-1.5">
-      <span class="tag-badge font-mono" style="color: var(--accent); background: var(--bg-active);">Milestone 4 · 实例库</span>
-      <div class="font-bold text-xs pt-1">官方 DLC 分级中心（含存档保险库）与增量更新</div>
-      <p class="text-[11px] leading-relaxed" style="color: var(--text-muted);">在「实例」中订阅整合包并管理 DLC；停用三级拓展时隔离已绑定的世界。</p>
+      <span class="tag-badge font-mono" style="color: var(--accent); background: var(--bg-active);">{{ t('settings.stageFour') }}</span>
+      <div class="font-bold text-xs pt-1">{{ t('settings.dlcLabel') }}</div>
+      <p class="text-[11px] leading-relaxed" style="color: var(--text-muted);">{{ t('settings.dlcHint') }}</p>
     </div>
   </div>
 </template>

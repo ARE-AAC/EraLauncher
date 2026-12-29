@@ -17,8 +17,6 @@ public static class OfflineSkinPackWriter
     public const string PackName = "EraOfflineSkin.zip";
     private const string MarkerEntry = "era-skin.json";
     private const string OptionEntry = "file/" + PackName;
-    private const int MaxSkinBytes = 2 * 1024 * 1024;
-    private static readonly object Gate = new();
 
     private static readonly string[] ModernDefaultSkinNames =
     [
@@ -35,7 +33,7 @@ public static class OfflineSkinPackWriter
         if (string.IsNullOrWhiteSpace(instance.GameDir) || !Directory.Exists(instance.GameDir))
             return null;
 
-        lock (Gate)
+        lock (ResourcePackOptions.Gate)
         {
             var folder = LocalFiles.Child(instance.GameDir, "resourcepacks");
             var output = LocalFiles.Child(folder, PackName);
@@ -51,20 +49,22 @@ public static class OfflineSkinPackWriter
                 return null;
             }
 
-            var skinBytes = File.ReadAllBytes(account.SkinPath!);
-            if (skinBytes.Length is < 8 or > MaxSkinBytes)
-                throw new InvalidDataException("离线皮肤文件无效或超过 2 MB 限制。");
-
             if (File.Exists(output) && !IsGeneratedPackFile(output))
-                throw new InvalidDataException("检测到非浮星启动器生成的同名资源包 EraOfflineSkin.zip，已跳过覆盖。");
-
-            var format = ResolvePackFormat(instance.McVersion);
+                throw new InvalidDataException("同名资源包损坏或不属于启动器，未覆盖。");
+            var skinBytes = Skins.SkinService.ReadValidatedSkin(account.SkinPath!);
+            if (skinBytes == null)
+            {
+                RemoveGeneratedPack(output, options);
+                throw new InvalidDataException("皮肤文件无效，已停用旧的离线皮肤。");
+            }
+            var mount = new ResourcePackOptions(options, OptionEntry, true);
+            var format = NonDestructiveResourcePackWriter.Format(instance.McVersion);
             const string description = "浮星 · 离线自定义皮肤永久包";
             object meta = format >= 65
                 ? new { min_format = format, max_format = format, description }
                 : new { pack_format = format, description };
 
-            LocalFiles.Replace(output, stream =>
+            mount.Publish(output, stream =>
             {
                 using var zip = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true);
 
@@ -104,94 +104,33 @@ public static class OfflineSkinPackWriter
                 PutPng("assets/minecraft/textures/entity/alex.png");
             });
 
-            UpdateOptions(options, mount: true);
             return output;
         }
     }
 
     private static void RemoveGeneratedPack(string output, string options)
     {
-        if (File.Exists(output) && IsGeneratedPackFile(output))
-        {
-            try { File.Delete(output); } catch { }
-            UpdateOptions(options, mount: false);
-        }
-        else if (!File.Exists(output) && File.Exists(options))
-        {
-            UpdateOptions(options, mount: false);
-        }
+        var exists = File.Exists(output);
+        if (exists && !IsGeneratedPackFile(output)) return;
+        new ResourcePackOptions(options, OptionEntry, false).Apply();
+        if (exists) File.Delete(output);
     }
 
-    private static bool IsGeneratedPackFile(string zipPath)
+    private static bool IsGeneratedPackFile(string path)
     {
         try
         {
-            using var zip = ZipFile.OpenRead(zipPath);
-            return zip.GetEntry(MarkerEntry) is not null;
+            using var zip = ZipFile.OpenRead(path);
+            if (zip.GetEntry(MarkerEntry) is not { } marker ||
+                zip.Entries.Count(e => e.FullName == MarkerEntry) != 1) return false;
+            using var doc = JsonDocument.Parse(LocalFiles.Read(marker, 65536));
+            return doc.RootElement.ValueKind == JsonValueKind.Object &&
+                doc.RootElement.TryGetProperty("generator", out var generator) &&
+                generator.ValueKind == JsonValueKind.String && generator.GetString() == "StarEraLauncher";
         }
-        catch
+        catch (Exception ex) when (ex is InvalidDataException or JsonException or IOException)
         {
             return false;
         }
-    }
-
-    private static int ResolvePackFormat(string mcVersion)
-    {
-        try { return NonDestructiveResourcePackWriter.Format(mcVersion); }
-        catch { return 34; }
-    }
-
-    private static void UpdateOptions(string optionsPath, bool mount)
-    {
-        var before = File.Exists(optionsPath) ? LocalFiles.Read(optionsPath) : "";
-        var updated = mount
-            ? MountOption(before, OptionEntry)
-            : UnmountOption(before, OptionEntry);
-        if (updated != before)
-            LocalFiles.Write(optionsPath, updated);
-    }
-
-    internal static string MountOption(string raw, string item)
-    {
-        const string prefix = "resourcePacks:";
-        var nl = raw.Contains("\r\n") ? "\r\n" : "\n";
-        var lines = raw.Replace("\r\n", "\n").Split('\n').ToList();
-        var count = lines.Count(l => l.StartsWith(prefix, StringComparison.Ordinal));
-        if (count > 1) return raw;
-
-        var row = lines.FindIndex(l => l.StartsWith(prefix, StringComparison.Ordinal));
-        List<string> packs;
-        if (row < 0)
-        {
-            packs = ["vanilla", item];
-        }
-        else
-        {
-            packs = JsonSerializer.Deserialize<List<string>>(lines[row][prefix.Length..]) ?? ["vanilla"];
-            packs.RemoveAll(p => p == item);
-            packs.Add(item);
-        }
-
-        var setting = prefix + JsonSerializer.Serialize(packs);
-        if (row >= 0) lines[row] = setting;
-        else if (lines.Count == 1 && lines[0] == "") lines[0] = setting;
-        else lines.Insert(lines[^1] == "" ? lines.Count - 1 : lines.Count, setting);
-        return string.Join(nl, lines);
-    }
-
-    internal static string UnmountOption(string raw, string item)
-    {
-        if (string.IsNullOrEmpty(raw)) return raw;
-        const string prefix = "resourcePacks:";
-        var nl = raw.Contains("\r\n") ? "\r\n" : "\n";
-        var lines = raw.Replace("\r\n", "\n").Split('\n').ToList();
-        if (lines.Count(l => l.StartsWith(prefix, StringComparison.Ordinal)) != 1) return raw;
-
-        var row = lines.FindIndex(l => l.StartsWith(prefix, StringComparison.Ordinal));
-        var packs = JsonSerializer.Deserialize<List<string>>(lines[row][prefix.Length..]);
-        if (packs is null || packs.RemoveAll(p => p == item) == 0) return raw;
-
-        lines[row] = prefix + JsonSerializer.Serialize(packs);
-        return string.Join(nl, lines);
     }
 }

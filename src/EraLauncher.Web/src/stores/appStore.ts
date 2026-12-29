@@ -6,7 +6,8 @@ import { defineStore } from 'pinia'
 import { ref, watch } from 'vue'
 import { bridge } from '../api/bridge'
 
-import type { MainTab, DownloadChannel, LauncherConfig } from './models'
+import { defaultConfig } from './defaultConfig'
+import type { MainTab, DownloadChannel } from './models'
 import type { UpdateInfo } from '../api/contracts'
 import { applyLocale } from '../i18n'
 import { useTaskState } from './taskStore'
@@ -19,45 +20,8 @@ export const useAppStore = defineStore('app', () => {
   const nav = ref<MainTab>('play')
   const downloadChannel = ref<DownloadChannel>('mod')
 
-  const config = ref<LauncherConfig>({
-    uiLanguage: 'zh-CN',
-    themeMode: 'light',
-    themePreset: 'starlight',
-    customHeroBackgroundPath: null,
-    heroDimStrength: 55,
-    showMascotGuide: true,
-    enableAnimations: true,
-    mirrorSource: 'bmclapi',
-    downloadConcurrency: 16,
-    downloadTimeoutSec: 30,
-    autoInstallModDependencies: true,
-    skipExistingDependencies: true,
-    proxyUrl: null,
-    autoSelectJava: true,
-    memoryAllocationMode: 'auto',
-    defaultMemoryMb: 5120,
-    minMemoryMb: 1024,
-    gameWindowWidth: 1280,
-    gameWindowHeight: 720,
-    startFullscreen: false,
-    versionIsolationMode: 'all',
-    launcherActionAfterLaunch: 'keep',
-    gameProcessPriority: 'Normal',
-    gcPreset: 'g1gc',
-    globalJvmArgs: null,
-    skipAssetVerification: false,
-    autoOpenCrashAnalyzer: true,
-    redactCrashReports: true,
-    shutdownTerracottaOnExit: true, closeToTray: false,
-    autoCheckUpdates: true,
-    updateRepository: 'ARE-AAC/EraLauncher',
-    featuredMapsUrl: 'https://raw.githubusercontent.com/ARE-AAC/EraLauncher/main/catalog/featured-maps.json',
-    featuredPacksUrl: 'https://raw.githubusercontent.com/ARE-AAC/EraLauncher/main/catalog/featured-packs.json',
-    autoTranslateShaders: true,
-    translationEngine: 'hy-mt1.5-1.8b',
-    customNewsRssUrls: []
-  })
-  const appInfo = ref({ name: 'StarEra Launcher', displayName: '浮星启动器', version: '0.8.6', isPortable: false, dataRoot: '' })
+  const config = ref(defaultConfig())
+  const appInfo = ref({ name: 'StarEra Launcher', displayName: '浮星启动器', version: '0.8.7', isPortable: false, dataRoot: '' })
   const updateInfo = ref<UpdateInfo | null>(null)
   const checkingUpdate = ref(false)
   const applyingUpdate = ref(false)
@@ -177,11 +141,16 @@ export const useAppStore = defineStore('app', () => {
     }
   }
 
+  let pendingSave = Promise.resolve()
   async function saveConfig() {
     config.value.uiLanguage = applyLocale(config.value.uiLanguage)
     applyVisualTheme()
     if (!bridge.isHostAvailable) return
-    config.value = await configApi.save(config.value)
+    // Serialize persistence, never replace live form edits with an older response.
+    const snapshot = JSON.parse(JSON.stringify(config.value)) as typeof config.value
+    const write = pendingSave.then(async () => { await configApi.save(snapshot) })
+    pendingSave = write.catch(() => {})
+    await write
   }
 
   async function launchActiveInstance() {

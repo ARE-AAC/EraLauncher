@@ -12,7 +12,7 @@ using Microsoft.Web.WebView2.Wpf;
 
 namespace EraLauncher.Host;
 
-internal sealed class InAppBrowserController
+internal sealed partial class InAppBrowserController : IDisposable
 {
     private readonly RowDefinition _uiRow;
     private readonly RowDefinition _browserRow;
@@ -33,6 +33,11 @@ internal sealed class InAppBrowserController
 
     private CoreWebView2Environment? _env;
     private bool _initialized;
+    private Task? _initialization;
+    private int _openTicket;
+    private ulong _navigation;
+    private bool _ready;
+    private bool _disposed;
     private bool _isOpen;
     private string _currentUrl = "";
     private string _currentTitle = "";
@@ -80,12 +85,14 @@ internal sealed class InAppBrowserController
             if (Uri.TryCreate(raw, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps)
                 _ = OpenAsync(uri.AbsoluteUri);
         };
+        _panel.IsVisibleChanged += VisibilityChanged;
         UpdateTranslateLabels();
         ApplyTheme(true);
     }
 
     internal void HandleCommand(string action, string? url)
     {
+        if (_disposed) return;
         switch (action)
         {
             case "open":
@@ -108,9 +115,23 @@ internal sealed class InAppBrowserController
         if (_initialized) return;
         var dataDir = Path.Combine(_paths.CacheDir, "webview2-browser");
         _env ??= await CoreWebView2Environment.CreateAsync(userDataFolder: dataDir);
+        if (_disposed) return;
         await _webView.EnsureCoreWebView2Async(_env);
+        if (_disposed) return;
         var core = _webView.CoreWebView2;
         core.Settings.AreDevToolsEnabled = false;
+        core.Settings.AreHostObjectsAllowed = false;
+        core.NavigationStarting += (_, args) =>
+        {
+            if (args.Uri != "about:blank" && !IsWebPage(args.Uri))
+            {
+                args.Cancel = true;
+                return;
+            }
+            _ready = false;
+            _navigation = args.NavigationId;
+            ResetTranslation();
+        };
         core.Settings.IsStatusBarEnabled = true;
 
         core.NewWindowRequested += (_, args) =>
@@ -121,6 +142,7 @@ internal sealed class InAppBrowserController
         };
         core.SourceChanged += (_, _) =>
         {
+            if (!_isOpen || _disposed) return;
             _currentUrl = core.Source ?? "";
             _urlBox.Text = _currentUrl;
             _backBtn.IsEnabled = core.CanGoBack;
@@ -129,11 +151,14 @@ internal sealed class InAppBrowserController
         };
         core.DocumentTitleChanged += (_, _) =>
         {
+            if (!_isOpen || _disposed) return;
             _currentTitle = core.DocumentTitle ?? "";
             EmitState();
         };
-        core.NavigationCompleted += async (_, _) =>
+        core.NavigationCompleted += async (_, args) =>
         {
+            if (_disposed || !_isOpen || args.NavigationId != _navigation) return;
+            _ready = args.IsSuccess && IsWebPage(core.Source);
             _backBtn.IsEnabled = core.CanGoBack;
             _fwdBtn.IsEnabled = core.CanGoForward;
             if (_translateTarget != "off") await InjectAndApplyTranslationAsync();
@@ -142,11 +167,18 @@ internal sealed class InAppBrowserController
         _initialized = true;
     }
 
+    private static bool IsWebPage(string? url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps;
+
     private async Task OpenAsync(string url)
     {
+        if (_disposed || !IsWebPage(url)) return;
+        int ticket = ++_openTicket;
         try
         {
-            await EnsureInitAsync();
+            await (_initialization ??= EnsureInitAsync());
+            if (_disposed || ticket != _openTicket) return;
+            _ready = false;
             _isOpen = true;
             _currentUrl = url;
             _urlBox.Text = url;
@@ -156,6 +188,9 @@ internal sealed class InAppBrowserController
         }
         catch
         {
+            if (_disposed || ticket != _openTicket) return;
+            if (!_initialized) _initialization = null;
+            Close();
             OpenExternally(url);
         }
     }
@@ -168,9 +203,11 @@ internal sealed class InAppBrowserController
             _uiRow.Height = new GridLength(60, GridUnitType.Pixel);
             _browserRow.Height = new GridLength(1, GridUnitType.Star);
             _panel.Visibility = Visibility.Visible;
+            _webView.Focus();
         }
         else
         {
+            if (_panel.IsKeyboardFocusWithin) Keyboard.ClearFocus();
             _panel.Visibility = Visibility.Collapsed;
             _browserRow.Height = new GridLength(0, GridUnitType.Pixel);
             _uiRow.Height = new GridLength(1, GridUnitType.Star);
@@ -195,12 +232,18 @@ internal sealed class InAppBrowserController
 
     private void Close()
     {
+        ++_openTicket;
         _isOpen = false;
+        _ready = false;
+        ResetTranslation();
         _currentUrl = "";
         _currentTitle = "";
         SetBrowserVisible(false);
         if (_initialized && _webView.CoreWebView2 != null)
+        {
+            _webView.CoreWebView2.Stop();
             _webView.CoreWebView2.Navigate("about:blank");
+        }
         EmitState();
     }
 
@@ -249,46 +292,13 @@ internal sealed class InAppBrowserController
         _modeBtn.Visibility = _translateTarget == "off" ? Visibility.Collapsed : Visibility.Visible;
     }
 
-    private async Task InjectAndApplyTranslationAsync()
+    public void Dispose()
     {
-        if (!_initialized || _webView.CoreWebView2 == null) return;
-        try
-        {
-            await _webView.CoreWebView2.ExecuteScriptAsync(BrowserTranslateScript.InstallScript);
-            var js = $"window.__eraSetWebTranslate && window.__eraSetWebTranslate({JsonSerializer.Serialize(_translateTarget)}, {JsonSerializer.Serialize(_translateMode)});";
-            await _webView.CoreWebView2.ExecuteScriptAsync(js);
-        }
-        catch { }
-    }
-
-    private async Task HandleWebMessageAsync(CoreWebView2WebMessageReceivedEventArgs args)
-    {
-        try
-        {
-            var raw = args.TryGetWebMessageAsString();
-            if (string.IsNullOrWhiteSpace(raw)) return;
-            using var doc = JsonDocument.Parse(raw);
-            var root = doc.RootElement;
-            var msgType = root.TryGetProperty("type", out var tEl) ? tEl.GetString() : null;
-            if (msgType == "era-web-translate-status")
-            {
-                _translateBusy = root.TryGetProperty("busy", out var bEl) && bEl.ValueKind == JsonValueKind.True;
-                await _panel.Dispatcher.InvokeAsync(UpdateTranslateLabels);
-                return;
-            }
-            if (msgType != "era-web-translate") return;
-            var reqId = root.GetProperty("reqId").GetInt32();
-            var target = root.TryGetProperty("targetLang", out var lEl) ? lEl.GetString() ?? "zh-CN" : "zh-CN";
-            var texts = root.GetProperty("texts").EnumerateArray().Select(e => e.GetString() ?? "").ToArray();
-            var translated = await _services.TranslateWebBatchAsync(target, texts);
-            var payload = JsonSerializer.Serialize(translated);
-            await _panel.Dispatcher.InvokeAsync(async () =>
-            {
-                if (_webView.CoreWebView2 != null)
-                    await _webView.CoreWebView2.ExecuteScriptAsync($"window.__eraReceiveTranslation && window.__eraReceiveTranslation({reqId}, {payload});");
-            });
-        }
-        catch { }
+        if (_disposed) return;
+        _disposed = true;
+        _panel.IsVisibleChanged -= VisibilityChanged;
+        ResetTranslation();
+        _webView.Dispose();
     }
 
     internal void ApplyTheme(bool isDark)

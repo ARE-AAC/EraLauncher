@@ -1,0 +1,171 @@
+// Test actual WebView injection and Vue watchers without network, WebView2 or a new DOM dependency.
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const vm = require('node:vm')
+const fs = require('node:fs')
+const path = require('node:path')
+const web = path.resolve(__dirname, '../src/EraLauncher.Web')
+const webRequire = require('node:module').createRequire(path.join(web, 'package.json'))
+const { ref, computed, watch, reactive, nextTick } = webRequire('vue')
+const ts = webRequire('typescript')
+const injection = fs.readFileSync(path.join(web, '../EraLauncher.Host/BrowserTranslateScript.cs'), 'utf8').split('"""')[1]
+
+function element(tagName, value, protectedChild = false) {
+  const attrs = new Map()
+  const el = {
+    tagName, nodeType: 1, isConnected: true, node: { nodeValue: value },
+    get innerText() { return this.node.nodeValue },
+    getAttribute: key => attrs.get(key) ?? null, setAttribute: (key, val) => attrs.set(key, val),
+    hasAttribute: key => attrs.has(key), removeAttribute: key => attrs.delete(key),
+    contains: n => n === el.node, querySelector: sel => protectedChild && sel.includes('code'),
+    getBoundingClientRect: () => ({ width: 180, height: 30, top: 0, bottom: 30 }), closest: () => null
+  }
+  el.node.parentElement = el
+  return el
+}
+
+function browser(nodes) {
+  const queries = []
+  const handlers = new Map()
+  let observers = 0
+  const window = {
+    addEventListener(type, fn) {
+      if (!handlers.has(type)) handlers.set(type, new Set())
+      handlers.get(type).add(fn)
+    },
+    removeEventListener(type, fn) { handlers.get(type)?.delete(fn) },
+    chrome: { webview: { postMessage(text) {
+      const msg = JSON.parse(text)
+      if (msg.type === 'era-web-translate') queries.push(msg)
+    } } }
+  }
+  const document = {
+    body: {},
+    querySelectorAll(selector) {
+      if (!selector.startsWith('[')) return nodes
+      return nodes.filter(el => el.hasAttribute(selector.slice(1, -1)))
+    },
+    createTreeWalker(el) {
+      let n = el.node
+      return { nextNode() { const r = n; n = null; return r } }
+    }
+  }
+  class MutationObserver {
+    observe() { if (!this.active) observers++; this.active = true }
+    disconnect() { if (this.active) observers--; this.active = false }
+  }
+  const env = vm.createContext({ document, window, NodeFilter: { SHOW_TEXT: 4 }, MutationObserver,
+    getComputedStyle: () => ({}), setTimeout, clearTimeout })
+  vm.runInContext(injection, env)
+  vm.runInContext(injection, env)
+  return {
+    queries, handlers, observerCount: () => observers,
+    start: stamp => window.__eraSetWebTranslate('zh-CN', 'replace', stamp),
+    stop: () => window.__eraSetWebTranslate('off', 'replace', ''),
+    reply: async (request, text) => {
+      window.__eraReceiveTranslation(request.session, request.reqId, [text])
+      await new Promise(resolve => setImmediate(resolve))
+    }
+  }
+}
+
+test('WebView injection: delayed batch, protected nodes, repeated install and shutdown', async t => {
+  const button = element('BUTTON', '  Read more  ')
+  const ctx = browser([button, element('CODE', 'user input'), element('INPUT', 'alias'),
+    element('PRE', 'code'), element('TEXTAREA', 'notes'), element('P', 'source', true),
+    element('BUTTON', '1,234'), element('BUTTON', 'NeoForge 21.1.268')])
+  t.after(ctx.stop)
+  ctx.start('old')
+  ctx.start('current')
+  assert.equal(ctx.handlers.get('pagehide').size, 1)
+  assert.equal(ctx.handlers.get('scroll').size, 1)
+  assert.equal(ctx.observerCount(), 1)
+  assert.deepEqual(ctx.queries.map(q => q.texts), [['Read more'], ['Read more']])
+  await ctx.reply(ctx.queries[0], '旧译')
+  assert.equal(button.innerText, '  Read more  ')
+  await ctx.reply(ctx.queries[1], '继续阅读')
+  assert.equal(button.innerText, '  继续阅读  ')
+  ctx.stop()
+  assert.equal(button.innerText, '  Read more  ')
+  assert.equal(ctx.handlers.get('scroll').size, 0)
+  assert.equal(ctx.observerCount(), 0)
+})
+
+test('WebView injection: never overwrite a page edit before or after a reply', async t => {
+  const el = element('P', 'Welcome')
+  const ctx = browser([el])
+  t.after(ctx.stop)
+  ctx.start('one')
+  el.node.nodeValue = 'Page change'
+  await ctx.reply(ctx.queries[0], '旧文本')
+  assert.equal(el.innerText, 'Page change')
+  ctx.start('two')
+  await ctx.reply(ctx.queries[1], '当前页')
+  assert.equal(el.innerText, '当前页')
+  el.node.nodeValue = 'Updated by site'
+  el.setAttribute('title', 'New title')
+  ctx.stop()
+  assert.equal(el.innerText, 'Updated by site')
+  assert.equal(el.getAttribute('title'), 'New title')
+})
+
+// Keep Vue's real reactive scheduling and production methods. Stub the host RPC and lifecycle only.
+function script(relative, bindings, expose) {
+  let code = fs.readFileSync(path.join(web, 'src', relative), 'utf8')
+  if (relative.endsWith('.vue')) code = code.split('<script setup lang="ts">')[1].split('</script>')[0]
+  const js = ts.transpileModule(code, {
+    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS }
+  }).outputText
+  const context = vm.createContext({ exports: {}, require: () => ({ ref, computed, watch, ...bindings }),
+    defineEmits: () => () => {}, ...bindings })
+  vm.runInContext(js, context)
+  return vm.runInContext('({' + expose + '})', context)
+}
+
+test('KeepAlive: delayed 1.21.1 NeoForge search cannot replace 1.20.1 Fabric results or trigger install', async () => {
+  const store = reactive({ downloadChannel: 'mod', activeInstance: { id: 'a', mcVersion: '1.21.1', loaderType: 'NeoForge' } })
+  const jobs = []
+  const downloads = []
+  let activate, deactivate
+  const page = script('components/discover/ResourceSearchChannel.vue', {
+    useAppStore: () => store, onActivated: fn => { activate = fn }, onDeactivated: fn => { deactivate = fn },
+    onBeforeUnmount: () => {}, discoverApi: { search: args => new Promise(resolve => jobs.push({ args, resolve })) }
+  }, 'items,detail,download')
+  page.detail.value = { close() {}, downloadToActiveInstance: item => downloads.push(item.id) }
+  activate()
+  assert.equal(jobs[0].args.loader, 'neoforge')
+  deactivate()
+  store.activeInstance = { id: 'b', mcVersion: '1.20.1', loaderType: 'Fabric' }
+  assert.equal(jobs.length, 1)
+  activate()
+  assert.equal(jobs[1].args.mcVersion, '1.20.1')
+  assert.equal(jobs[1].args.loader, 'fabric')
+  const old = { id: 'old' }
+  jobs[1].resolve({ items: [{ id: 'new' }] })
+  await nextTick()
+  jobs[0].resolve({ items: [old] })
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(page.items.value[0].id, 'new')
+  page.download(old)
+  page.download(page.items.value[0])
+  assert.deepEqual(downloads, ['new'])
+})
+
+test('Account change: only the latest skin refresh may write the preview', async () => {
+  const requests = []
+  const { useInstanceState } = script('stores/instanceStore.ts', {
+    bridge: { isHostAvailable: true },
+    skinsApi: { getDataUrl: () => new Promise(resolve => requests.push(resolve)) }
+  }, 'useInstanceState')
+  const cfg = ref({ activeAccountId: 'a' })
+  const state = useInstanceState(cfg, async () => {}, () => {})
+  state.accounts.value = [{ id: 'a' }, { id: 'b' }]
+  const old = state.refreshSkin()
+  cfg.value.activeAccountId = 'b'
+  const current = state.refreshSkin()
+  requests[1]({ dataUrl: 'new' })
+  await current
+  requests[0]({ dataUrl: 'stale' })
+  await old
+  assert.equal(state.activeSkinDataUrl.value, 'new')
+})

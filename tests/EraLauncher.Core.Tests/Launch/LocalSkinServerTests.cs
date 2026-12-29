@@ -22,7 +22,7 @@ public sealed class LocalSkinServerTests : IDisposable
     public async Task ServesSignedYggdrasilProfileAndExactPngBytesForAccountAndOfflineUuid()
     {
         var pngPath = Path.Combine(_tempDir, "saber.png");
-        var pngBytes = new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3, 4, 5, 6, 7, 8 };
+        var pngBytes = ValidSkin.Png;
         await File.WriteAllBytesAsync(pngPath, pngBytes);
 
         var account = new AccountRecord
@@ -94,7 +94,7 @@ public sealed class LocalSkinServerTests : IDisposable
     public async Task ClassicSkinModelOmitsSlimMetadata()
     {
         var pngPath = Path.Combine(_tempDir, "classic.png");
-        await File.WriteAllBytesAsync(pngPath, new byte[] { 0x89, 0x50, 0x4E, 0x47, 1, 2, 3, 4 });
+        await File.WriteAllBytesAsync(pngPath, ValidSkin.Png);
 
         var account = new AccountRecord
         {

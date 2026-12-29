@@ -27,7 +27,7 @@ public sealed class EraServices : IDisposable
 {
     private readonly HttpClient? _ownedApi;
     private readonly HttpClient? _ownedDownload;
-    private readonly HttpClient _updateHttp = EraHttp.Create(TimeSpan.FromSeconds(15));
+    private readonly HttpClient _updateHttp;
 
     public RpcDispatcher Dispatcher { get; }
     internal AppPaths Paths { get; }
@@ -64,16 +64,23 @@ public sealed class EraServices : IDisposable
     internal event Action<string, object?>? Notification;
     internal void Emit(string name, object? data) => Notification?.Invoke(name, data);
     internal LocalTranslationService Translation(LlamaSidecar? engine) => new(Paths, engine, Community, Shaders);
+    public Task LoadSettingsAsync() => Config.LoadAsync();
+    public string UiLanguage => Config.Current.UiLanguage;
+    public event Action? SettingsChanged
+    {
+        add => Config.Changed += value;
+        remove => Config.Changed -= value;
+    }
     public bool CloseToTrayEnabled => Config.Current.CloseToTray;
     public Task<string[]> TranslateWebBatchAsync(string targetLang, IReadOnlyList<string> texts, CancellationToken ct = default)
         => _webTranslator.TranslateBatchAsync(targetLang, texts, ct);
 
     public static EraServices Create(AppPaths paths, NativeDialogHooks dialogs)
     {
-        var api = EraHttp.Create(TimeSpan.FromSeconds(25));
-        var download = EraHttp.Create(Timeout.InfiniteTimeSpan);
-
         var configStore = new ConfigStore(paths);
+        string? Proxy() => configStore.Current.ProxyUrl;
+        var api = EraHttp.Create(TimeSpan.FromSeconds(25), Proxy);
+        var download = EraHttp.Create(Timeout.InfiniteTimeSpan, Proxy);
         var instanceManager = new InstanceManager(paths);
         var casStore = new CasAssetStore(paths.StoreDir);
         var accountStore = new AccountStore(paths);
@@ -128,6 +135,7 @@ public sealed class EraServices : IDisposable
         DownloadHttp = downloadHttp ?? new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
         Terracotta = terracotta ?? new TerracottaService(paths, DownloadHttp);
         CrashAnalyzer = crashAnalyzer ?? new CrashAnalyzerService();
+        _updateHttp = EraHttp.Create(TimeSpan.FromSeconds(15), () => Config.Current.ProxyUrl);
         Updater = new UpdateService(paths, _updateHttp, DownloadHttp);
         OpenExternalUrl = openExternalUrl ?? DefaultOpenHttpsUrl;
         Dialogs = dialogs ?? new NativeDialogHooks();
@@ -170,7 +178,11 @@ public sealed class EraServices : IDisposable
         _webTranslator.Dispose();
         if (_ownedApi != null)
         {
-            _ = Terracotta.ShutdownAsync();
+            if (Config.Current.ShutdownTerracottaOnExit)
+            {
+                using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+                Terracotta.ShutdownAsync(limit.Token).GetAwaiter().GetResult();
+            }
             Terracotta.Dispose();
             Config.Dispose();
             Instances.Dispose();

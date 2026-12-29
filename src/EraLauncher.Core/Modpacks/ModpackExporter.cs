@@ -162,8 +162,11 @@ public sealed class ModpackExporter
 
     internal static bool ShouldExclude(string relPath, bool includeSaves)
     {
-        var parts = relPath.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        var parts = relPath.Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries);
         if (parts.Length == 0) return true;
+        // PackIo.Protected and normal override exports both pass through this policy.
+        if (parts.Length >= 2 && parts[^2].Equals("resourcepacks", StringComparison.OrdinalIgnoreCase)
+            && Localization.TranslationTarget.IsGeneratedPack(parts[^1])) return true;
 
         if (!includeSaves && parts[0].Equals("saves", StringComparison.OrdinalIgnoreCase))
             return true;

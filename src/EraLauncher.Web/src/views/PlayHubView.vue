@@ -1,49 +1,20 @@
 <script setup lang="ts">
-import type { NewsItem } from '../api/contracts'
+import PlayNews from '../components/PlayNews.vue'
 import { errorMessage } from '../api/bridge'
-import { appApi, dialogApi } from '../api/app'
+import { dialogApi } from '../api/app'
 import { instancesApi } from '../api/instances'
-import { newsApi } from '../api/multiplayer'
-import { packUpdateApi } from '../api/packs'
+import { usePackPreview } from '../components/usePackPreview'
 import PackPlanModal from '../components/PackPlanModal.vue'
-import { checkPack, type UpdatePlan } from '../api/packs'
-import { onMounted, ref, computed, watch } from 'vue'
-import { Play, FolderOpen, Share2, Download, User, ChevronRight, Globe, Newspaper, ExternalLink, Plus, Layers, Terminal, AlertTriangle, PackagePlus, Sparkles, Compass } from 'lucide-vue-next'
+import { ref, computed } from 'vue'
+import { Play, FolderOpen, Share2, Download, User, ChevronRight, Globe, Plus, Layers, Terminal, AlertTriangle, PackagePlus, Sparkles, Compass } from 'lucide-vue-next'
 import { useAppStore } from '../stores/appStore'
-import { bridge } from '../api/bridge'
 import { t, type MessageKey } from '../i18n'
 import SkinViewer3D from '../components/SkinViewer3D.vue'
 import EraSelect, { type SelectOptionGroup } from '../components/EraSelect.vue'
 
 const emit = defineEmits<{ (e: 'open-accounts'): void; (e: 'open-import'): void; (e: 'open-export'): void }>()
 const store = useAppStore()
-const packPlan = ref<UpdatePlan>()
-const updateHint = ref<{currentVersion?:string; version:string; hasUpdate:boolean}>()
-const checkingPack = ref(false)
-async function previewPack() {
-  const id = store.activeInstance?.id
-  if (!id) return
-  checkingPack.value = true
-  try {
-    const data = await checkPack(id)
-    if (store.activeInstance?.id === id) packPlan.value = data
-  } catch (e) { store.showNotice(errorMessage(e), 'error') }
-  finally { checkingPack.value = false }
-}
-watch(() => [store.activeInstance?.id, store.activeInstance?.updateManifestUrl, store.activeInstance?.packVersion], async (_, __, cleanup) => {
-  packPlan.value = undefined
-  updateHint.value = undefined
-  const instance = store.activeInstance
-  if (!instance?.updateManifestUrl) return
-  let stale = false
-  cleanup(() => { stale = true })
-  try {
-    const result = await packUpdateApi.check({ instanceId:instance.id, summaryOnly:true })
-    if (!stale && result.hasUpdate) updateHint.value = result
-  } catch { /* Manual checks in the instance panel show network errors. */ }
-}, { immediate: true })
-const recentNews = ref<NewsItem[]>([])
-const failedImages = ref<Record<string, boolean>>({})
+const { packPlan, updateHint, checkingPack, previewPack } = usePackPreview()
 const showLogs = ref(false)
 const tipIndex = ref(0)
 
@@ -90,17 +61,6 @@ async function pickFolderToAdopt() {
   }
 }
 
-async function openUrl(url: string) {
-  await appApi.openExternalUrl({ url }).catch(() => {})
-}
-
-onMounted(async () => {
-  if (!bridge.isHostAvailable) return
-  try {
-    const res = await newsApi.feed({ category: 'all', forceRefresh: false })
-    recentNews.value = (res.items || []).slice(0, 4)
-  } catch {}
-})
 </script>
 
 <template>
@@ -293,56 +253,7 @@ onMounted(async () => {
 
       <!-- ==================== BREATHABLE ASYMMETRIC BENTO ROW ==================== -->
       <div class="grid grid-cols-12 gap-5">
-        <!-- Left (7 cols): Community News Magazine Feed -->
-        <div class="col-span-7 surface-card p-5 space-y-3.5">
-          <div class="flex items-center justify-between">
-            <div class="font-semibold text-sm flex items-center gap-2">
-              <Newspaper class="w-4 h-4" style="color: var(--accent);" />
-              <span>{{ t('play.communityNews') }}</span>
-            </div>
-            <button @click="store.nav = 'news'" class="text-xs font-medium hover:underline" style="color: var(--accent);">
-              {{ t('play.moreNews') }}
-            </button>
-          </div>
-
-          <div v-if="recentNews.length === 0" class="text-xs py-8 text-center" style="color: var(--text-muted);">
-            {{ t('play.loadingNews') }}
-          </div>
-
-          <div v-else class="grid grid-cols-2 gap-3">
-            <div
-              v-for="item in recentNews"
-              :key="item.id"
-              @click="openUrl(item.url)"
-              class="flex gap-3 p-2.5 rounded-2xl border cursor-pointer transition-all duration-200 hover:-translate-y-0.5 hover:border-[var(--border-strong)] items-center"
-              style="background: var(--bg-subtle); border-color: var(--border-subtle);"
-            >
-              <img
-                v-if="item.imageUrl && !failedImages[item.id]"
-                :src="item.imageUrl"
-                @error="failedImages[item.id] = true"
-                class="w-12 h-12 rounded-xl object-cover shrink-0 border"
-                style="border-color: var(--border-subtle); background: var(--bg-surface-solid);"
-              />
-              <div
-                v-else
-                class="w-12 h-12 rounded-xl shrink-0 flex items-center justify-center border"
-                style="background: var(--accent-soft); border-color: var(--border-subtle); color: var(--accent);"
-              >
-                <Newspaper class="w-4 h-4" />
-              </div>
-              <div class="min-w-0 flex-1">
-                <div class="text-xs font-semibold line-clamp-2 leading-snug">{{ item.title }}</div>
-                <div class="text-[10.5px] flex items-center gap-1.5 mt-1" style="color: var(--text-muted);">
-                  <span class="truncate">{{ item.sourceName }}</span>
-                  <span>·</span>
-                  <span class="shrink-0">{{ item.publishedUtc?.slice(5, 10) }}</span>
-                </div>
-              </div>
-              <ExternalLink class="w-3.5 h-3.5 opacity-45 shrink-0" />
-            </div>
-          </div>
-        </div>
+        <PlayNews />
 
         <!-- Right (5 cols): My Instances & Express Portals -->
         <div class="col-span-5 surface-card p-5 flex flex-col justify-between gap-4">

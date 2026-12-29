@@ -5,10 +5,9 @@ using System.Windows.Interop;
 
 namespace EraLauncher.Host;
 
-public partial class MainWindow : Window
+public partial class MainWindow : Window, IDisposable
 {
-    private Action? _showTray;
-    private Action? _hideTray;
+    private TrayIconController? _tray;
     private bool _forceClosing;
     private const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
     private const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
@@ -24,43 +23,75 @@ public partial class MainWindow : Window
         var hwnd = new WindowInteropHelper(this).Handle;
         var source = HwndSource.FromHwnd(hwnd);
         source?.AddHook(WndProc);
-        var tray = new TrayIconController(hwnd, RestoreFromTray, ExitFromTray);
+        var tray = _tray = new TrayIconController(hwnd, RestoreFromTray, ExitFromTray);
+        tray.SetLanguage(_services.UiLanguage);
         source?.AddHook((IntPtr _, int msg, IntPtr _, IntPtr lParam, ref bool handled) =>
         {
             if (tray.HandleMessage(msg, lParam)) handled = true;
             return IntPtr.Zero;
         });
-        _showTray = () => tray.Show();
-        _hideTray = () => tray.Hide();
-        Closed += (_, _) => tray.Dispose();
         ApplyDwmTheme(isDark: true);
         StateChanged += (_, _) => UpdateWindowChromeForState();
         UpdateWindowChromeForState();
     }
 
-    private void OnWindowClosing(object? sender, CancelEventArgs e)
+    private void OnSessionEnding(object sender, SessionEndingCancelEventArgs args) => _forceClosing = true;
+
+    private void OnHostClosed(object? sender, EventArgs args) => Dispose();
+
+    public void Dispose()
     {
-        if (_forceClosing || !_isCloseToTrayEnabled()) return;
-        e.Cancel = true;
-        Hide();
-        _showTray?.Invoke();
+        Dispose(true);
+        GC.SuppressFinalize(this);
     }
 
-    private void RestoreFromTray()
+    protected virtual void Dispose(bool disposing)
     {
-        _hideTray?.Invoke();
+        if (!disposing || _closed) return;
+        _closed = true;
+        Application.Current.SessionEnding -= OnSessionEnding;
+        _services.SettingsChanged -= OnSettingsChanged;
+        _tray?.Dispose();
+        _browser.Dispose();
+        WebView.Dispose();
+        _services.Dispose();
+    }
+
+    private void OnSettingsChanged() => Dispatcher.InvokeAsync(() =>
+    {
+        if (_closed) return;
+        _tray?.SetLanguage(_services.UiLanguage);
+        if (!IsVisible && IsLoaded && !_services.CloseToTrayEnabled) RestoreFromTray();
+    });
+
+    private void OnWindowClosing(object? sender, CancelEventArgs e)
+    {
+        if (_forceClosing || !_services.CloseToTrayEnabled) return;
+        // Never leave an invisible or uncloseable window if Explorer refuses the tray icon.
+        if (_tray?.Show() == true)
+        {
+            e.Cancel = true;
+            Hide();
+        }
+    }
+
+    internal void RestoreFromTray()
+    {
+        if (_closed || _forceClosing) return;
+        _tray?.Hide();
         Show();
         if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
         Activate();
         Topmost = true;
         Topmost = false;
-        Focus();
+        if (BrowserPanel.IsVisible) BrowserWebView.Focus();
+        else WebView.Focus();
     }
 
     private void ExitFromTray()
     {
         _forceClosing = true;
-        _hideTray?.Invoke();
+        _tray?.Hide();
         Close();
     }
 
