@@ -170,6 +170,18 @@ public sealed class GameLaunchService
 
         var extraJvm = new List<MArgument>();
 
+        // Sync permanent offline skin resource pack (persists even if launcher closes before entering a world)
+        try
+        {
+            var skinPack = OfflineSkinPackWriter.Sync(instance, account);
+            if (skinPack is not null)
+                onLogLine?.Invoke($"[EraLauncher] 已同步永久离线皮肤资源包：{Path.GetFileName(skinPack)}");
+        }
+        catch (Exception ex)
+        {
+            onLogLine?.Invoke($"[EraLauncher] 永久皮肤资源包同步跳过：{ex.Message}");
+        }
+
         // Wire Authlib-Injector for external Yggdrasil accounts or local offline custom skins
         LocalSkinServer? localSkinServer = null;
         var preferOfficial = string.Equals(cfg.MirrorSource, "official", StringComparison.OrdinalIgnoreCase);

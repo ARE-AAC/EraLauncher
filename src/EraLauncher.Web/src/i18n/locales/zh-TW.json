@@ -225,6 +225,8 @@
   "settings.updateRepo": "GitHub 更新儲存庫（owner/repo）",
   "settings.updateAutoCheck": "啟動時自動靜默檢查更新",
   "settings.diagTitle": "崩潰診斷與連線行為",
+  "settings.closeToTray": "關閉視窗時最小化到系統工作列背景執行",
+  "settings.closeToTrayHint": "點擊右上角關閉按鈕時不結束程式，保持離線皮膚服務、下載與陶瓦連線在背景執行（右鍵工作列圖示可徹底退出）",
   "settings.storageTitle": "資料目錄與儲存空間維護",
   "settings.openDataDir": "開啟資料目錄",
   "settings.clearCache": "清理下載快取",

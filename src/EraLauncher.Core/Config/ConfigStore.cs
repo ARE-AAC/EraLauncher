@@ -44,6 +44,7 @@ public sealed record LauncherConfig
     public bool AutoOpenCrashAnalyzer { get; init; } = true;
     public bool RedactCrashReports { get; init; } = true;
     public bool ShutdownTerracottaOnExit { get; init; } = true;
+    public bool CloseToTray { get; init; }
     public bool AutoCheckUpdates { get; init; } = true;
     public string UpdateRepository { get; init; } = "ARE-AAC/EraLauncher";
     public string? FeaturedMapsUrl { get; init; } = "https://raw.githubusercontent.com/ARE-AAC/EraLauncher/main/catalog/featured-maps.json";
@@ -65,6 +66,8 @@ public sealed class ConfigStore : IDisposable
     private readonly AppPaths _paths;
     private readonly SemaphoreSlim _ioLock = new(1, 1);
 
+    public LauncherConfig Current { get; private set; } = new();
+
     public ConfigStore(AppPaths paths)
     {
         _paths = paths;
@@ -78,23 +81,30 @@ public sealed class ConfigStore : IDisposable
             _paths.EnsureDirectories();
             if (!File.Exists(_paths.ConfigFile))
             {
-                return new LauncherConfig();
+                Current = new LauncherConfig();
+                return Current;
             }
 
             try
             {
                 await using var stream = File.OpenRead(_paths.ConfigFile);
                 var cfg = await JsonSerializer.DeserializeAsync<LauncherConfig>(stream, JsonOptions, ct);
-                if (cfg is null) return new LauncherConfig();
+                if (cfg is null)
+                {
+                    Current = new LauncherConfig();
+                    return Current;
+                }
                 // Migrate legacy "auto" mirror value cleanly to domestic-first "bmclapi"
                 if (string.Equals(cfg.MirrorSource, "auto", StringComparison.OrdinalIgnoreCase))
                     cfg = cfg with { MirrorSource = "bmclapi" };
+                Current = cfg;
                 return cfg;
             }
             catch (JsonException)
             {
                 TryBackupCorruptFile(_paths.ConfigFile);
-                return new LauncherConfig();
+                Current = new LauncherConfig();
+                return Current;
             }
         }
         finally
@@ -113,6 +123,7 @@ public sealed class ConfigStore : IDisposable
             var json = JsonSerializer.Serialize(config, JsonOptions);
             await File.WriteAllTextAsync(tmpFile, json, System.Text.Encoding.UTF8, ct);
             File.Move(tmpFile, _paths.ConfigFile, overwrite: true);
+            Current = config;
         }
         finally
         {

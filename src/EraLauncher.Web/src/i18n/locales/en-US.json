@@ -225,6 +225,8 @@
   "settings.updateRepo": "GitHub Repository (owner/repo)",
   "settings.updateAutoCheck": "Check for updates silently on startup",
   "settings.diagTitle": "Crash Diagnostics & Co-op",
+  "settings.closeToTray": "Minimize to System Tray on Close",
+  "settings.closeToTrayHint": "Keep StarEra Launcher running in the system tray when clicking Close so offline skin server, downloads, and Terracotta co-op stay active (right-click tray icon to exit)",
   "settings.storageTitle": "Data Directory & Storage Maintenance",
   "settings.openDataDir": "Open Data Folder",
   "settings.clearCache": "Clear Download Cache",

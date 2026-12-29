@@ -39,7 +39,8 @@ public sealed record TranslationTarget(
     }
 
     public static bool IsGeneratedPack(string fileName)
-        => All.Any(t => t.PackName.Equals(fileName, StringComparison.OrdinalIgnoreCase));
+        => All.Any(t => t.PackName.Equals(fileName, StringComparison.OrdinalIgnoreCase))
+           || fileName.Equals("EraOfflineSkin.zip", StringComparison.OrdinalIgnoreCase);
 
     public static bool IsReservedShaderSuffix(string name)
         => All.Any(t => name.EndsWith(t.ShaderSuffix, StringComparison.OrdinalIgnoreCase));

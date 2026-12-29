@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
@@ -6,6 +7,9 @@ namespace EraLauncher.Host;
 
 public partial class MainWindow : Window
 {
+    private Action? _showTray;
+    private Action? _hideTray;
+    private bool _forceClosing;
     private const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
     private const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
     private const int DWMWCP_DONOTROUND = 1;
@@ -18,10 +22,46 @@ public partial class MainWindow : Window
     private void OnSourceInitialized(object? sender, EventArgs e)
     {
         var hwnd = new WindowInteropHelper(this).Handle;
-        HwndSource.FromHwnd(hwnd)?.AddHook(WndProc);
+        var source = HwndSource.FromHwnd(hwnd);
+        source?.AddHook(WndProc);
+        var tray = new TrayIconController(hwnd, RestoreFromTray, ExitFromTray);
+        source?.AddHook((IntPtr _, int msg, IntPtr _, IntPtr lParam, ref bool handled) =>
+        {
+            if (tray.HandleMessage(msg, lParam)) handled = true;
+            return IntPtr.Zero;
+        });
+        _showTray = () => tray.Show();
+        _hideTray = () => tray.Hide();
+        Closed += (_, _) => tray.Dispose();
         ApplyDwmTheme(isDark: true);
         StateChanged += (_, _) => UpdateWindowChromeForState();
         UpdateWindowChromeForState();
+    }
+
+    private void OnWindowClosing(object? sender, CancelEventArgs e)
+    {
+        if (_forceClosing || !_isCloseToTrayEnabled()) return;
+        e.Cancel = true;
+        Hide();
+        _showTray?.Invoke();
+    }
+
+    private void RestoreFromTray()
+    {
+        _hideTray?.Invoke();
+        Show();
+        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+        Activate();
+        Topmost = true;
+        Topmost = false;
+        Focus();
+    }
+
+    private void ExitFromTray()
+    {
+        _forceClosing = true;
+        _hideTray?.Invoke();
+        Close();
     }
 
     private void UpdateWindowChromeForState()
@@ -93,6 +133,10 @@ public partial class MainWindow : Window
                 WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
                 break;
             case "close":
+                Close();
+                break;
+            case "force-close":
+                _forceClosing = true;
                 Close();
                 break;
             case "drag":

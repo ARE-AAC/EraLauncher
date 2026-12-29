@@ -43,7 +43,7 @@ internal sealed class AppAndConfigRpcModule : RpcModule
                 updateObj,
                 cfg.MirrorSource,
                 prog,
-                () => Services.Dialogs.WindowCommand?.Invoke("close"),
+                () => Services.Dialogs.WindowCommand?.Invoke("force-close"),
                 ct);
             return new { launched = true, script };
         });

@@ -132,6 +132,14 @@ async function removeRss(url: string) {
 
       <label class="flex items-center justify-between p-3 rounded-2xl border cursor-pointer" style="background: var(--bg-subtle); border-color: var(--border-subtle);">
         <div>
+          <div class="text-xs font-semibold">{{ t('settings.closeToTray') }}</div>
+          <div class="text-[11px]" style="color: var(--text-muted);">{{ t('settings.closeToTrayHint') }}</div>
+        </div>
+        <input type="checkbox" v-model="store.config.closeToTray" @change="save(true)" class="w-4 h-4 accent-[var(--accent)]" />
+      </label>
+
+      <label class="flex items-center justify-between p-3 rounded-2xl border cursor-pointer" style="background: var(--bg-subtle); border-color: var(--border-subtle);">
+        <div>
           <div class="text-xs font-semibold">关闭启动器时自动停止陶瓦联机后台</div>
           <div class="text-[11px]" style="color: var(--text-muted);">避免关闭窗口后残留后台 P2P 进程</div>
         </div>

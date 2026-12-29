@@ -78,6 +78,7 @@ export interface LauncherConfig {
   autoOpenCrashAnalyzer: boolean
   redactCrashReports: boolean
   shutdownTerracottaOnExit: boolean
+  closeToTray: boolean
   autoCheckUpdates: boolean
   updateRepository: string
   featuredMapsUrl?: string | null

@@ -225,6 +225,8 @@
   "settings.updateRepo": "GitHub 更新仓库（owner/repo）",
   "settings.updateAutoCheck": "启动时自动静默检查更新",
   "settings.diagTitle": "崩溃诊断与联机行为",
+  "settings.closeToTray": "关闭窗口时最小化到系统托盘后台运行",
+  "settings.closeToTrayHint": "点击右上角关闭按钮时不退出进程，保持离线皮肤服务、下载与陶瓦联机在后台运行（右键托盘图标可彻底退出）",
   "settings.storageTitle": "数据目录与存储维护",
   "settings.openDataDir": "打开数据目录",
   "settings.clearCache": "清理下载缓存",

@@ -14,6 +14,7 @@ namespace EraLauncher.Host;
 public partial class MainWindow : Window
 {
     private readonly AppPaths _paths;
+    private readonly Func<bool> _isCloseToTrayEnabled;
     private readonly RpcDispatcher _dispatcher;
     private readonly InAppBrowserController _browser;
     private string _allowedOriginPrefix = "https://app.era.local/";
@@ -47,6 +48,7 @@ public partial class MainWindow : Window
         };
 
         var services = EraServices.Create(_paths, dialogHooks);
+        _isCloseToTrayEnabled = () => services.CloseToTrayEnabled;
         _dispatcher = services.Dispatcher;
         _browser = new InAppBrowserController(
             UiRow, BrowserRow,
@@ -58,6 +60,7 @@ public partial class MainWindow : Window
 
         SourceInitialized += OnSourceInitialized;
         Loaded += OnLoaded;
+        Closing += OnWindowClosing;
         Closed += (_, _) => services.Dispose();
     }
 

@@ -64,6 +64,7 @@ public sealed class EraServices : IDisposable
     internal event Action<string, object?>? Notification;
     internal void Emit(string name, object? data) => Notification?.Invoke(name, data);
     internal LocalTranslationService Translation(LlamaSidecar? engine) => new(Paths, engine, Community, Shaders);
+    public bool CloseToTrayEnabled => Config.Current.CloseToTray;
     public Task<string[]> TranslateWebBatchAsync(string targetLang, IReadOnlyList<string> texts, CancellationToken ct = default)
         => _webTranslator.TranslateBatchAsync(targetLang, texts, ct);
 

@@ -199,4 +199,64 @@ public sealed class MultiLangAndBrowserTests : Fixture
         Assert.Equal("OK", body);
         await acceptTask;
     }
+
+    [Fact]
+    public void OfflineSkinPackWriter_WritesPermanentPack_MountsInOptions_AndCleansUpWhenCleared()
+    {
+        var skinFile = Path.Combine(Paths.DataRoot, "custom-skin.png");
+        var pngBytes = new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 11, 22, 33, 44 };
+        File.WriteAllBytes(skinFile, pngBytes);
+
+        var account = new EraLauncher.Core.Auth.AccountRecord
+        {
+            Id = "acc-off",
+            Type = EraLauncher.Core.Auth.AccountType.Offline,
+            Username = "AREAAC",
+            Uuid = "11223344-5566-7788-99aa-bbccddeeff00",
+            SkinPath = skinFile,
+            SkinModel = "slim"
+        };
+
+        var packPath = EraLauncher.Core.Launch.OfflineSkinPackWriter.Sync(Instance, account);
+        Assert.NotNull(packPath);
+        Assert.True(File.Exists(packPath));
+
+        using (var zip = ZipFile.OpenRead(packPath!))
+        {
+            Assert.NotNull(zip.GetEntry("pack.mcmeta"));
+            Assert.NotNull(zip.GetEntry("era-skin.json"));
+            Assert.NotNull(zip.GetEntry("assets/minecraft/textures/entity/player/slim/alex.png"));
+            Assert.NotNull(zip.GetEntry("assets/minecraft/textures/entity/player/wide/steve.png"));
+            Assert.NotNull(zip.GetEntry("assets/minecraft/textures/entity/steve.png"));
+            using var ms = new MemoryStream();
+            zip.GetEntry("assets/minecraft/textures/entity/player/slim/alex.png")!.Open().CopyTo(ms);
+            Assert.Equal(pngBytes, ms.ToArray());
+        }
+
+        var optionsPath = Path.Combine(Game, "options.txt");
+        Assert.Contains("file/EraOfflineSkin.zip", File.ReadAllText(optionsPath));
+        Assert.Contains("\"vanilla\"", File.ReadAllText(optionsPath));
+        Assert.True(TranslationTarget.IsGeneratedPack("EraOfflineSkin.zip"));
+        Assert.True(EraLauncher.Core.PackUpdates.PackIo.Protected("resourcepacks/EraOfflineSkin.zip"));
+
+        // Clearing skin or switching account removes generated pack and unmounts options.txt cleanly
+        var cleared = EraLauncher.Core.Launch.OfflineSkinPackWriter.Sync(Instance, account with { SkinPath = null });
+        Assert.Null(cleared);
+        Assert.False(File.Exists(packPath));
+        Assert.DoesNotContain("file/EraOfflineSkin.zip", File.ReadAllText(optionsPath));
+    }
+
+    [Fact]
+    public async Task CloseToTray_ConfigPersistsAndUpdatesLiveFlag()
+    {
+        using var services = EraServices.Create(Paths, new NativeDialogHooks());
+        Assert.False(services.CloseToTrayEnabled);
+
+        var saveReply = await services.Dispatcher.DispatchAsync("""{"id":"t1","method":"config.save","params":{"closeToTray":true}}""");
+        Assert.Contains("\"ok\":true", saveReply);
+        Assert.True(services.CloseToTrayEnabled);
+
+        var getReply = await services.Dispatcher.DispatchAsync("""{"id":"t2","method":"config.get","params":{}}""");
+        Assert.Contains("\"closeToTray\":true", getReply);
+    }
 }

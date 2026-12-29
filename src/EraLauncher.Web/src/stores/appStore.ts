@@ -48,7 +48,7 @@ export const useAppStore = defineStore('app', () => {
     skipAssetVerification: false,
     autoOpenCrashAnalyzer: true,
     redactCrashReports: true,
-    shutdownTerracottaOnExit: true,
+    shutdownTerracottaOnExit: true, closeToTray: false,
     autoCheckUpdates: true,
     updateRepository: 'ARE-AAC/EraLauncher',
     featuredMapsUrl: 'https://raw.githubusercontent.com/ARE-AAC/EraLauncher/main/catalog/featured-maps.json',
@@ -57,7 +57,7 @@ export const useAppStore = defineStore('app', () => {
     translationEngine: 'hy-mt1.5-1.8b',
     customNewsRssUrls: []
   })
-  const appInfo = ref({ name: 'StarEra Launcher', displayName: '浮星启动器', version: '0.8.3', isPortable: false, dataRoot: '' })
+  const appInfo = ref({ name: 'StarEra Launcher', displayName: '浮星启动器', version: '0.8.6', isPortable: false, dataRoot: '' })
   const updateInfo = ref<UpdateInfo | null>(null)
   const checkingUpdate = ref(false)
   const applyingUpdate = ref(false)
