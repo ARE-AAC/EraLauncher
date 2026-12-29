@@ -11,7 +11,7 @@ export interface CrashReport {
   suspectedMods: string[]; causes: { title: string; detail: string; suggestion: string; severity: string }[]
 }
 export interface NewsItem {
-  id: string; title: string; sourceName: string; publishedUtc: string; summary: string; url: string; imageUrl?: string
+  id: string; title: string; category?: string; sourceName: string; publishedUtc: string; summary: string; url: string; imageUrl?: string
 }
 export interface ServerStatus {
   binaryInstalled: boolean; daemonRunning: boolean; state: string; difficulty?: string; guestJoinUrl?: string

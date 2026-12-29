@@ -226,6 +226,56 @@ public sealed class RoutingAndBrowserTests : Fixture
         Assert.Equal("Floating villages.", inline.Description);
     }
 
+    [Fact]
+    public async Task NewsService_AggregatesJavaPatchNotesLoadersAndVisualChannels()
+    {
+        using var cfg = new ConfigStore(Paths);
+        using var handler = new MultiSourceNewsStub();
+        using var http = new HttpClient(handler);
+        var svc = new EraLauncher.Core.News.NewsService(Paths, cfg, http);
+
+        var all = await svc.FetchFeedAsync("all", forceRefresh: true);
+        Assert.Contains(all.Items, i => i.Category == "changelog" && i.Title.Contains("26.4.1"));
+        Assert.Contains(all.Items, i => i.Category == "loader" && i.SourceName == "NeoForge 官方");
+        Assert.Contains(all.Items, i => i.Category == "loader" && i.SourceName == "Fabric 官方");
+        Assert.Contains(all.Items, i => i.Category == "visuals" && i.Title.Contains("Photon"));
+        Assert.Equal(2, all.CacheVersion);
+
+        var onlyLoaders = await svc.FetchFeedAsync("loader", forceRefresh: false);
+        Assert.True(onlyLoaders.FromCache);
+        Assert.Equal(2, onlyLoaders.Items.Count);
+    }
+
+    private sealed class MultiSourceNewsStub : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var u = request.RequestUri!.AbsoluteUri;
+            string body;
+            if (u.Contains("javaPatchNotes.json", StringComparison.Ordinal))
+            {
+                body = """{"entries":[{"id":"26-4-1","title":"Minecraft: Java Edition 26.4.1","version":"26.4.1","type":"release","date":"2026-12-17T14:36:40Z","shortText":"Bug fixes.","image":{"url":"/v2/images/a.jpg"}}]}""";
+            }
+            else if (u.Contains("neoforged.net", StringComparison.Ordinal))
+            {
+                body = """<rss><channel><item><title>NeoForge 21.1 Update</title><link>https://neoforged.net/news/1</link><description>Release notes</description><pubDate>Mon, 15 Dec 2026 00:00:00 GMT</pubDate></item></channel></rss>""";
+            }
+            else if (u.Contains("fabricmc.net", StringComparison.Ordinal))
+            {
+                body = """<feed xmlns="http://www.w3.org/2005/Atom"><entry><title>Fabric Installer 2.0</title><link href="https://fabricmc.net/2026/12/17/installer.html"/><summary>New UI</summary><updated>2026-12-17T00:00:00Z</updated></entry></feed>""";
+            }
+            else if (u.Contains("project_type%3Ashader", StringComparison.OrdinalIgnoreCase) || u.Contains("project_type:shader", StringComparison.OrdinalIgnoreCase))
+            {
+                body = """{"hits":[{"slug":"photon-shader","project_type":"shader","title":"Photon Shaders","description":"Atmospheric lighting","date_modified":"2026-12-20T00:00:00Z"}]}""";
+            }
+            else
+            {
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
+            }
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8) });
+        }
+    }
+
     private sealed class ChunkTranslationHandler : HttpMessageHandler
     {
         public int Calls { get; private set; }

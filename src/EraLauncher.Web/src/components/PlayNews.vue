@@ -19,7 +19,18 @@ onMounted(async () => {
   if (!bridge.isHostAvailable) return
   try {
     const res = await newsApi.feed({ category: 'all', forceRefresh: false })
-    recentNews.value = (res.items || []).slice(0, 4)
+    const all = res.items || []
+    // Show a balanced spotlight across official, changelog, loader, and community mods
+    const picked: NewsItem[] = []
+    for (const cat of ['official', 'changelog', 'loader', 'mods', 'visuals']) {
+      const hit = all.find((x) => x.category === cat && !picked.includes(x))
+      if (hit && picked.length < 4) picked.push(hit)
+    }
+    for (const item of all) {
+      if (picked.length >= 4) break
+      if (!picked.includes(item)) picked.push(item)
+    }
+    recentNews.value = picked
   } catch {}
 })
 </script>
