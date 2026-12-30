@@ -134,16 +134,16 @@ onMounted(() => {
       </Teleport>
 
       <Teleport to="body">
-        <div v-if="store.packProgress" role="status" class="popover-panel fixed right-6 bottom-6 z-[140] p-4 w-[360px] text-xs" style="color:var(--text-primary)">
+        <div v-if="store.packProgress" role="status" class="popover-panel fixed right-6 bottom-6 z-[140] p-4 w-[400px] text-xs" style="color:var(--text-primary)">
           <div class="flex items-center gap-3">
-            <b class="flex-1">{{ store.packProgress.stage }}</b>
+            <b class="flex-1 truncate">{{ store.packProgress.stage }}</b>
             <span class="font-mono" style="color:var(--accent)">{{ Math.round(store.packProgress.percent) }}%</span>
             <button class="btn-secondary px-3 py-1" @click="packUpdateApi.cancel()">{{ t('common.cancel') }}</button>
           </div>
           <div class="h-1.5 rounded-full my-2 overflow-hidden" style="background:var(--bg-subtle)">
             <div class="h-full rounded-full transition-all" :style="{ width: store.packProgress.percent + '%', background:'var(--accent)' }"/>
           </div>
-          <p class="truncate" style="color:var(--text-muted)">{{ store.packProgress.detail }}</p>
+          <p class="truncate font-mono text-[11px]" :title="store.packProgress.detail" style="color:var(--text-muted)">{{ store.packProgress.detail }}</p>
         </div>
       </Teleport>
 

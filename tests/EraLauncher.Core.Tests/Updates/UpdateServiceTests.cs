@@ -29,6 +29,26 @@ public sealed class UpdateServiceTests
     }
 
     [Fact]
+    public void BuildDownloadCandidateUrls_AddsJsDelivrCdnOnlyForImmutableGitHubRawBlobs()
+    {
+        const string sha = "04abd0063b029367042924940abf786597f3e5c0ef87629d8411305ebab0f6c7";
+        const string rawBlob = $"https://raw.githubusercontent.com/ARE-AAC/BohemiaChronicles-Pack/main/blobs/{sha}.bin";
+        var candidates = UpdateService.BuildDownloadCandidateUrls(rawBlob, "balanced");
+        Assert.Equal($"https://cdn.jsdelivr.net/gh/ARE-AAC/BohemiaChronicles-Pack@main/blobs/{sha}.bin", candidates[0]);
+        Assert.Equal($"https://fastly.jsdelivr.net/gh/ARE-AAC/BohemiaChronicles-Pack@main/blobs/{sha}.bin", candidates[1]);
+        Assert.Contains(candidates, u => u.StartsWith("https://edgeone.gh-proxy.org/", StringComparison.Ordinal));
+        Assert.Equal(rawBlob, candidates[^1]);
+
+        const string mutableCatalog = "https://raw.githubusercontent.com/ARE-AAC/EraLauncher/main/catalog/featured-packs.json";
+        var catalogCandidates = UpdateService.BuildDownloadCandidateUrls(mutableCatalog, "balanced");
+        Assert.StartsWith("https://edgeone.gh-proxy.org/", catalogCandidates[0]);
+        Assert.DoesNotContain(catalogCandidates, u => u.Contains("jsdelivr.net", StringComparison.Ordinal));
+
+        var official = UpdateService.BuildDownloadCandidateUrls(rawBlob, "official");
+        Assert.Equal(rawBlob, official[0]);
+    }
+
+    [Fact]
     public void ParseLatestManifest_SelectsMatchingLiteOrPortableArtifact()
     {
         const string json = """

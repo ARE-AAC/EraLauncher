@@ -9,6 +9,7 @@ import { bridge } from '../api/bridge'
 import { defaultConfig } from './defaultConfig'
 import type { MainTab, DownloadChannel } from './models'
 import type { UpdateInfo } from '../api/contracts'
+import type { UpdatePlan } from '../api/packs'
 import { applyLocale } from '../i18n'
 import { useTaskState } from './taskStore'
 import { useThemeState, THEME_PRESETS, normalizeThemePreset } from './themeStore'
@@ -21,7 +22,7 @@ export const useAppStore = defineStore('app', () => {
   const downloadChannel = ref<DownloadChannel>('mod')
 
   const config = ref(defaultConfig())
-  const appInfo = ref({ name: 'StarEra Launcher', displayName: '浮星启动器', version: '0.8.16', isPortable: false, dataRoot: '' })
+  const appInfo = ref({ name: 'StarEra Launcher', displayName: '浮星启动器', version: '0.8.17', isPortable: false, dataRoot: '' })
   const updateInfo = ref<UpdateInfo | null>(null)
   const checkingUpdate = ref(false)
   const applyingUpdate = ref(false)
@@ -32,9 +33,13 @@ export const useAppStore = defineStore('app', () => {
     loadOfficialVersions, reloadInstances, reloadAccounts, setActiveInstance, setActiveAccount
   } = useInstanceState(config, saveConfig, applyVisualTheme)
   const {
-    subscribe, packProgress, localizationProgress, taskProgress, launchLogs, launchProgress,
+    subscribe, packProgress, packUpdatingInstanceId, startBackgroundPackUpdate, localizationProgress, taskProgress, launchLogs, launchProgress,
     shaderTarget, isLaunching, activeCrashReport, browserState, vaultRevision, notice, showNotice
   } = useTaskState()
+
+  function applyPackUpdate(plan: UpdatePlan, onUpdated?: () => void) {
+    return startBackgroundPackUpdate(plan, reloadInstances, onUpdated)
+  }
 
   watch(nav, (next) => {
     if (!bridge.isHostAvailable) return
@@ -163,6 +168,10 @@ export const useAppStore = defineStore('app', () => {
       showNotice('请先添加一个玩家账号', 'error')
       return
     }
+    if (packUpdatingInstanceId.value === activeInstance.value.id) {
+      showNotice('该实例正在后台更新整合包，请等待完成后再启动', 'info')
+      return
+    }
     isLaunching.value = true
     launchLogs.value = []
     try {
@@ -181,7 +190,7 @@ export const useAppStore = defineStore('app', () => {
   return {
     nav, downloadChannel, config, appInfo, updateInfo, checkingUpdate, applyingUpdate, instances, accounts,
     officialReleaseVersions, activeInstance, activeAccount, activeSkinDataUrl, customHeroDataUrl,
-    taskProgress, localizationProgress, shaderTarget, packProgress, launchProgress, launchLogs, isLaunching,
+    taskProgress, localizationProgress, shaderTarget, packProgress, packUpdatingInstanceId, applyPackUpdate, launchProgress, launchLogs, isLaunching,
     activeCrashReport, browserState, vaultRevision, notice, init, saveConfig, reloadInstances, reloadAccounts, setActiveInstance,
     setActiveAccount, setThemePreset, openDownloadChannel, refreshSkin, refreshCustomHero,
     analyzeInstanceCrash, checkForUpdates, applyAvailableUpdate, showNotice, launchActiveInstance

@@ -2,6 +2,15 @@
 
 所有重要版本变更均记录于此。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [0.8.17] - M7.17 (2026-12-30)
+
+- **整合包后台非阻塞更新**：点击「后台更新」后立即关闭确认遮罩弹窗，更新转交全局状态后台执行，期间可自由浏览资讯、内置网页、资源库、光影与皮肤（仅拦截当前更新中实例的启动操作）。
+- **整合包增量下载大幅提速**：
+  - `ModpackUpdateService` 从串行逐文件下载升级为去重多文件并发下载，并实时输出文件数、已下体积与实时网速；
+  - `PackTransport` 对 `≥ 4 MiB` 大文件启用多线程 HTTP Range 分片并发下载（修复原先硬编码 `concurrency = 1` 的性能瓶颈）；
+  - `MirrorPolicy` 为 `raw.githubusercontent.com` 整合包 Blob 接入 `cdn.jsdelivr.net` / `fastly.jsdelivr.net` 高速 CDN 节点，失败自动回退至 `gh-proxy` 与官方源。
+- **精选整合包目录同步**：`Bohemia Chronicles` 精选条目同步至 `v1.0.4`（235 模组）。
+
 ## [0.8.16] - M7.16 (2026-12-30)
 
 ### 修复

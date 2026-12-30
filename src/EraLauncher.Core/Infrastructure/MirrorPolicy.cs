@@ -21,13 +21,33 @@ internal static class MirrorPolicy
         return uri.AbsoluteUri;
     }
 
+    private static bool IsHex(string s, int len)
+        => s.Length == len && s.All(c => (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'));
+
+    private static string[] TryGitHubRawCdn(Uri uri)
+    {
+        if (!uri.Host.Equals("raw.githubusercontent.com", StringComparison.OrdinalIgnoreCase)) return [];
+        var parts = uri.AbsolutePath.Trim('/').Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length < 4 || parts[2].Equals("refs", StringComparison.OrdinalIgnoreCase)) return [];
+        bool pinnedCommit = IsHex(parts[2], 40);
+        bool immutableBlob = parts.Length == 5
+            && parts[3].Equals("blobs", StringComparison.OrdinalIgnoreCase)
+            && parts[4].EndsWith(".bin", StringComparison.OrdinalIgnoreCase)
+            && IsHex(parts[4][..^4], 64);
+        if (!pinnedCommit && !immutableBlob) return [];
+        var rel = string.Join('/', parts[3..]);
+        var ghPath = $"{parts[0]}/{parts[1]}@{parts[2]}/{rel}";
+        return [$"https://cdn.jsdelivr.net/gh/{ghPath}", $"https://fastly.jsdelivr.net/gh/{ghPath}"];
+    }
+
     internal static string[] Sources(string url, string mode, string[]? mirrors = null, bool officialFallback = false)
     {
         string primary = Https(url);
         var uri = new Uri(primary);
         string[] fast = uri.Host switch
         {
-            "github.com" or "api.github.com" or "raw.githubusercontent.com" => GitHubProxies.Select(p => p + primary).ToArray(),
+            "raw.githubusercontent.com" => [.. TryGitHubRawCdn(uri), .. GitHubProxies.Select(p => p + primary)],
+            "github.com" or "api.github.com" => GitHubProxies.Select(p => p + primary).ToArray(),
             "piston-meta.mojang.com" or "launchermeta.mojang.com" => [Bmcl + uri.PathAndQuery],
             "authlib-injector.yushi.moe" => [Bmcl + "/mirrors/authlib-injector" + uri.PathAndQuery],
             _ => []
@@ -45,7 +65,9 @@ internal static class MirrorPolicy
     [
         "bmclapi2.bangbang93.com",
         "littleskin.cn",
-        "mod.mcimirror.top"
+        "mod.mcimirror.top",
+        "cdn.jsdelivr.net",
+        "fastly.jsdelivr.net"
     ];
 
     internal static bool IsDomesticDirectHost(Uri? uri)
@@ -69,6 +91,8 @@ internal static class MirrorPolicy
         {
             return uri.Host.ToLowerInvariant() switch
             {
+                "cdn.jsdelivr.net" => "jsDelivr CDN",
+                "fastly.jsdelivr.net" => "Fastly jsDelivr",
                 "edgeone.gh-proxy.org" => "EdgeOne 加速节点",
                 "cdn.gh-proxy.org" => "CDN 加速节点",
                 "hk.gh-proxy.org" => "香港加速节点",

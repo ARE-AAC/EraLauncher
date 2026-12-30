@@ -41,6 +41,25 @@ public sealed class UpdateTests : PackFixture
     }
 
     [Fact]
+    public async Task ConcurrentPackApplyDeduplicatesBlobsAndReportsSpeed()
+    {
+        var sharedA = FileSpec("mods/a.jar", "same-payload-bytes");
+        var sharedB = FileSpec("mods/b.jar", "same-payload-bytes");
+        var other = FileSpec("config/c.toml", "distinct-config-payload");
+        var inst = await Install();
+        Publish("2.0", sharedA, sharedB, other);
+        Mock.Calls.Clear();
+        var plan = await Packs.CheckAsync(inst.Id);
+        var reports = new List<PackProgress>();
+        await Packs.ApplyAsync(inst.Id, plan.Fingerprint, p => { lock (reports) reports.Add(p); });
+        Assert.Equal("same-payload-bytes", Read(inst, "mods/a.jar"));
+        Assert.Equal("same-payload-bytes", Read(inst, "mods/b.jar"));
+        Assert.Equal("distinct-config-payload", Read(inst, "config/c.toml"));
+        Assert.Single(Mock.Calls, u => u == sharedA.Url);
+        Assert.Contains(reports, r => r.Stage == "后台更新整合包" && (r.Detail?.Contains("/2 文件", StringComparison.Ordinal) ?? false));
+    }
+
+    [Fact]
     public async Task BindsExistingWithoutTakingOwnershipOfMatchingPlayerMods()
     {
         var i = await Instances.CreateAsync(new() { Name = "existing" });

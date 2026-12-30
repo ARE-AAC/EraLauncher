@@ -190,27 +190,61 @@ public sealed class ModpackUpdateService(AppPaths paths, ConfigStore config, Ins
         var work = At(i.GameDir, ".era-pack/stage-" + Guid.NewGuid().ToString("N"));
         var inputs = new Dictionary<string,string>(Names);
         var files = m.Files.ToDictionary(x => x.Path, Names);
-        var downloads = new Dictionary<string,string>();
-        long done = 0;
+        var downloads = new System.Collections.Concurrent.ConcurrentDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         try
         {
-            foreach (var change in plan.Changes.Where(c => c.After != null))
+            var uniqueFiles = plan.Changes
+                .Where(c => c.After != null)
+                .Select(c => files[c.Path])
+                .GroupBy(f => f.Sha256, StringComparer.OrdinalIgnoreCase)
+                .Select(g => g.First())
+                .ToArray();
+            if (uniqueFiles.Length > 0)
             {
-                ct.ThrowIfCancellationRequested();
-                var file = files[change.Path];
-                if (!downloads.TryGetValue(file.Sha256, out var source))
+                long totalBytes = Math.Max(1, uniqueFiles.Sum(f => f.SizeBytes));
+                var perFileBytes = new long[uniqueFiles.Length];
+                int completedFiles = 0;
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                long lastEmitMs = -1000;
+                var emitGate = new object();
+
+                void EmitProgress(string currentFile, bool force = false)
                 {
-                    long received = 0;
-                    source = await _net.Acquire(file, work, count =>
+                    if (report is null) return;
+                    long now = sw.ElapsedMilliseconds;
+                    lock (emitGate)
                     {
-                        received = count;
-                        report?.Invoke(new("校验增量文件", Math.Min(88, (done + count) * 88d / Math.Max(1, plan.View.DownloadBytes)), change.Path));
-                    }, ct);
-                    downloads[file.Sha256] = source;
-                    done += received;
+                        if (!force && now - lastEmitMs < 150) return;
+                        lastEmitMs = now;
+                        long sum = 0;
+                        for (int idx = 0; idx < perFileBytes.Length; idx++) sum += Volatile.Read(ref perFileBytes[idx]);
+                        double pct = Math.Min(88, sum * 88d / totalBytes);
+                        double speedMbps = sum / 1048576.0 / Math.Max(0.2, sw.Elapsed.TotalSeconds);
+                        string speedText = speedMbps >= 1.0 ? $"{speedMbps:F1} MB/s" : $"{speedMbps * 1024.0:F0} KB/s";
+                        string name = Path.GetFileName(currentFile);
+                        report(new("后台更新整合包", pct,
+                            $"{Volatile.Read(ref completedFiles)}/{uniqueFiles.Length} 文件 · {sum / 1048576.0:F1}/{totalBytes / 1048576.0:F1} MB · {speedText} · {name}"));
+                    }
                 }
-                inputs[change.Path] = source;
+
+                int maxParallel = await _net.FileConcurrencyAsync(ct);
+                var indexed = uniqueFiles.Select((file, idx) => (file, idx));
+                await Parallel.ForEachAsync(indexed, new ParallelOptions { MaxDegreeOfParallelism = maxParallel, CancellationToken = ct }, async (item, token) =>
+                {
+                    var (file, idx) = item;
+                    var source = await _net.Acquire(file, work, count =>
+                    {
+                        Volatile.Write(ref perFileBytes[idx], Math.Min(file.SizeBytes, count));
+                        EmitProgress(file.Path);
+                    }, token);
+                    Volatile.Write(ref perFileBytes[idx], file.SizeBytes);
+                    downloads[file.Sha256] = source;
+                    Interlocked.Increment(ref completedFiles);
+                    EmitProgress(file.Path, force: true);
+                });
             }
+            foreach (var change in plan.Changes.Where(c => c.After != null))
+                inputs[change.Path] = downloads[files[change.Path].Sha256];
             var prev = PackMetadata.From(i);
             var next = prev with { PackId = m.PackId, Version = m.Version, Catalog = m.DlcCatalogUrl, Mc = m.McVersion,
                 Loader = m.LoaderType, LoaderVersion = m.LoaderVersion,

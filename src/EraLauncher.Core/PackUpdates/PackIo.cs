@@ -136,16 +136,28 @@ internal sealed class PackTransport(AppPaths paths, ConfigStore config, HttpClie
             MirrorPolicy.Sources(url, cfg.MirrorSource), text => validate(EraJson.Read<T>(text)), ct);
     }
 
+    internal async Task<int> FileConcurrencyAsync(CancellationToken ct)
+    {
+        var cfg = await config.LoadAsync(ct);
+        return Math.Clamp(cfg.DownloadConcurrency / 2, 2, 6);
+    }
+
     internal async Task<string> Acquire(PackFile file, string temp, Action<long>? progress, CancellationToken ct)
     {
         var hash = PackIo.Digest(file.Sha256);
-        if (Cached(hash, file.SizeBytes) is { } cached) return cached;
+        if (Cached(hash, file.SizeBytes) is { } cached)
+        {
+            progress?.Invoke(file.SizeBytes);
+            return cached;
+        }
         Directory.CreateDirectory(temp);
         var dest = PackIo.At(temp, hash);
         var cfg = await config.LoadAsync(ct);
         var urls = MirrorPolicy.Sources(file.Url, cfg.MirrorSource, file.MirrorUrls);
+        var sources = urls.Select(url => (MirrorPolicy.NodeLabel(url, file.Url), url)).ToArray();
+        int chunkConcurrency = file.SizeBytes >= (4L << 20) ? Math.Clamp(cfg.DownloadConcurrency / 2, 2, 6) : 1;
         await new ResilientDownloadClient(http, cfg.DownloadTimeoutSec).DownloadAsync(
-            urls.Select(url => ("整合包", url)).ToArray(), hash, dest, file.SizeBytes, 1, (_, _) => { }, ct, file.SizeBytes, progress);
+            sources, hash, dest, file.SizeBytes, chunkConcurrency, (_, _) => { }, ct, file.SizeBytes, progress);
         var sha1 = await _cas.PutFileAsync(dest, ct);
         var path = _cas.GetObjectPath(sha1);
         if (PackIo.Hash(path) != hash) return dest;

@@ -73,7 +73,7 @@ internal sealed class ResilientDownloadClient(HttpClient http, int timeoutSecond
                 long? rangeTotal = concurrency > 1 ? await ProbeRangeSizeAsync(url, limit, ct) : null;
                 if (rangeTotal is { } totalSize && totalSize >= MultiChunkThresholdBytes && concurrency > 1)
                 {
-                    await DownloadParallelAsync(label, url, tmp, totalSize, concurrency, progress, ct);
+                    await DownloadParallelAsync(label, url, tmp, totalSize, concurrency, progress, bytes, ct);
                 }
                 else
                 {
@@ -144,7 +144,7 @@ internal sealed class ResilientDownloadClient(HttpClient http, int timeoutSecond
     }
 
     private async Task DownloadParallelAsync(string label, string url, string tmp, long totalSize, int concurrency,
-        Action<int, string?> progress, CancellationToken ct)
+        Action<int, string?> progress, Action<long>? bytes, CancellationToken ct)
     {
         int parts = Math.Clamp(concurrency, 2, 8);
         long partSize = (totalSize + parts - 1) / parts;
@@ -158,9 +158,10 @@ internal sealed class ResilientDownloadClient(HttpClient http, int timeoutSecond
             long now = sw.ElapsedMilliseconds;
             lock (progressLock)
             {
-                if (!force && now - lastEmitMs < 250) return;
+                if (!force && now - lastEmitMs < 200) return;
                 lastEmitMs = now;
                 long done = Interlocked.Read(ref downloaded);
+                bytes?.Invoke(done);
                 int pct = (int)Math.Clamp(done * 99L / totalSize, 0, 99);
                 double mbDone = done / 1048576.0;
                 double mbTotal = totalSize / 1048576.0;
