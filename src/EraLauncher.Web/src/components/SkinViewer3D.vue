@@ -3,9 +3,10 @@ import { errorMessage } from '../api/bridge'
 import { t } from '../i18n'
 import { dialogApi } from '../api/app'
 import { skinsApi } from '../api/accounts'
+import type { PeerSkinSyncStatus } from '../api/contracts'
 import { onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import * as skinview3d from 'skinview3d'
-import { Upload, Footprints, Pause, Search, Shirt } from 'lucide-vue-next'
+import { Upload, Footprints, Pause, Search, Shirt, Users, Sparkles } from 'lucide-vue-next'
 import { useAppStore } from '../stores/appStore'
 import { bridge } from '../api/bridge'
 
@@ -17,6 +18,9 @@ const armModel = ref<'classic' | 'slim'>('classic')
 const lookupName = ref('')
 const showQuickSearch = ref(false)
 const busy = ref(false)
+const peerSync = ref<PeerSkinSyncStatus | null>(null)
+const installingSync = ref(false)
+let syncSeq = 0
 
 let viewer: skinview3d.SkinViewer | null = null
 
@@ -128,6 +132,37 @@ async function fetchOnlineSkin() {
   }
 }
 
+async function refreshPeerSync() {
+  const instanceId = store.activeInstance?.id
+  if (!instanceId || !bridge.isHostAvailable) {
+    peerSync.value = null
+    return
+  }
+  const seq = ++syncSeq
+  try {
+    const status = await skinsApi.peerSyncStatus({ instanceId })
+    if (seq === syncSeq && store.activeInstance?.id === instanceId) peerSync.value = status
+  } catch {
+    if (seq === syncSeq) peerSync.value = null
+  }
+}
+
+async function enablePeerSync() {
+  const instanceId = store.activeInstance?.id
+  if (!instanceId || installingSync.value) return
+  installingSync.value = true
+  try {
+    const status = await skinsApi.installPeerSync({ instanceId })
+    if (store.activeInstance?.id === instanceId) peerSync.value = status
+    await store.reloadInstances()
+    store.showNotice(t('skin.peerSyncInstalledNotice', { file: status.installedFileName || status.bundledFileName }), 'success')
+  } catch (e) {
+    store.showNotice(errorMessage(e) || t('skin.peerSyncLocalOnly'), 'error')
+  } finally {
+    installingSync.value = false
+  }
+}
+
 onMounted(() => {
   if (!canvasRef.value) return
   armModel.value = store.activeAccount?.skinModel === 'slim' ? 'slim' : 'classic'
@@ -142,6 +177,7 @@ onMounted(() => {
   viewer.autoRotate = false
   viewer.animation = new skinview3d.IdleAnimation()
   viewer.animation.speed = 0.65
+  refreshPeerSync()
 })
 
 onBeforeUnmount(() => {
@@ -153,6 +189,7 @@ watch(() => [store.activeSkinDataUrl, armModel.value], () => applyTexture())
 watch(() => store.activeAccount?.skinModel, (m) => {
   armModel.value = m === 'slim' ? 'slim' : 'classic'
 })
+watch(() => [store.activeInstance?.id, store.activeInstance?.modCount, store.activeAccount?.type], () => refreshPeerSync())
 </script>
 
 <template>
@@ -226,6 +263,38 @@ watch(() => store.activeAccount?.skinModel, (m) => {
       >
         <Shirt class="w-3 h-3" /> 皮肤库
       </button>
+    </div>
+
+    <div v-if="store.activeAccount?.type === 'Offline' && store.activeInstance" class="mt-2">
+      <div
+        v-if="peerSync?.installed"
+        :title="t('skin.peerSyncActiveTip')"
+        class="w-full py-1 px-2.5 rounded-full text-[10.5px] font-medium flex items-center justify-center gap-1.5 border"
+        :class="props.heroGlass ? 'bg-emerald-400/18 border-emerald-300/35 text-emerald-100' : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-600'"
+      >
+        <Users class="w-3 h-3 shrink-0" />
+        <span class="truncate">{{ t('skin.peerSyncActive') }}</span>
+      </div>
+      <button
+        v-else-if="peerSync?.supported"
+        @click="enablePeerSync"
+        :disabled="installingSync"
+        :title="t('skin.peerSyncEnableTip')"
+        class="w-full py-1 px-2.5 rounded-full text-[10.5px] font-medium flex items-center justify-center gap-1.5 border transition disabled:opacity-50"
+        :class="props.heroGlass ? 'bg-amber-400/18 hover:bg-amber-400/28 border-amber-200/35 text-amber-100' : 'btn-secondary'"
+      >
+        <Sparkles class="w-3 h-3 shrink-0" />
+        <span class="truncate">{{ installingSync ? t('skin.peerSyncInstalling') : t('skin.peerSyncEnable') }}</span>
+      </button>
+      <div
+        v-else
+        :title="t('skin.offlineHint')"
+        class="w-full py-1 px-2.5 rounded-full text-[10px] flex items-center justify-center gap-1 border"
+        :class="props.heroGlass ? 'bg-white/8 border-white/12 text-white/65' : 'border-transparent'"
+        :style="!props.heroGlass ? { color: 'var(--text-muted)' } : {}"
+      >
+        <span class="truncate">{{ t('skin.peerSyncLocalOnly') }}</span>
+      </div>
     </div>
   </div>
 </template>

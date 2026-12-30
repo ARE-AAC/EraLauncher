@@ -1,5 +1,6 @@
 using System.Text.Json;
 using EraLauncher.Core.Composition;
+using EraLauncher.Core.Launch;
 using EraLauncher.Core.Skins;
 
 namespace EraLauncher.Core.Bridge.Modules;
@@ -70,6 +71,21 @@ internal sealed class AccountsAndSkinsRpcModule : RpcModule
                 GetStr(p, "sort") ?? "likes",
                 GetStr(p, "filter") ?? "skin",
                 ct);
+        });
+        Register("skins.peerSyncStatus", async (p, ct) =>
+        {
+            var instance = await Services.Instances.GetAsync(GetStr(p, "instanceId") ?? "", ct);
+            return PeerSkinSyncSupport.GetStatus(instance);
+        });
+        Register("skins.installPeerSync", async (p, ct) =>
+        {
+            var id = GetStr(p, "instanceId") ?? "";
+            var instance = await Services.Instances.GetAsync(id, ct)
+                ?? throw new KeyNotFoundException("找不到指定游戏实例。");
+            using var _ = Services.Launch.ReserveInstall(instance);
+            var status = PeerSkinSyncSupport.EnsureInstalled(instance);
+            Services.Emit("instances.changed", new { instanceId = instance.Id });
+            return status;
         });
     }
 }

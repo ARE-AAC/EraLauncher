@@ -29,6 +29,9 @@ export interface SkinItem {
   id: string; name: string; author: string; previewUrl: string; textureUrl: string; sourceUrl: string
   model: string; likes: number; isHd: boolean; tags: string[]
 }
+export interface PeerSkinSyncStatus {
+  supported: boolean; installed: boolean; installedFileName?: string | null; bundledFileName: string
+}
 export interface ResourceLink { label: string; platform: string; url: string }
 export interface ResourceItem {
   projectId: string; title: string; chineseTitle?: string; iconUrl?: string; description: string; dateModified?: string
@@ -160,6 +163,8 @@ export interface RpcContractMap {
   'skins.fetchByName': Rpc<{ accountId:string; username:string }, SkinResult>
   'skins.applyRemote': Rpc<{ accountId:string; textureUrl:string; model:string }, SkinResult>
   'skins.gallery': Rpc<{query:string; page:number; sort:string; filter:string}, {items:SkinItem[]; hasMore:boolean; totalPages?:number|null; totalCount?:number|null}>
+  'skins.peerSyncStatus': Rpc<Instance, PeerSkinSyncStatus>
+  'skins.installPeerSync': Rpc<Instance, PeerSkinSyncStatus>
   'instances.list': Rpc<void, EraInstance[]>
   'instances.create': Rpc<Create, EraInstance>
   'discover.installVersion': Rpc<Create, EraInstance>

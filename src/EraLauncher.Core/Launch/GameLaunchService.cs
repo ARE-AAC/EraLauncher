@@ -149,16 +149,36 @@ public sealed class GameLaunchService
 
         var extraJvm = new List<MArgument>();
 
-        // Sync permanent offline skin resource pack (persists even if launcher closes before entering a world)
+        // When the companion peer skin sync mod is installed and the offline skin fits sync bounds,
+        // pass per-player JVM properties and remove the legacy default-skin pack to avoid cloning teammates.
+        // If an offline skin exceeds peer sync bounds (e.g. 512x512 HD), preserve the local fallback pack.
+        var hasPeerSkinSync = PeerSkinSyncSupport.IsInstalled(instance);
         try
         {
-            var skinPack = OfflineSkinPackWriter.Sync(instance, account);
-            if (skinPack is not null)
-                onLogLine?.Invoke($"[EraLauncher] 已同步永久离线皮肤资源包：{Path.GetFileName(skinPack)}");
+            string? skipReason = null;
+            if (hasPeerSkinSync && PeerSkinSyncSupport.TryBuildJvmArguments(account, out var syncArgs, out skipReason))
+            {
+                OfflineSkinPackWriter.RemoveIfGenerated(instance);
+                foreach (var arg in syncArgs)
+                    extraJvm.Add(new MArgument(arg));
+                onLogLine?.Invoke("[EraLauncher] 已启用联机皮肤互通参数（EraSkinSync）");
+            }
+            else if (hasPeerSkinSync && skipReason is null)
+            {
+                OfflineSkinPackWriter.RemoveIfGenerated(instance);
+            }
+            else
+            {
+                if (hasPeerSkinSync && skipReason is not null)
+                    onLogLine?.Invoke($"[EraLauncher] 联机皮肤互通跳过（{skipReason}），已回退仅本机离线皮肤包");
+                var skinPack = OfflineSkinPackWriter.Sync(instance, account);
+                if (skinPack is not null)
+                    onLogLine?.Invoke($"[EraLauncher] 已同步永久离线皮肤资源包：{Path.GetFileName(skinPack)}");
+            }
         }
         catch (Exception ex)
         {
-            onLogLine?.Invoke($"[EraLauncher] 永久皮肤资源包同步跳过：{ex.Message}");
+            onLogLine?.Invoke($"[EraLauncher] 离线皮肤同步跳过：{ex.Message}");
         }
 
         // Wire Authlib-Injector for external Yggdrasil accounts or local offline custom skins

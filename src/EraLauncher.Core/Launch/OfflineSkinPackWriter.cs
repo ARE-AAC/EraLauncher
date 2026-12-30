@@ -108,6 +108,24 @@ public static class OfflineSkinPackWriter
         }
     }
 
+    /// <summary>
+    /// Unmounts and removes any launcher-generated <c>EraOfflineSkin.zip</c> so peer skin sync
+    /// renders per-player textures without replacing unrelated offline teammates with the local skin.
+    /// </summary>
+    public static void RemoveIfGenerated(EraInstance instance)
+    {
+        if (string.IsNullOrWhiteSpace(instance.GameDir) || !Directory.Exists(instance.GameDir))
+            return;
+
+        lock (ResourcePackOptions.Gate)
+        {
+            var folder = LocalFiles.Child(instance.GameDir, "resourcepacks");
+            var output = LocalFiles.Child(folder, PackName);
+            var options = LocalFiles.Child(instance.GameDir, "options.txt");
+            RemoveGeneratedPack(output, options);
+        }
+    }
+
     private static void RemoveGeneratedPack(string output, string options)
     {
         var exists = File.Exists(output);

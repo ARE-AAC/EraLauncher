@@ -8,6 +8,7 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Maps\online-maps-seed.json" LogicalName="EraLauncher.Core.Maps.online-maps-seed.json" />
+    <EmbeddedResource Include="Launch\Assets\era-skin-sync-1.21.1-neoforge-1.0.0.jar" LogicalName="EraLauncher.Core.Launch.Assets.era-skin-sync-1.21.1-neoforge-1.0.0.jar" />
   </ItemGroup>
 
   <ItemGroup>

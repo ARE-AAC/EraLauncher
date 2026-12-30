@@ -15,4 +15,6 @@ export const skinsApi = {
   fetchByName: endpoint('skins.fetchByName'),
   applyRemote: endpoint('skins.applyRemote'),
   gallery: endpoint('skins.gallery'),
+  peerSyncStatus: endpoint('skins.peerSyncStatus'),
+  installPeerSync: endpoint('skins.installPeerSync'),
 }

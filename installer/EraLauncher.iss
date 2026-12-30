@@ -2,10 +2,10 @@
 ; 用法：powershell -ExecutionPolicy Bypass -File scripts\build-installer.ps1
 
 #ifndef AppVersion
-  #define AppVersion "0.8.17"
+  #define AppVersion "0.8.18"
 #endif
 #ifndef SourceDir
-  #define SourceDir "..\publish\EraLauncher-M7.17-Portable-win-x64"
+  #define SourceDir "..\publish\EraLauncher-M7.18-Portable-win-x64"
 #endif
 #ifndef OutputDir
   #define OutputDir "..\publish"

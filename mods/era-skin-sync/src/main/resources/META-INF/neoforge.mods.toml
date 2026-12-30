@@ -1,0 +1,26 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="MIT"
+
+[[mods]]
+modId="era_skin_sync"
+version="${version}"
+displayName="StarEra Skin Sync"
+description='''Zero-server peer skin synchronization companion mod for StarEra Launcher (浮星启动器). Syncs custom offline player skins directly over the Minecraft LAN / Terracotta / dedicated server channel with optional protocol compatibility.'''
+
+[[mixins]]
+config="era_skin_sync.mixins.json"
+
+[[dependencies.era_skin_sync]]
+modId="neoforge"
+type="required"
+versionRange="[21.1,)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.era_skin_sync]]
+modId="minecraft"
+type="required"
+versionRange="[1.21.1]"
+ordering="NONE"
+side="BOTH"

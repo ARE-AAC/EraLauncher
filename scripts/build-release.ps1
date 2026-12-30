@@ -4,10 +4,10 @@ $webDir = Join-Path $root "src\EraLauncher.Web"
 $hostProj = Join-Path $root "src\EraLauncher.Host\EraLauncher.Host.csproj"
 $outRoot = Join-Path $root "publish"
 
-$version = "0.8.17"
+$version = "0.8.18"
 $tag = "v$version"
 $repo = "ARE-AAC/EraLauncher"
-$label = "M7.17"
+$label = "M7.18"
 
 Write-Host "[1/5] Building Vue 3 frontend..."
 Push-Location $webDir

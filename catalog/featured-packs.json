@@ -1,18 +1,18 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-30T03:06:00Z",
+  "updatedAt": "2026-12-30T08:03:00Z",
   "packs": [
     {
       "id": "bohemia-chronicles",
       "name": "波西米亚纪年",
       "subtitle": "低魔中世纪 · 定向剑术战斗 · 活人村落社会与史诗地牢",
-      "description": "基于 Minecraft 1.21.1 NeoForge 深度打磨的低魔中世纪史诗整合包：收录 235 个精选与定制模组、全量中文润色、天国拯救风定向格斗、Diorama 3D 地图、拟物烹饪分餐与活人村落施工生态，内置光影预设并支持浮星启动器一键差量更新。",
+      "description": "基于 Minecraft 1.21.1 NeoForge 深度打磨的低魔中世纪史诗整合包：收录 236 个精选与定制模组、全量中文润色、天国拯救风定向格斗、Diorama 3D 地图、拟物烹饪分餐、联机离线皮肤互通与活人村落施工生态，内置光影预设并支持浮星启动器一键差量更新。",
       "author": "ARE-AAC",
-      "version": "1.0.4",
+      "version": "1.0.5",
       "mcVersion": "1.21.1",
       "loaderType": "NeoForge",
       "loaderVersion": "21.1.268",
-      "modCount": 235,
+      "modCount": 236,
       "recommendedMemoryGb": 6,
       "source": "ARE-AAC/BohemiaChronicles-Pack",
       "homepageUrl": "https://github.com/ARE-AAC/BohemiaChronicles-Pack",
